@@ -292,10 +292,12 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
 
 <section id="boards">
   <h2>Leaderboards</h2>
-  <p class="lede">Opt-in boards that rank real-work typing, per mode and per week. Nothing is sent until you register a handle.</p>
+  <p class="lede">Opt-in boards that rank real-work typing, per mode and per week. Nothing is sent until you sign in. The global board is public at <a href="https://flurry-boards.vercel.app">flurry-boards.vercel.app</a>.</p>
   <ul class="features">
-    <li><div><h3>Friends, team and global boards</h3><p>Create a board and share its code, or join one. Ranked by speed, accuracy or consistency, with 2 hours of typing in the week needed to qualify.</p><p class="how"><code>flurry board register &lt;handle&gt;</code> · <code>board create &lt;name&gt;</code> · <code>board join &lt;code&gt;</code></p></div>
-      <div class="state"><span class="pill stop">Blocked</span><small>Works on this Mac; no server is hosted</small></div></li>
+    <li><div><h3>Friends, team and global boards</h3><p>Create a board and share its code, or join one. Ranked by speed, accuracy or consistency, with 2 hours of typing in the week needed to qualify.</p><p class="how"><code>flurry board signin</code> · <code>board create &lt;name&gt;</code> · <code>board join &lt;code&gt;</code></p></div>
+      <div class="state"><span class="pill warn">Built</span><small>Server is live on Vercel and MongoDB; boards were driven end to end before sign-in replaced plain handles</small></div></li>
+    <li><div><h3>Sign in with GitHub or Google</h3><p>Setup offers it as its last step, and the dashboard shows the two buttons across its top. Your browser opens, you check a four-character code and pick a handle. The server keeps your account's number there and nothing else: no email, no name.</p><p class="how"><code>flurry board signin</code></p></div>
+      <div class="state"><span class="pill stop">Blocked</span><small>Passes with a stand-in provider; the real GitHub and Google apps are not created yet</small></div></li>
     <li><div><h3>What is shared, and nothing else</h3><p>Your handle, and per day and mode: net WPM, accuracy, typing minutes and word counts. Never keys, letter pairs, app names or hours of activity.</p><p class="how"><code>flurry board preview</code> prints exactly what would be sent, and sends nothing.</p></div>
       <div class="state"><span class="pill ok">Verified</span><small>61 end-to-end checks</small></div></li>
     <li><div><h3>No manager role</h3><p>Nobody can enrol anyone or see more than other members. You can hide your rank, leave, or delete everything you sent.</p><p class="how"><code>flurry board hide on</code> · <code>board leave &lt;code&gt;</code> · <code>board delete-me</code></p></div>
@@ -326,8 +328,8 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
   <ul class="features">
     <li><div><h3>One command, from the source</h3><p>Builds the app, copies it to Applications and runs setup: privacy rules, the permission, start at login, the <code>flurry</code> command on your PATH, and the editor extension.</p><p class="how"><code>make install</code></p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Each step tested; never run end to end</small></div></li>
-    <li><div><h3>One line, without the source</h3><p>A script that downloads a released build, checks it against its checksum and signature, installs it and runs setup.</p><p class="how"><code>curl -fsSL &lt;address&gt; | sh</code></p></div>
-      <div class="state"><span class="pill stop">Blocked</span><small>Tested locally; nothing is published</small></div></li>
+    <li><div><h3>One line, without the source</h3><p>A script that downloads a released build, checks it against its checksum and signature, installs it and runs setup.</p><p class="how"><code>curl -fsSL https://raw.githubusercontent.com/prnvyellayi/flurry/main/scripts/get-flurry.sh | sh</code></p></div>
+      <div class="state"><span class="pill stop">Blocked</span><small>Worked from GitHub under the old name; no release exists under the new name yet</small></div></li>
     <li><div><h3>Apple Silicon and Intel</h3><p>One app for both processor types.</p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Intel half never run</small></div></li>
     <li><div><h3>Homebrew</h3><p>A script generates the cask from a release.</p><p class="how"><code>scripts/make-cask.sh &lt;url&gt;</code></p></div>
@@ -375,9 +377,7 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
       <div class="state"><span class="pill none">Not built</span></div></li>
     <li><div><h3>iCloud sync</h3><p>Needs an Apple entitlement tied to a Developer ID. Folder sync stands in for it.</p></div>
       <div class="state"><span class="pill none">Not built</span></div></li>
-    <li><div><h3>A hosted leaderboard server and its web page</h3><p>The server exists and passes its tests on this Mac. It needs somewhere to run.</p></div>
-      <div class="state"><span class="pill none">Not built</span></div></li>
-    <li><div><h3>A published release</h3><p>The one-line installer, the Homebrew tap, <code>flurry update</code> and the editor extension's marketplace listings all wait on a public place to publish, and for Homebrew a notarized build.</p></div>
+    <li><div><h3>Homebrew, updates and marketplace listings</h3><p>The Homebrew tap needs a notarized build, which needs an Apple Developer ID. <code>flurry update</code> and the editor extension's marketplace listings are not built.</p></div>
       <div class="state"><span class="pill none">Not built</span></div></li>
   </ul>
 </section>
