@@ -1,11 +1,11 @@
-# Keystat for editors
+# Flurry for editors
 
-A companion to the Keystat Mac app, for VS Code, Cursor and other editors built on VS Code.
-Keystat measures your typing from key presses, so it cannot see which file you are in or what the
+A companion to the Flurry Mac app, for VS Code, Cursor and other editors built on VS Code.
+Flurry measures your typing from key presses, so it cannot see which file you are in or what the
 editor thinks of your code. This extension tells it: per language and per minute, how many keys
 you typed in code files, how many characters arrived without being typed, and how many errors
-appeared and cleared while you were typing. It also tells Keystat, live, whether your typing is
-landing in a code file, so Keystat can file it as coding and file what you type into the chat box
+appeared and cleared while you were typing. It also tells Flurry, live, whether your typing is
+landing in a code file, so Flurry can file it as coding and file what you type into the chat box
 or the terminal as prompting.
 
 ## What it records
@@ -18,11 +18,11 @@ One line per language per minute, containing only numbers and two short labels:
 ```
 
 It never records code, text, file names, paths, workspace names or error messages. It has no
-network code and no dependencies. Run **Keystat: Show What This Extension Records** from the
+network code and no dependencies. Run **Flurry: Show What This Extension Records** from the
 command palette to see this inside the editor, along with where the lines are written.
 
-Lines are appended to `~/Library/Application Support/Keystat/spool/`, which the Keystat app reads.
-If Keystat is not installed, the extension writes nothing.
+Lines are appended to `~/Library/Application Support/Flurry/spool/`, which the Flurry app reads.
+If Flurry is not installed, the extension writes nothing.
 
 ## The live file
 
@@ -40,12 +40,12 @@ While an editor window is open the extension also keeps one small file in the sa
   on disk (or on a remote host).
 - **lastTyped**: when you last typed, deleted or composed a character in that file; `0` if you
   have not. Typing in the chat box, the terminal or a search field does not move it, which is how
-  Keystat tells the two apart.
+  Flurry tells the two apart.
 
 It is replaced whole (written to a temporary file, then renamed) when the window gains or loses
 focus, when you switch files, at most once a second while you type, and every 5 seconds while the
 window is in front. It is deleted when the window closes; if the editor is killed instead, the
-file stays, Keystat ignores it after 12 seconds and removes it after a day. Like the records, it
+file stays, Flurry ignores it after 12 seconds and removes it after a day. Like the records, it
 holds no code, text, file names or paths.
 
 ## What the numbers mean, and their limits
@@ -72,14 +72,14 @@ captured yet.
 
 ```sh
 npm install
-npm run package            # writes keystat-editor-0.1.0.vsix
-code --install-extension keystat-editor-0.1.0.vsix
+npm run package            # writes flurry-editor-0.1.0.vsix
+code --install-extension flurry-editor-0.1.0.vsix
 ```
 
 For Cursor, use Cursor's own command-line tool, or "Extensions: Install from VSIX…" in the
 command palette. The extension is not published to any marketplace yet.
 
-Then `keystat editor` shows what it has reported.
+Then `flurry editor` shows what it has reported.
 
 ## Develop
 
@@ -93,7 +93,7 @@ scripts/host-test.sh       # runs inside a real editor, with a throwaway profile
 live file after typing in a Python file, in an untitled document and in a JSON file, and exits 0
 only if the run inside the editor passed.
 
-Set `KEYSTAT_SPOOL` to redirect the output folder.
+Set `FLURRY_SPOOL` to redirect the output folder.
 
 ## Acknowledgements
 

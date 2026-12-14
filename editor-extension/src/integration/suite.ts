@@ -10,14 +10,14 @@ import * as vscode from "vscode";
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function run(): Promise<void> {
-  const out = process.env.KEYSTAT_TEST_OUT!;
+  const out = process.env.FLURRY_TEST_OUT!;
   const result: Record<string, unknown> = { editor: vscode.env.appName, version: vscode.version };
   try {
-    const extension = vscode.extensions.getExtension("keystat.keystat-editor");
+    const extension = vscode.extensions.getExtension("flurry.flurry-editor");
     if (!extension) throw new Error("extension not found");
     const api = await extension.activate();
 
-    const file = path.join(process.env.KEYSTAT_TEST_WORKDIR!, "sample.py");
+    const file = path.join(process.env.FLURRY_TEST_WORKDIR!, "sample.py");
     fs.writeFileSync(file, "");
     const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
     await pause(500);
@@ -68,7 +68,7 @@ export async function run(): Promise<void> {
     if (readLive().lang !== null || readLive().lastTyped !== 0) throw new Error("live file: an untitled document was reported as a counted one");
 
     // Error tracking, with the editor's built-in JSON language server: break the file, then fix it.
-    const jsonFile = path.join(process.env.KEYSTAT_TEST_WORKDIR!, "sample.json");
+    const jsonFile = path.join(process.env.FLURRY_TEST_WORKDIR!, "sample.json");
     fs.writeFileSync(jsonFile, "{}\n");
     const jsonEditor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(jsonFile));
     const errorCount = () => vscode.languages.getDiagnostics(jsonEditor.document.uri)

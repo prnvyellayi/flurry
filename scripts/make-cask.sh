@@ -1,9 +1,9 @@
 #!/bin/sh
-# Writes build/keystat.rb, a Homebrew cask for the zip that `make release` produced.
+# Writes build/flurry.rb, a Homebrew cask for the zip that `make release` produced.
 #
 #   scripts/make-cask.sh <https download url> [homepage url]
 #
-# The download url is where build/Keystat.zip will be published. If it contains the version
+# The download url is where build/Flurry.zip will be published. If it contains the version
 # number, the cask writes it as #{version}, so a later release only changes two lines.
 # The version is read from the app inside the zip and the checksum is computed from the zip, so
 # the cask always describes the file that is actually there.
@@ -21,8 +21,8 @@ fail() {
 
 [ $# -ge 1 ] && [ $# -le 2 ] || fail "usage: scripts/make-cask.sh <https download url> [homepage url]"
 URL="$1"
-ZIP="build/Keystat.zip"
-OUT="build/keystat.rb"
+ZIP="build/Flurry.zip"
+OUT="build/flurry.rb"
 
 case "$URL" in
     https://?*) ;;
@@ -48,9 +48,9 @@ fi
 
 [ -f "$ZIP" ] || fail "$ZIP is missing. Run \`make release\` first."
 
-VERSION="$(unzip -p "$ZIP" Keystat.app/Contents/Info.plist 2>/dev/null \
+VERSION="$(unzip -p "$ZIP" Flurry.app/Contents/Info.plist 2>/dev/null \
     | plutil -extract CFBundleShortVersionString raw -o - - 2>/dev/null)" \
-    || fail "could not read the version from Keystat.app/Contents/Info.plist inside $ZIP. Is it the zip from \`make release\`?"
+    || fail "could not read the version from Flurry.app/Contents/Info.plist inside $ZIP. Is it the zip from \`make release\`?"
 case "$VERSION" in
     '' | *[!0-9.]*) fail "the version in $ZIP is not a plain version number (got: $VERSION)" ;;
 esac
@@ -75,27 +75,27 @@ URL_RUBY="$(printf '%s' "$URL" | awk -v version="$VERSION" '{
 }')"
 
 cat > "$OUT" <<CASK
-cask "keystat" do
+cask "flurry" do
   version "$VERSION"
   sha256 "$SHA"
 
   url "$URL_RUBY"
-  name "Keystat"
+  name "Flurry"
   desc "Menu-bar typing statistics measured from real work"
   homepage "$HOMEPAGE"
 
   depends_on macos: :sonoma
 
-  app "Keystat.app"
-  binary "#{appdir}/Keystat.app/Contents/MacOS/keystat"
+  app "Flurry.app"
+  binary "#{appdir}/Flurry.app/Contents/MacOS/flurry"
 
-  uninstall quit: "app.keystat.Keystat"
+  uninstall quit: "app.flurry.Flurry"
 
-  zap login_item: "Keystat",
-      trash:      "~/Library/Application Support/Keystat"
+  zap login_item: "Flurry",
+      trash:      "~/Library/Application Support/Flurry"
 
   caveats <<~EOS
-    Run \`keystat setup\` to accept the privacy rules and grant Input Monitoring.
+    Run \`flurry setup\` to accept the privacy rules and grant Input Monitoring.
   EOS
 end
 CASK

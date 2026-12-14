@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Keystat feature guide</title>
-<meta name="claude:search" content="A guide to every feature of Keystat, a macOS menu-bar app that measures typing during real work. Each feature is listed with what it does, how to use it, and whether it has been verified, is built but untested live, is blocked, or is not built. A reference document with status pills, command examples and screenshots of simulated data.">
+<title>Flurry feature guide</title>
+<meta name="claude:search" content="A guide to every feature of Flurry, a macOS menu-bar app that measures typing during real work. Each feature is listed with what it does, how to use it, and whether it has been verified, is built but untested live, is blocked, or is not built. A reference document with status pills, command examples and screenshots of simulated data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap" rel="stylesheet">
 <style>
@@ -115,8 +115,8 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
 <body>
 
 <header class="top">
-  <h1>Keystat feature guide</h1>
-  <p><strong>Keystat is a macOS menu-bar app that measures how you type during real work:</strong> speed, accuracy, which keys and letter pairs cost you time, and when you type best. It stores counts and timings only, never what you type.</p>
+  <h1>Flurry feature guide</h1>
+  <p><strong>Flurry is a macOS menu-bar app that measures how you type during real work:</strong> speed, accuracy, which keys and letter pairs cost you time, and when you type best. It stores counts and timings only, never what you type.</p>
   <p>This guide lists every feature, how to use it, and how far it has been checked. State as of 10 December 2026. Screenshots show simulated typing, not anyone's real data.</p>
 </header>
 
@@ -143,7 +143,7 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
 
 <section id="status">
   <h2>Reading the status</h2>
-  <p class="lede">Every feature below carries one of four labels. Most of Keystat was built faster than a person could try it, so the labels matter.</p>
+  <p class="lede">Every feature below carries one of four labels. Most of Flurry was built faster than a person could try it, so the labels matter.</p>
   <div class="legend">
     <div><span class="pill ok">Verified</span> Seen working, on real typing or in an automated check that exercises it end to end.</div>
     <div><span class="pill warn">Built, untried</span> Written and tested in pieces, but nobody has used it in the running app.</div>
@@ -183,19 +183,19 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
 
 <section id="capture">
   <h2>Capture and privacy</h2>
-  <p class="lede">Keystat listens to key presses across every app and keeps only numbers.</p>
+  <p class="lede">Flurry listens to key presses across every app and keeps only numbers.</p>
   <ul class="features">
     <li><div><h3>Background capture</h3><p>A listen-only tap on key presses. It cannot change or block what you type. Only physical key presses count: text expanders and automation are dropped.</p><p class="how">Needs the Input Monitoring permission, granted once in System Settings.</p></div>
       <div class="state"><span class="pill ok">Verified</span><small>On real typing</small></div></li>
     <li><div><h3>Nothing typed is ever stored</h3><p>The word in progress is held in memory until it is checked, then overwritten. The database holds counts per key, per letter pair, per hour and per mode, plus burst lengths.</p></div>
       <div class="state"><span class="pill ok">Verified</span><small>Schema test</small></div></li>
-    <li><div><h3>What we store</h3><p>A screen and a command that show your actual database in plain language, with a delete-all.</p><p class="how"><code>keystat store</code> · <code>keystat store --delete-all</code></p></div>
+    <li><div><h3>What we store</h3><p>A screen and a command that show your actual database in plain language, with a delete-all.</p><p class="how"><code>flurry store</code> · <code>flurry store --delete-all</code></p></div>
       <div class="state"><span class="pill ok">Verified</span><small>Command; button not clicked</small></div></li>
-    <li><div><h3>Excluded apps</h3><p>Password managers and Keystat's own windows record nothing, not even counts. The tap is switched off while one is in front.</p><p class="how"><code>keystat exclude &lt;app&gt;</code></p></div>
+    <li><div><h3>Excluded apps</h3><p>Password managers and Flurry's own windows record nothing, not even counts. The tap is switched off while one is in front.</p><p class="how"><code>flurry exclude &lt;app&gt;</code></p></div>
       <div class="state"><span class="pill ok">Verified</span></div></li>
-    <li><div><h3>Pause</h3><p>Stops capture until you resume, or for a set time.</p><p class="how"><code>keystat pause 1h</code> · <code>keystat resume</code> · <kbd>⌃⌥⌘P</kbd></p></div>
+    <li><div><h3>Pause</h3><p>Stops capture until you resume, or for a set time.</p><p class="how"><code>flurry pause 1h</code> · <code>flurry resume</code> · <kbd>⌃⌥⌘P</kbd></p></div>
       <div class="state"><span class="pill ok">Verified</span><small>Command</small><span class="pill warn">Built, untried</span><small>Hotkey</small></div></li>
-    <li><div><h3>Blind time</h3><p>While a password field or Terminal's Secure Keyboard Entry is active, macOS hides every key from every app. Keystat records how long that lasted and which app held it, so the gap is not mistaken for idle time. The lock screen is left out.</p></div>
+    <li><div><h3>Blind time</h3><p>While a password field or Terminal's Secure Keyboard Entry is active, macOS hides every key from every app. Flurry records how long that lasted and which app held it, so the gap is not mistaken for idle time. The lock screen is left out.</p></div>
       <div class="state"><span class="pill ok">Verified</span><small>Named Chrome and the login window correctly</small></div></li>
     <li><div><h3>Permission that survives rebuilds</h3><p>Local builds are signed with a fixed identity, so macOS treats each build as the same app.</p><p class="how"><code>scripts/dev-signing.sh</code>, once per Mac.</p></div>
       <div class="state"><span class="pill ok">Verified</span></div></li>
@@ -206,11 +206,11 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
   <h2>Modes</h2>
   <p class="lede">The frontmost app sets the mode, and the mode switches the moment focus changes. In coding apps, what you type decides further.</p>
   <ul class="features">
-    <li><div><h3>Seven built-in modes</h3><p><strong>Prose</strong> (Pages, Word, Notes, Notion, Obsidian, Mail), <strong>Coding</strong> (Cursor, VS Code, Xcode, JetBrains, Zed, Sublime), <strong>Terminal</strong>, <strong>Chat</strong> (Slack, Teams, Messages, WhatsApp, Discord), <strong>Browser</strong>, <strong>Prompting</strong>, and <strong>Other</strong>.</p><p class="how"><code>keystat modes</code> · <code>keystat modes set &lt;app&gt; &lt;mode&gt;</code> · <code>keystat modes add &lt;name&gt;</code></p></div>
+    <li><div><h3>Seven built-in modes</h3><p><strong>Prose</strong> (Pages, Word, Notes, Notion, Obsidian, Mail), <strong>Coding</strong> (Cursor, VS Code, Xcode, JetBrains, Zed, Sublime), <strong>Terminal</strong>, <strong>Chat</strong> (Slack, Teams, Messages, WhatsApp, Discord), <strong>Browser</strong>, <strong>Prompting</strong>, and <strong>Other</strong>.</p><p class="how"><code>flurry modes</code> · <code>flurry modes set &lt;app&gt; &lt;mode&gt;</code> · <code>flurry modes add &lt;name&gt;</code></p></div>
       <div class="state"><span class="pill ok">Verified</span><small>On real typing</small></div></li>
     <li><div><h3>Code or sentences, judged per burst</h3><p>In a coding or terminal app, each burst is judged from counts of what was typed: code symbols, identifiers shaped like code, dictionary words. Code stays in Coding. Sentences, such as a prompt to an AI agent, go to Prompting.</p></div>
       <div class="state"><span class="pill ok">Verified</span><small>On real typing; thresholds are a first guess</small></div></li>
-    <li><div><h3>The editor decides, when the extension is installed</h3><p>The editor extension tells Keystat, live, whether typing landed in a real code file. Typing in a <code>.py</code> file is Coding. Typing in the agent chat box, the integrated terminal or a Markdown file is Prompting.</p></div>
+    <li><div><h3>The editor decides, when the extension is installed</h3><p>The editor extension tells Flurry, live, whether typing landed in a real code file. Typing in a <code>.py</code> file is Coding. Typing in the agent chat box, the integrated terminal or a Markdown file is Prompting.</p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Each half tested; the live chain is not</small></div></li>
     <li><div><h3>Composing input methods</h3><p>With Japanese, Chinese or transliteration input, words cannot be told apart, so every five characters stand in for one word.</p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Never run with a real input method</small></div></li>
@@ -219,13 +219,13 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
 
 <section id="surfaces">
   <h2>Where you see it</h2>
-  <p class="lede">Keystat lives in the menu bar and opens no window of its own.</p>
+  <p class="lede">Flurry lives in the menu bar and opens no window of its own.</p>
   <ul class="features">
     <li><div><h3>Menu-bar readout</h3><p>Your speed while you type sentences, today's typing time when idle, and a dot in the mode's colour. Reads "Blind" while secure input hides your keys.</p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Nobody has watched it update</small></div></li>
     <li><div><h3>Menu-bar panel</h3><p>Click the item for today at a glance: speed, accuracy, typing time, typing by hour, where you typed, goal progress, and pause controls.</p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Checked in renders, not clicked</small></div></li>
-    <li><div><h3>Dashboard</h3><p>Overview, keyboard heatmap, letter pairs, practice, leaderboards, app rules, and what is stored. One click from the panel.</p><p class="how"><code>keystat open</code></p></div>
+    <li><div><h3>Dashboard</h3><p>Overview, keyboard heatmap, letter pairs, practice, leaderboards, app rules, and what is stored. One click from the panel.</p><p class="how"><code>flurry open</code></p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Checked in renders, not clicked</small></div></li>
     <li><div><h3>Command line</h3><p>Every figure is available as text or JSON, for scripts and status lines.</p><p class="how">Every command accepts <code>--json</code>. See <a href="#commands">Commands</a>.</p></div>
       <div class="state"><span class="pill ok">Verified</span></div></li>
@@ -245,15 +245,15 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
   <ul class="features">
     <li><div><h3>Keyboard heatmap</h3><p>Error rate per key, on a picture of the keyboard, labelled from the layout you use.</p></div>
       <div class="state"><span class="pill ok">Verified</span><small>Render</small></div></li>
-    <li><div><h3>Costliest keys and letter pairs</h3><p>The keys and pairs whose slips cost the most time. A slip is charged to the key you meant, not the one you hit: typing "tj" for "th" counts against "th".</p><p class="how"><code>keystat week</code></p></div>
+    <li><div><h3>Costliest keys and letter pairs</h3><p>The keys and pairs whose slips cost the most time. A slip is charged to the key you meant, not the one you hit: typing "tj" for "th" counts against "th".</p><p class="how"><code>flurry week</code></p></div>
       <div class="state"><span class="pill ok">Verified</span><small>Departs from the PRD's wording, on purpose</small></div></li>
     <li><div><h3>Peak hours</h3><p>The two-hour window where your sentence speed is highest, once there are 7 days of data.</p></div>
       <div class="state"><span class="pill ok">Verified</span><small>Simulated data</small></div></li>
-    <li><div><h3>Weekly report</h3><p>Last complete week against the one before: typing time, sentence speed, code speed, accuracy, best day, costliest pair, and one tip.</p><p class="how"><code>keystat report</code> · <code>keystat report notify on</code> for a Monday notification</p></div>
+    <li><div><h3>Weekly report</h3><p>Last complete week against the one before: typing time, sentence speed, code speed, accuracy, best day, costliest pair, and one tip.</p><p class="how"><code>flurry report</code> · <code>flurry report notify on</code> for a Monday notification</p></div>
       <div class="state"><span class="pill ok">Verified</span><small>Report</small><span class="pill warn">Built, untried</span><small>Notification</small></div></li>
-    <li><div><h3>Daily goal and streak</h3><p>Aim for a number of typing minutes or correct words a day. The streak counts days in a row the goal was met.</p><p class="how"><code>keystat goal minutes 60</code> · <code>keystat goal words 1500</code></p></div>
+    <li><div><h3>Daily goal and streak</h3><p>Aim for a number of typing minutes or correct words a day. The streak counts days in a row the goal was met.</p><p class="how"><code>flurry goal minutes 60</code> · <code>flurry goal words 1500</code></p></div>
       <div class="state"><span class="pill ok">Verified</span><small>Command and renders</small></div></li>
-    <li><div><h3>Keyboard and layout comparison</h3><p>Speed and accuracy per keyboard (built-in or external) and per layout, such as QWERTY against Colemak.</p><p class="how"><code>keystat keyboards</code></p></div>
+    <li><div><h3>Keyboard and layout comparison</h3><p>Speed and accuracy per keyboard (built-in or external) and per layout, such as QWERTY against Colemak.</p><p class="how"><code>flurry keyboards</code></p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>No external keyboard was available</small></div></li>
     <li><div><h3>Typing during calls</h3><p>Typing while the microphone is in use is marked as "during a call", since it is usually note-taking. Dictation also uses the microphone.</p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Only the idle reading was seen</small></div></li>
@@ -265,13 +265,13 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
   <h2>Coaching and practice</h2>
   <p class="lede">Nudges are all off by default.</p>
   <ul class="features">
-    <li><div><h3>Break reminders</h3><p>A notification after a set number of minutes at the keyboard, measured by working-session time, not the clock.</p><p class="how"><code>keystat breaks 50</code></p></div>
+    <li><div><h3>Break reminders</h3><p>A notification after a set number of minutes at the keyboard, measured by working-session time, not the clock.</p><p class="how"><code>flurry breaks 50</code></p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Timing tested; no notification seen</small></div></li>
-    <li><div><h3>Fatigue nudge</h3><p>A notification when, within one session, your typing slows by 15% and corrections rise by 1.5 points.</p><p class="how"><code>keystat fatigue on</code></p></div>
+    <li><div><h3>Fatigue nudge</h3><p>A notification when, within one session, your typing slows by 15% and corrections rise by 1.5 points.</p><p class="how"><code>flurry fatigue on</code></p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Thresholds untuned</small></div></li>
-    <li><div><h3>Shortcut coach</h3><p>In code, counts long runs of arrow keys and of single deletes, and suggests the shortcut that replaces them.</p><p class="how"><code>keystat coach</code></p></div>
+    <li><div><h3>Shortcut coach</h3><p>In code, counts long runs of arrow keys and of single deletes, and suggests the shortcut that replaces them.</p><p class="how"><code>flurry coach</code></p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Not run on real key presses</small></div></li>
-    <li><div><h3>Practice drills</h3><p>Lines of real words built from your five costliest letter pairs, typed inside Keystat's own window so practice never mixes with real-work numbers. A table shows each pair's real-work error rate before and since.</p><p class="how"><code>keystat practice</code> lists the pairs; the drill is in the dashboard.</p></div>
+    <li><div><h3>Practice drills</h3><p>Lines of real words built from your five costliest letter pairs, typed inside Flurry's own window so practice never mixes with real-work numbers. A table shows each pair's real-work error rate before and since.</p><p class="how"><code>flurry practice</code> lists the pairs; the drill is in the dashboard.</p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Nobody has typed a drill</small></div></li>
   </ul>
   <figure><img src="practice.png" alt="The practice section, with a line of words to type, live speed and accuracy, and a table comparing error rates before and since practice." loading="lazy"><figcaption>Practice drills. Simulated data.</figcaption></figure>
@@ -279,11 +279,11 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
 
 <section id="editor">
   <h2>Editor extension</h2>
-  <p class="lede">An optional extension for Cursor, VS Code, Windsurf and VSCodium. It tells Keystat what key presses cannot.</p>
+  <p class="lede">An optional extension for Cursor, VS Code, Windsurf and VSCodium. It tells Flurry what key presses cannot.</p>
   <ul class="features">
-    <li><div><h3>Typing per language</h3><p>Keys you typed in code files, per language, against characters that arrived without being typed: paste, completion, snippets, AI edits. The editor cannot say which of those it was, so it is never labelled as AI.</p><p class="how"><code>keystat extension</code> installs it · <code>keystat editor</code> shows the result</p></div>
+    <li><div><h3>Typing per language</h3><p>Keys you typed in code files, per language, against characters that arrived without being typed: paste, completion, snippets, AI edits. The editor cannot say which of those it was, so it is never labelled as AI.</p><p class="how"><code>flurry extension</code> installs it · <code>flurry editor</code> shows the result</p></div>
       <div class="state"><span class="pill ok">Verified</span><small>Inside VS Code and Cursor</small></div></li>
-    <li><div><h3>Errors that appear and clear</h3><p>How many errors and warnings appeared and cleared in a file while you typed in it, from the editor's own checks. This is the nearest thing to syntax checking: Keystat itself never sees the file.</p></div>
+    <li><div><h3>Errors that appear and clear</h3><p>How many errors and warnings appeared and cleared in a file while you typed in it, from the editor's own checks. This is the nearest thing to syntax checking: Flurry itself never sees the file.</p></div>
       <div class="state"><span class="pill ok">Verified</span><small>JSON only; other languages unchecked</small></div></li>
     <li><div><h3>Counts only</h3><p>Per language and per minute, numbers and two short labels. Never code, file names, paths or error messages. No network code, no dependencies.</p></div>
       <div class="state"><span class="pill ok">Verified</span></div></li>
@@ -294,11 +294,11 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
   <h2>Leaderboards</h2>
   <p class="lede">Opt-in boards that rank real-work typing, per mode and per week. Nothing is sent until you register a handle.</p>
   <ul class="features">
-    <li><div><h3>Friends, team and global boards</h3><p>Create a board and share its code, or join one. Ranked by speed, accuracy or consistency, with 2 hours of typing in the week needed to qualify.</p><p class="how"><code>keystat board register &lt;handle&gt;</code> · <code>board create &lt;name&gt;</code> · <code>board join &lt;code&gt;</code></p></div>
+    <li><div><h3>Friends, team and global boards</h3><p>Create a board and share its code, or join one. Ranked by speed, accuracy or consistency, with 2 hours of typing in the week needed to qualify.</p><p class="how"><code>flurry board register &lt;handle&gt;</code> · <code>board create &lt;name&gt;</code> · <code>board join &lt;code&gt;</code></p></div>
       <div class="state"><span class="pill stop">Blocked</span><small>Works on this Mac; no server is hosted</small></div></li>
-    <li><div><h3>What is shared, and nothing else</h3><p>Your handle, and per day and mode: net WPM, accuracy, typing minutes and word counts. Never keys, letter pairs, app names or hours of activity.</p><p class="how"><code>keystat board preview</code> prints exactly what would be sent, and sends nothing.</p></div>
+    <li><div><h3>What is shared, and nothing else</h3><p>Your handle, and per day and mode: net WPM, accuracy, typing minutes and word counts. Never keys, letter pairs, app names or hours of activity.</p><p class="how"><code>flurry board preview</code> prints exactly what would be sent, and sends nothing.</p></div>
       <div class="state"><span class="pill ok">Verified</span><small>61 end-to-end checks</small></div></li>
-    <li><div><h3>No manager role</h3><p>Nobody can enrol anyone or see more than other members. You can hide your rank, leave, or delete everything you sent.</p><p class="how"><code>keystat board hide on</code> · <code>board leave &lt;code&gt;</code> · <code>board delete-me</code></p></div>
+    <li><div><h3>No manager role</h3><p>Nobody can enrol anyone or see more than other members. You can hide your rank, leave, or delete everything you sent.</p><p class="how"><code>flurry board hide on</code> · <code>board leave &lt;code&gt;</code> · <code>board delete-me</code></p></div>
       <div class="state"><span class="pill ok">Verified</span></div></li>
     <li><div><h3>Network code kept apart</h3><p>Only a separate helper talks to the server. The capture process has no network code, and a test fails if any appears there.</p></div>
       <div class="state"><span class="pill ok">Verified</span></div></li>
@@ -309,13 +309,13 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
 <section id="sharing">
   <h2>Sharing and sync</h2>
   <ul class="features">
-    <li><div><h3>Shareable card</h3><p>A picture of last week: typing time, speeds, accuracy and a by-mode bar. No keys, pairs or app names.</p><p class="how"><code>keystat card --out week.png</code></p></div>
+    <li><div><h3>Shareable card</h3><p>A picture of last week: typing time, speeds, accuracy and a by-mode bar. No keys, pairs or app names.</p><p class="how"><code>flurry card --out week.png</code></p></div>
       <div class="state"><span class="pill ok">Verified</span></div></li>
-    <li><div><h3>Export</h3><p>Hourly totals, keys and letter pairs as CSV or JSON, and an ActivityWatch bucket file.</p><p class="how"><code>keystat export hourly --csv</code> · <code>keystat export activitywatch</code></p></div>
+    <li><div><h3>Export</h3><p>Hourly totals, keys and letter pairs as CSV or JSON, and an ActivityWatch bucket file.</p><p class="how"><code>flurry export hourly --csv</code> · <code>flurry export activitywatch</code></p></div>
       <div class="state"><span class="pill ok">Verified</span><small>Not yet imported into ActivityWatch</small></div></li>
     <li><div><h3>Raycast, tmux and Starship</h3><p>Raycast commands for today, pause and resume, and status-line snippets.</p><p class="how">In <code>integrations/</code>.</p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Run from a shell only</small></div></li>
-    <li><div><h3>Sync across your Macs</h3><p>Each Mac writes its totals to a folder you choose, such as one in iCloud Drive, and reads the other Macs' files. This stands in for iCloud sync, which needs an Apple entitlement this build cannot have.</p><p class="how"><code>keystat sync folder &lt;path&gt;</code> · <code>keystat today --all-macs</code></p></div>
+    <li><div><h3>Sync across your Macs</h3><p>Each Mac writes its totals to a folder you choose, such as one in iCloud Drive, and reads the other Macs' files. This stands in for iCloud sync, which needs an Apple entitlement this build cannot have.</p><p class="how"><code>flurry sync folder &lt;path&gt;</code> · <code>flurry today --all-macs</code></p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Two test databases, not two Macs</small></div></li>
   </ul>
   <figure class="narrow" style="max-width:520px"><img src="share-card.png" style="max-width:520px" alt="The shareable weekly card with typing time, sentence speed, code speed, accuracy and a by-mode bar." loading="lazy"><figcaption>The weekly card. Simulated data.</figcaption></figure>
@@ -324,7 +324,7 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
 <section id="install">
   <h2>Installing</h2>
   <ul class="features">
-    <li><div><h3>One command, from the source</h3><p>Builds the app, copies it to Applications and runs setup: privacy rules, the permission, start at login, the <code>keystat</code> command on your PATH, and the editor extension.</p><p class="how"><code>make install</code></p></div>
+    <li><div><h3>One command, from the source</h3><p>Builds the app, copies it to Applications and runs setup: privacy rules, the permission, start at login, the <code>flurry</code> command on your PATH, and the editor extension.</p><p class="how"><code>make install</code></p></div>
       <div class="state"><span class="pill warn">Built, untried</span><small>Each step tested; never run end to end</small></div></li>
     <li><div><h3>One line, without the source</h3><p>A script that downloads a released build, checks it against its checksum and signature, installs it and runs setup.</p><p class="how"><code>curl -fsSL &lt;address&gt; | sh</code></p></div>
       <div class="state"><span class="pill stop">Blocked</span><small>Tested locally; nothing is published</small></div></li>
@@ -332,36 +332,36 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
       <div class="state"><span class="pill warn">Built, untried</span><small>Intel half never run</small></div></li>
     <li><div><h3>Homebrew</h3><p>A script generates the cask from a release.</p><p class="how"><code>scripts/make-cask.sh &lt;url&gt;</code></p></div>
       <div class="state"><span class="pill stop">Blocked</span><small>Needs a notarized build</small></div></li>
-    <li><div><h3>Start at login</h3><p>Off until you turn it on.</p><p class="how"><code>keystat login on</code></p></div>
+    <li><div><h3>Start at login</h3><p>Off until you turn it on.</p><p class="how"><code>flurry login on</code></p></div>
       <div class="state"><span class="pill ok">Verified</span><small>Not across a real logout</small></div></li>
   </ul>
 </section>
 
 <section id="commands">
   <h2>Commands</h2>
-  <p class="lede">The <code>keystat</code> command ships inside the app. Every command accepts <code>--json</code>.</p>
+  <p class="lede">The <code>flurry</code> command ships inside the app. Every command accepts <code>--json</code>.</p>
   <div class="table-scroll">
   <table>
     <thead><tr><th>Command</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td><code>keystat status</code></td><td>Is capture running, the current mode, the permission, the editor extension</td></tr>
-      <tr><td><code>keystat today</code></td><td>Today's speed, accuracy and typing time, split by mode</td></tr>
-      <tr><td><code>keystat week</code></td><td>Seven days, with peak hours and the costliest letter pairs</td></tr>
-      <tr><td><code>keystat report</code></td><td>Last complete week against the one before, with one tip</td></tr>
-      <tr><td><code>keystat goal</code></td><td>Daily goal, today's progress and streak</td></tr>
-      <tr><td><code>keystat breaks</code> · <code>fatigue</code></td><td>Break reminders and the fatigue nudge</td></tr>
-      <tr><td><code>keystat pause</code> · <code>resume</code></td><td>Stop and restart capture</td></tr>
-      <tr><td><code>keystat modes</code> · <code>exclude</code></td><td>Which app counts as which mode, and which record nothing</td></tr>
-      <tr><td><code>keystat keyboards</code></td><td>Speed and accuracy per keyboard and layout</td></tr>
-      <tr><td><code>keystat coach</code></td><td>Shortcuts that would replace long arrow and delete runs</td></tr>
-      <tr><td><code>keystat practice</code></td><td>Letter pairs to practise, and whether practice carries over</td></tr>
-      <tr><td><code>keystat editor</code> · <code>extension</code></td><td>What the editor extension reported; install it</td></tr>
-      <tr><td><code>keystat board</code></td><td>Opt-in leaderboards</td></tr>
-      <tr><td><code>keystat card</code> · <code>export</code></td><td>The weekly picture; CSV, JSON and ActivityWatch files</td></tr>
-      <tr><td><code>keystat sync</code></td><td>Sync totals between your Macs through a folder</td></tr>
-      <tr><td><code>keystat store</code></td><td>Exactly what is stored; delete it all</td></tr>
-      <tr><td><code>keystat setup</code> · <code>login</code> · <code>link</code></td><td>First-run setup, start at login, the command on your PATH</td></tr>
-      <tr><td><code>keystat open</code> · <code>uninstall</code></td><td>Open the dashboard; remove everything</td></tr>
+      <tr><td><code>flurry status</code></td><td>Is capture running, the current mode, the permission, the editor extension</td></tr>
+      <tr><td><code>flurry today</code></td><td>Today's speed, accuracy and typing time, split by mode</td></tr>
+      <tr><td><code>flurry week</code></td><td>Seven days, with peak hours and the costliest letter pairs</td></tr>
+      <tr><td><code>flurry report</code></td><td>Last complete week against the one before, with one tip</td></tr>
+      <tr><td><code>flurry goal</code></td><td>Daily goal, today's progress and streak</td></tr>
+      <tr><td><code>flurry breaks</code> · <code>fatigue</code></td><td>Break reminders and the fatigue nudge</td></tr>
+      <tr><td><code>flurry pause</code> · <code>resume</code></td><td>Stop and restart capture</td></tr>
+      <tr><td><code>flurry modes</code> · <code>exclude</code></td><td>Which app counts as which mode, and which record nothing</td></tr>
+      <tr><td><code>flurry keyboards</code></td><td>Speed and accuracy per keyboard and layout</td></tr>
+      <tr><td><code>flurry coach</code></td><td>Shortcuts that would replace long arrow and delete runs</td></tr>
+      <tr><td><code>flurry practice</code></td><td>Letter pairs to practise, and whether practice carries over</td></tr>
+      <tr><td><code>flurry editor</code> · <code>extension</code></td><td>What the editor extension reported; install it</td></tr>
+      <tr><td><code>flurry board</code></td><td>Opt-in leaderboards</td></tr>
+      <tr><td><code>flurry card</code> · <code>export</code></td><td>The weekly picture; CSV, JSON and ActivityWatch files</td></tr>
+      <tr><td><code>flurry sync</code></td><td>Sync totals between your Macs through a folder</td></tr>
+      <tr><td><code>flurry store</code></td><td>Exactly what is stored; delete it all</td></tr>
+      <tr><td><code>flurry setup</code> · <code>login</code> · <code>link</code></td><td>First-run setup, start at login, the command on your PATH</td></tr>
+      <tr><td><code>flurry open</code> · <code>uninstall</code></td><td>Open the dashboard; remove everything</td></tr>
     </tbody>
   </table>
   </div>
@@ -371,13 +371,13 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
   <h2>Not built</h2>
   <p class="lede">Each of these needs something this Mac does not have.</p>
   <ul class="features">
-    <li><div><h3>Apple Shortcuts actions and Focus-mode modes</h3><p>Both rely on a build step that only an Xcode project runs. Keystat is built without one.</p></div>
+    <li><div><h3>Apple Shortcuts actions and Focus-mode modes</h3><p>Both rely on a build step that only an Xcode project runs. Flurry is built without one.</p></div>
       <div class="state"><span class="pill none">Not built</span></div></li>
     <li><div><h3>iCloud sync</h3><p>Needs an Apple entitlement tied to a Developer ID. Folder sync stands in for it.</p></div>
       <div class="state"><span class="pill none">Not built</span></div></li>
     <li><div><h3>A hosted leaderboard server and its web page</h3><p>The server exists and passes its tests on this Mac. It needs somewhere to run.</p></div>
       <div class="state"><span class="pill none">Not built</span></div></li>
-    <li><div><h3>A published release</h3><p>The one-line installer, the Homebrew tap, <code>keystat update</code> and the editor extension's marketplace listings all wait on a public place to publish, and for Homebrew a notarized build.</p></div>
+    <li><div><h3>A published release</h3><p>The one-line installer, the Homebrew tap, <code>flurry update</code> and the editor extension's marketplace listings all wait on a public place to publish, and for Homebrew a notarized build.</p></div>
       <div class="state"><span class="pill none">Not built</span></div></li>
   </ul>
 </section>
@@ -385,7 +385,7 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 48px; color: var(--i
 </main>
 </div>
 
-<footer>Keystat is a working name. Figures in screenshots come from simulated typing.</footer>
+<footer>Flurry is a working name. Figures in screenshots come from simulated typing.</footer>
 
 </body>
 </html>

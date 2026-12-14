@@ -4,8 +4,12 @@ Vercel sends every `/v1/...` request here (see `vercel.json`) and serves `public
 itself. The boards live in MongoDB; the address comes from the project's environment, never from
 the code:
 
-    MONGODB_URI        mongodb+srv://... (required)
-    KEYSTAT_MONGO_DB   database name (default keystat_boards)
+    MONGODB_URI            mongodb+srv://... (required)
+    FLURRY_MONGO_DB       database name (default flurry_boards)
+    FLURRY_PUBLIC_URL     https://<this site>, where GitHub and Google send people back to
+    GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+
+People get a handle here only by signing in; taking one without is for servers run by hand.
 """
 
 import os
@@ -13,7 +17,7 @@ import sys
 from urllib.parse import unquote
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-import keystat_boards as kb  # noqa: E402
+import flurry_boards as kb  # noqa: E402
 
 
 class Unconfigured:
@@ -26,19 +30,22 @@ class Unconfigured:
 def service():
     address = os.environ.get("MONGODB_URI", "")
     if not kb.is_mongo(address):
-        print("keystat-boards: MONGODB_URI is not set to a mongodb:// or mongodb+srv:// address", flush=True)
+        print("flurry-boards: MONGODB_URI is not set to a mongodb:// or mongodb+srv:// address", flush=True)
         return Unconfigured()
-    return kb.Service(address)
+    return kb.Service(
+        address, providers=kb.providers_from(os.environ),
+        public_url=os.environ.get("FLURRY_PUBLIC_URL", ""), open_registration=False,
+    )
 
 
-ROUTED = "keystat_path="
+ROUTED = "flurry_path="
 
 
 def original_target(target):
     """The path the caller asked for and signed.
 
     Vercel hands this function `/api/index?<the caller's query>` with the part of the path after
-    `/v1/` added as one more query item (`vercel.json` names it `keystat_path`). The caller's
+    `/v1/` added as one more query item (`vercel.json` names it `flurry_path`). The caller's
     query arrives untouched, so taking that item out and putting its value back in front gives
     the caller's request exactly, which is what its signature covers.
     """

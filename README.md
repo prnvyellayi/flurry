@@ -1,11 +1,11 @@
-# Keystat
+# Flurry
 
 A macOS menu-bar app that measures how you type during real work: speed, accuracy, which keys and
 letter pairs cost you time, and when in the day you type best. It stores counts and timings only,
-never what you type. "Keystat" is a working name.
+never what you type. "Flurry" is a working name.
 
 This repository is the first build from the PRD. It covers the capture engine, storage, the
-menu-bar agent, the dashboard and the `keystat` command-line tool. See [Status](#status-as-of-2026-12-08) for what
+menu-bar agent, the dashboard and the `flurry` command-line tool. See [Status](#status-as-of-2026-12-08) for what
 is verified, what is written but unverified, and what is not built.
 
 ## Install
@@ -14,14 +14,14 @@ is verified, what is written but unverified, and what is not built.
 make install
 ```
 
-That one command builds the app, copies it to `/Applications`, and runs `keystat setup`, which:
+That one command builds the app, copies it to `/Applications`, and runs `flurry setup`, which:
 
 1. shows the privacy rules and asks you to agree;
-2. starts Keystat and opens System Settings at Input Monitoring. Switching Keystat on there is the
+2. starts Flurry and opens System Settings at Input Monitoring. Switching Flurry on there is the
    one step you do by hand: macOS lets no installer grant it;
 3. waits for the permission, then asks you to type a few keys to confirm capture works;
 4. turns on start at login;
-5. puts the `keystat` command on your PATH;
+5. puts the `flurry` command on your PATH;
 6. offers to install the editor extension in Cursor, VS Code, Windsurf and VSCodium, whichever
    you have.
 
@@ -29,7 +29,7 @@ To install a released build instead of building from source, the same script che
 against its published checksum first:
 
 ```sh
-scripts/install.sh --from Keystat.zip --sha256 <checksum>
+scripts/install.sh --from Flurry.zip --sha256 <checksum>
 ```
 
 `make release` produces that zip and checksum.
@@ -39,12 +39,12 @@ scripts/install.sh --from Keystat.zip --sha256 <checksum>
 One command installs the newest release:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/prnvyellayi/keystat/main/scripts/get-keystat.sh | sh
+curl -fsSL https://raw.githubusercontent.com/prnvyellayi/flurry/main/scripts/get-flurry.sh | sh
 ```
 
-It downloads `Keystat.zip` and `Keystat.zip.sha256` from the release address, refuses anything
+It downloads `Flurry.zip` and `Flurry.zip.sha256` from the release address, refuses anything
 that is not https, checks the download against its checksum and the app's code signature, checks
-the Mac's macOS version and processor, installs to `/Applications`, and runs `keystat setup`.
+the Mac's macOS version and processor, installs to `/Applications`, and runs `flurry setup`.
 
 Releases are the two files `make release` leaves in `build/release`, attached to a GitHub
 release. The build is universal (Apple Silicon and Intel; the Intel half has been built but never
@@ -56,17 +56,17 @@ command above is not. A Homebrew cask needs a notarized build as well.
 
 ### Homebrew cask
 
-`scripts/make-cask.sh <https download url> [homepage url]` writes `build/keystat.rb`, a cask for
+`scripts/make-cask.sh <https download url> [homepage url]` writes `build/flurry.rb`, a cask for
 the zip from `make release`: the version read from the app inside the zip, the zip's sha256, the
 url (with the version written as `#{version}` where the url repeats it), the app, a `binary`
-stanza that links the `keystat` command, and a `zap` stanza for the data folder and the login
-item. It stops if `build/Keystat.zip` is missing, is not the app's zip, or no longer matches the
+stanza that links the `flurry` command, and a `zap` stanza for the data folder and the login
+item. It stops if `build/Flurry.zip` is missing, is not the app's zip, or no longer matches the
 checksum `make release` wrote beside it.
 
 **A cask needs a notarized build to pass Gatekeeper.** Homebrew no longer lets a cask skip
 quarantine, so an app that is only ad-hoc signed, as `make release` builds it here, is blocked
 on first launch. Notarizing needs an Apple Developer ID, which this project does not have yet.
-Until then the generated cask is good for checking the cask, not for publishing. If `keystat
+Until then the generated cask is good for checking the cask, not for publishing. If `flurry
 setup` already linked the command into Homebrew's `bin`, the cask's `binary` stanza will find a
 link there that it did not make.
 
@@ -76,12 +76,12 @@ Requires macOS 14 or later and Swift 5.9.
 
 ```sh
 make test     # unit tests (needs Xcode installed for XCTest)
-make app      # builds build/Keystat.app, ad-hoc signed
+make app      # builds build/Flurry.app, ad-hoc signed
 make run      # builds and opens it
 make demo     # simulated typing in a throwaway database, dashboard rendered to build/demo/screens
 ```
 
-Keystat lives in the menu bar and opens no window of its own. Click its menu-bar item for a
+Flurry lives in the menu bar and opens no window of its own. Click its menu-bar item for a
 panel with today's speed, accuracy, typing time, speed by hour and a split by mode; the full
 dashboard is one button away. Opening the app again just drops that panel down.
 
@@ -89,7 +89,7 @@ On first launch the app shows its privacy rules. After you agree, macOS asks for
 (System Settings → Privacy & Security). Until that is granted the menu bar reads "Needs permission"
 and nothing is measured.
 
-The CLI is inside the bundle: `build/Keystat.app/Contents/MacOS/keystat help`.
+The CLI is inside the bundle: `build/Flurry.app/Contents/MacOS/flurry help`.
 
 macOS ties the Input Monitoring grant to the app's code signature. Run `scripts/dev-signing.sh`
 once to create a signing identity for this Mac; builds then keep the grant across rebuilds.
@@ -99,38 +99,51 @@ Without it each build is ad-hoc signed and you have to grant the permission agai
 
 | Path | What it is |
 | --- | --- |
-| `Sources/KeystatCore` | The engine: key classification, the 3-second burst rule, clean words, error attribution, mode rules, metrics. Pure Foundation, no I/O. |
-| `Sources/KeystatStore` | SQLite storage of aggregates, settings and agent state. |
-| `Sources/KeystatSystem` | Adapters to macOS: the clean-word check backed by the system spell checker, and the probes for Secure Input, attached keyboards and layout, and microphone use. |
-| `Sources/KeystatUI` | SwiftUI dashboard and onboarding. Talks only to the store, never to the event tap. |
-| `Sources/KeystatAgent` | The menu-bar agent: event tap, capture control, status item, hotkey. |
-| `Sources/KeystatWidgetViews` | What the desktop widgets draw, in plain SwiftUI. Reads a `WidgetSnapshot`, nothing else. |
-| `Sources/KeystatWidgets` | The WidgetKit extension. `scripts/bundle.sh` wraps it into `Keystat.app/Contents/PlugIns/KeystatWidgets.appex`. |
-| `Sources/keystat` | The CLI. |
-| `Sources/keystat-sync` | Leaderboard sync: the only target with network code. The agent, the CLI and the dashboard start it as a child process. |
+| `Sources/FlurryCore` | The engine: key classification, the 3-second burst rule, clean words, error attribution, mode rules, metrics. Pure Foundation, no I/O. |
+| `Sources/FlurryStore` | SQLite storage of aggregates, settings and agent state. |
+| `Sources/FlurrySystem` | Adapters to macOS: the clean-word check backed by the system spell checker, and the probes for Secure Input, attached keyboards and layout, and microphone use. |
+| `Sources/FlurryUI` | SwiftUI dashboard and onboarding. Talks only to the store, never to the event tap. |
+| `Sources/FlurryAgent` | The menu-bar agent: event tap, capture control, status item, hotkey. |
+| `Sources/FlurryWidgetViews` | What the desktop widgets draw, in plain SwiftUI. Reads a `WidgetSnapshot`, nothing else. |
+| `Sources/FlurryWidgets` | The WidgetKit extension. `scripts/bundle.sh` wraps it into `Flurry.app/Contents/PlugIns/FlurryWidgets.appex`. |
+| `Sources/flurry` | The CLI. |
+| `Sources/flurry-sync` | Leaderboard sync: the only target with network code. The agent, the CLI and the dashboard start it as a child process. |
 | `server` | The leaderboard service and the global board's web page. SQLite on one machine, MongoDB on Vercel; see [Leaderboards](#leaderboards). |
 | `editor-extension` | Optional VS Code / Cursor extension: language, typed versus inserted characters, error changes. |
-| `Sources/keystat-dev` | Developer tool: simulated data, offscreen dashboard and widget renders, a Secure Input probe test, and the keyboard and microphone probes printed. Not shipped. |
+| `Sources/flurry-dev` | Developer tool: simulated data, offscreen dashboard and widget renders, a Secure Input probe test, and the keyboard and microphone probes printed. Not shipped. |
 
-Data lives in `~/Library/Application Support/Keystat/keystat.sqlite`, readable by the owner only.
-Set `KEYSTAT_DB` to point every binary at a different file.
+Data lives in `~/Library/Application Support/Flurry/flurry.sqlite`, readable by the owner only.
+Set `FLURRY_DB` to point every binary at a different file.
 
 ## Leaderboards
 
-Opt-in, and off until you register a handle. The app uses the public service at
-`https://keystat-boards.vercel.app`, whose front page shows the global board. Sign up in the
-dashboard's Boards section (a handle and one button) or in Terminal:
+Opt-in, and off until you sign in. The app uses the public service at
+`https://flurry-boards.vercel.app`, whose front page shows the global board. You join by signing
+in with GitHub or Google: `flurry setup` offers it as its last step, the dashboard shows the two
+buttons across its top until you sign in or wave them away, and `flurry board signin` does it
+from Terminal. The browser opens, you sign in there, check that the page shows the same
+four-character code Flurry shows, and press Continue; the first time, you then pick a handle.
+Signing in puts you on the global board and starts the hourly send of daily totals.
+
+The service asks GitHub for no scope and Google for `openid` alone, and keeps one thing: the
+account's number there (`github:123`), so the same person gets the same handle back on another
+Mac. It never asks for or stores an email, a name or a picture. Signing in again on a second Mac
+makes new credentials, so the first Mac's stop working until it signs in again.
+
+`flurry board register <handle>` (a handle with no sign-in) works only against a server run
+with open registration, which is how `server/flurry_boards.py` runs on your own machine.
 
 ```sh
-keystat board server <url>                    # only to use another server; https, except localhost
-keystat board preview                         # exactly what would be sent; sends nothing
-keystat board register <handle>               # 3 to 24 of A-Z a-z 0-9 _ -; public
-keystat board join global                     # or: keystat board create <name>, join <code>
-keystat board push                            # the last 14 days; the agent also does this hourly
-keystat board                                 # rankings, also saved for the dashboard's Boards section
-keystat board hide on|off                     # stay a member, leave every ranked list
-keystat board leave <code>                    # leaving your last board deletes what you sent
-keystat board delete-me                       # removes handle, memberships and days at once
+flurry board signin [github|google]          # sign in, pick a handle, join the global board
+flurry board server <url>                    # only to use another server; https, except localhost
+flurry board preview                         # exactly what would be sent; sends nothing
+flurry board register <handle>               # 3 to 24 of A-Z a-z 0-9 _ -; public
+flurry board join global                     # or: flurry board create <name>, join <code>
+flurry board push                            # the last 14 days; the agent also does this hourly
+flurry board                                 # rankings, also saved for the dashboard's Boards section
+flurry board hide on|off                     # stay a member, leave every ranked list
+flurry board leave <code>                    # leaving your last board deletes what you sent
+flurry board delete-me                       # removes handle, memberships and days at once
 ```
 
 - What is sent, and nothing else: the handle; per day and mode net WPM, accuracy, active minutes,
@@ -157,19 +170,23 @@ window.
 
 ### The service and the web page
 
-`server/keystat_boards.py` is the whole service. It keeps the boards in a SQLite file, or in
+`server/flurry_boards.py` is the whole service. It keeps the boards in a SQLite file, or in
 MongoDB when the address starts with `mongodb` (that needs `pymongo`; SQLite needs nothing beyond
 Python):
 
 ```sh
-python3 server/keystat_boards.py --db boards.sqlite --port 8787    # then open http://localhost:8787
+python3 server/flurry_boards.py --db boards.sqlite --port 8787    # then open http://localhost:8787
 python3 -m unittest discover -s server/tests                       # SQLite
-KEYSTAT_TEST_MONGO=mongodb://127.0.0.1:27017 python3 -m unittest discover -s server/tests
+FLURRY_TEST_MONGO=mongodb://127.0.0.1:27017 python3 -m unittest discover -s server/tests
 ```
 
 The page at `/` shows the global board and nothing else. It reads `/v1/public/global`, the one
 address that answers without a signed request: rank, handle, figure and active minutes for people
 who are ranked and not hidden. Private boards have no public address.
+
+Signing in needs `--public-url` (or `FLURRY_PUBLIC_URL`) and, per provider, `GITHUB_CLIENT_ID` and
+`GITHUB_CLIENT_SECRET` or `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, each from an OAuth app whose
+callback address is `<public url>/v1/auth/callback/github` or `.../google`.
 
 On Vercel the project's root is `server/`: `api/index.py` runs the service as a function,
 `vercel.json` sends `/v1/...` to it, and `public/index.html` is served as a file. The database
@@ -193,13 +210,13 @@ share of dictionary words):
 - A burst too short to judge follows the burst before it if that ended within two minutes, and
   otherwise counts as code.
 
-The thresholds are in `Sources/KeystatCore/TypingKind.swift`. They are a first guess checked on
-hand-written examples, not tuned on real typing. Keystat sees key presses, not files, so on its
+The thresholds are in `Sources/FlurryCore/TypingKind.swift`. They are a first guess checked on
+hand-written examples, not tuned on real typing. Flurry sees key presses, not files, so on its
 own it cannot know the file type.
 
 In a coding app with the editor extension installed, the extension decides instead of the guess.
 It reports, live, which language is in front and when typing last landed in that document
-(`Sources/KeystatCore/EditorHint.swift`). When a burst ends:
+(`Sources/FlurryCore/EditorHint.swift`). When a burst ends:
 
 - Typing that landed in the document is code, unless the document's language is one written in
   sentences (Markdown, MDX, plain text, LaTeX, reStructuredText, AsciiDoc, commit and rebase
@@ -215,40 +232,40 @@ extension's verdict applies when the burst is filed.
 ## Editor extension
 
 `editor-extension/` is an optional extension for VS Code, Cursor and other VS Code-based editors.
-It tells Keystat what key presses cannot: the language of the file you typed in, how many
+It tells Flurry what key presses cannot: the language of the file you typed in, how many
 characters arrived without being typed, and how many errors appeared and cleared while you typed.
-It writes counts only, to a spool folder the app reads; see its README. `keystat editor` shows
+It writes counts only, to a spool folder the app reads; see its README. `flurry editor` shows
 the result per language.
 
 It also decides the Coding and Prompting split in coding apps (see "Code or sentences"). For that
 each editor window keeps one small live file beside the spool, `<window id>.live`, holding whether
 the window is in front, the language of the file in front and when typing last landed in it. The
 app reads it when a burst ends (`EditorHintReader`), with the same distrust as spool lines.
-`keystat status` shows `Editor ext.` as `connected (python)` while an editor window with the
+`flurry status` shows `Editor ext.` as `connected (python)` while an editor window with the
 extension is in front, and `not detected` otherwise, including when the extension is installed
 but its editor is not the frontmost window. The per-language counts from the spool still do not
 feed the main numbers.
 
 ## Goals, breaks, the weekly report and the fatigue nudge
 
-- **Daily goal:** `keystat goal minutes 60` or `keystat goal words 1500` (`off` clears it); also
+- **Daily goal:** `flurry goal minutes 60` or `flurry goal words 1500` (`off` clears it); also
   on the dashboard overview. Minutes are active typing over all modes; words are clean words in
   sentences, so code does not count. The streak is the number of days in a row the goal was met,
   ending today, or yesterday while today's goal is still open. It is worked out from stored days
   against the goal as it is now, so changing the goal changes the streak.
-- **Break reminders:** `keystat breaks 50` (10 to 180 minutes, `off` to stop); also under Apps &
+- **Break reminders:** `flurry breaks 50` (10 to 180 minutes, `off` to stop); also under Apps &
   modes. A notification arrives once a working session, keyboard use with no gap over 5 minutes,
-  passes that length, and again after each further full stretch. Only keys Keystat captures count,
+  passes that length, and again after each further full stretch. Only keys Flurry captures count,
   so a long spell in an excluded app or while paused starts a new session. macOS is asked for
   permission to notify when you turn this on, not before. The reminder holds the minute count and
   nothing else.
-- **Weekly report:** `keystat report`, and the "Last week" card on the overview. It covers the
+- **Weekly report:** `flurry report`, and the "Last week" card on the overview. It covers the
   last complete Monday-to-Sunday week against the one before: active time, speed in sentences,
   lines per minute in code, accuracy, the typical burst, the best day (fastest in sentences among
   days with at least 5 minutes of them), peak hours, the costliest letter pair, and one tip. The
   tip is the first that applies: accuracy fell 2 points or more; a letter pair cost over 30
   seconds; a peak window exists.
-- **Weekly report notification:** `keystat report notify on` (off by default), or the switch in
+- **Weekly report notification:** `flurry report notify on` (off by default), or the switch in
   the "Last week" card. The agent posts "Your typing last week" once a week, the first time it is
   running on or after Monday 09:00 local time in a week it has not yet notified for, so a Mac
   that was off on Monday gets it later in the week, and turning the setting on mid-week posts it
@@ -256,7 +273,7 @@ feed the main numbers.
   if there is one (the tip may name one letter pair). Clicking it opens the dashboard. A week
   with nothing typed in the one before it gets no notification. The week notified for is kept in
   the database's key-value table, and nothing is marked as sent until macOS allows notifications.
-- **Fatigue nudge:** `keystat fatigue on` (off by default), or the switch beside the break
+- **Fatigue nudge:** `flurry fatigue on` (off by default), or the switch beside the break
   controls. Within a working session (keyboard use with no gap over 5 minutes) the agent keeps
   ten-minute windows that hold at least 200 characters. Once there are four, it posts one
   notification per session when the last two together are at least 15% slower, in characters per
@@ -266,7 +283,7 @@ feed the main numbers.
 
 ## Keyboards, the shortcut coach and calls
 
-- **Keyboard and layout:** `keystat keyboards [--days N]` (30 days by default) and the "By
+- **Keyboard and layout:** `flurry keyboards [--days N]` (30 days by default) and the "By
   keyboard and layout" card in the Keyboard section, drawn when there is more than one row, show
   active time, speed (characters in clean words ÷ 5 per active minute, over everything typed,
   code included) and accuracy per keyboard and layout. The layout is the one selected in macOS,
@@ -285,13 +302,13 @@ feed the main numbers.
   two external keyboards are not told apart; a device that only claims to be a keyboard (some
   mouse receivers) counts as one; a keyboard plugged in is noticed up to 5 seconds late. Typing
   from before this existed is not split.
-- **Shortcut coach:** `keystat coach [--days N]` (7 days by default) and a card on the overview,
+- **Shortcut coach:** `flurry coach [--days N]` (7 days by default) and a card on the overview,
   drawn only when there is something to say. In coding, terminal and custom token modes the
   engine counts runs of 6 or more plain arrow-key presses, and of 6 or more single-character
   deletes, each less than a second after the one before. ⌥ with an arrow or with Delete is the
   shortcut itself and ends a run, as any other key does. A held key counts once per repeat. The
   counts stay with the app's mode even when the burst around them is filed as Prompting.
-- **Calls:** see "How capture works". `keystat today` and `week` print how much typing was during
+- **Calls:** see "How capture works". `flurry today` and `week` print how much typing was during
   calls, their `--json` carries `call_seconds` and `call_chars`, and the overview shows the line.
 
 ## How speed is counted
@@ -322,7 +339,7 @@ Each drill is a line of 8 words holding the pair, drawn from `/usr/share/dict/wo
 is an old dictionary and many of its words are obscure. Without it, the line is made-up patterns
 around the pair.
 
-- Drills are typed in Keystat's own window, which capture excludes by default, so practice never
+- Drills are typed in Flurry's own window, which capture excludes by default, so practice never
   reaches the real-work numbers. If your own rules assign that window to a mode, the section says
   so and offers no drill.
 - While you type it shows speed (characters ÷ 5 per minute since the first key) and accuracy
@@ -335,14 +352,14 @@ around the pair.
   first practice next to its rate from the day after onwards. It says lower, higher or the same
   only when both sides have at least 50 uses, and never that practice caused it: the PRD notes no
   study shows drills improve everyday typing.
-- `keystat practice` prints the pairs and that table. There is no drill in the terminal: typing
+- `flurry practice` prints the pairs and that table. There is no drill in the terminal: typing
   there is captured as real work.
 
 ## Shareable card
 
-`keystat card [--out <path>] [--dark]` writes a 1200 × 630 PNG (default `keystat-week.png` in the
+`flurry card [--out <path>] [--dark]` writes a 1200 × 630 PNG (default `flurry-week.png` in the
 current folder) for the last complete Monday-to-Sunday week: active time, speed in sentences, lines
-per minute in code, accuracy, a bar of active time by mode, the dates and the word "Keystat". The
+per minute in code, accuracy, a bar of active time by mode, the dates and the word "Flurry". The
 "Last week" card on the overview has a "Save weekly card…" button for the same image. The card is
 drawn from a type that has no field for keys, letter pairs, app names or hours of the day. Modes
 you named yourself appear together as "Custom", since a name you chose could say what you were
@@ -352,49 +369,49 @@ working on. With no typing in that week the command writes nothing and exits 1.
 
 `integrations/README.md` has the details and says what was and was not checked.
 
-- **ActivityWatch:** `keystat export activitywatch [--days N] [--out <path>]` writes hourly totals
-  as an ActivityWatch bucket export file (bucket `keystat-typing`, no hostname).
+- **ActivityWatch:** `flurry export activitywatch [--days N] [--out <path>]` writes hourly totals
+  as an ActivityWatch bucket export file (bucket `flurry-typing`, no hostname).
 - **Raycast:** three Script Commands in `integrations/raycast/`: today's stats, pause for an hour,
   resume.
-- **tmux and Starship:** `integrations/statusline.sh` turns `keystat today --json` into one line.
+- **tmux and Starship:** `integrations/statusline.sh` turns `flurry today --json` into one line.
 - Apple Shortcuts actions are not built: App Intents need Xcode's metadata step.
 
 ## Sync between your Macs, through a folder
 
 The PRD's iCloud sync needs CloudKit entitlements, which this build cannot have. Instead each Mac
 writes its hourly totals to a folder you choose and reads the other Macs' files from it. A folder
-in iCloud Drive, or any folder another tool keeps in step, carries them across. Keystat itself
+in iCloud Drive, or any folder another tool keeps in step, carries them across. Flurry itself
 only reads and writes files there; it still has no network code.
 
 ```sh
-keystat sync folder ~/Library/Mobile\ Documents/com~apple~CloudDocs/Keystat   # the folder must exist
-keystat sync name "MacBook"     # how this Mac is listed on the others (default "Mac")
-keystat sync now                # write this Mac's file and read the others
-keystat sync                    # status: folder, last sync, other Macs read, anything refused
-keystat sync off                # stop, and delete what was read from other Macs
-keystat today --all-macs        # also `week --all-macs`: each Mac's totals, and the total
+flurry sync folder ~/Library/Mobile\ Documents/com~apple~CloudDocs/Flurry   # the folder must exist
+flurry sync name "MacBook"     # how this Mac is listed on the others (default "Mac")
+flurry sync now                # write this Mac's file and read the others
+flurry sync                    # status: folder, last sync, other Macs read, anything refused
+flurry sync off                # stop, and delete what was read from other Macs
+flurry today --all-macs        # also `week --all-macs`: each Mac's totals, and the total
 ```
 
-- Each Mac has a random id, made on first use. Its file is `keystat-<id>.json`: a schema version,
+- Each Mac has a random id, made on first use. Its file is `flurry-<id>.json`: a schema version,
   the id, the label, and every stored hourly row (the same counts and timings as the `hourly`
   table, per hour and mode). No per-key or letter-pair data leaves the Mac. The file is written
   whole and moved into place, readable by you only.
 - Other Macs' files are untrusted input, read with the same care as the editor spool: a plain
   file (no links) under 16 MB, whose id matches its name, with exactly the expected fields and
   every number in range. One bad row refuses the whole file; what was read from that Mac before is
-  kept, and `keystat sync` and `keystat status` say which file was refused and why.
+  kept, and `flurry sync` and `flurry status` say which file was refused and why.
 - What is read lands in the table `synced_hourly`, replaced per Mac on every sync, and never mixes
   into this Mac's own numbers: only `--all-macs` adds it. A Mac whose file is gone from the folder
   is forgotten. "Delete all data" clears these rows too; the next sync reads them again.
 - The agent syncs every 15 minutes while a folder is set, off the main thread.
-- `keystat sync off` leaves this Mac's own file in the folder and says where it is: your other
+- `flurry sync off` leaves this Mac's own file in the folder and says where it is: your other
   Macs keep counting it until you delete it.
 - Days are each Mac's local days. Two Macs restored from one database copy share an id and would
   overwrite each other's file.
 
 ## Desktop widgets
 
-One widget, "Keystat", in three sizes:
+One widget, "Flurry", in three sizes:
 
 - **Small:** today's speed in sentences (lines per minute on a day of only code), accuracy, and a
   ring of today's progress towards the daily goal with the time typed in the middle. With no goal
@@ -404,11 +421,11 @@ One widget, "Keystat", in three sizes:
   three keys with the highest error rate over those days (keys pressed at least 20 times).
 
 The widget extension is sandboxed and never opens the database. The agent writes what the widgets
-show to `widget.json` beside the database (`WidgetSnapshot` in `Sources/KeystatCore`): after each
+show to `widget.json` beside the database (`WidgetSnapshot` in `Sources/FlurryCore`): after each
 save, at most once a minute, at launch and when the day changes, then asks WidgetKit to reload.
 The file holds counts and timings, mode names and key names; it is readable by the owner only.
-The extension's sandbox grants it read access to that one file and nothing else of Keystat's.
-With `KEYSTAT_DB` set, the file goes beside that database instead.
+The extension's sandbox grants it read access to that one file and nothing else of Flurry's.
+With `FLURRY_DB` set, the file goes beside that database instead.
 
 `make demo` draws all three sizes, light and dark, and the empty states, to
 `build/demo/screens/widgets*.png`.
@@ -429,7 +446,7 @@ what was tried and what the system said.
   words are not counted and every character keystroke counts instead, so net equals gross.
 - In coding, terminal and custom token modes, Tab counts as a shortcut, not as typing.
 - Working-session time is the sum of gaps of up to 5 minutes between key events of any kind. A
-  gap that spans an excluded app (or Keystat's own panel) still counts, under the mode of the key
+  gap that spans an excluded app (or Flurry's own panel) still counts, under the mode of the key
   that ends it. Pausing capture, or losing the permission, ends the session.
 - While another app holds Secure Event Input (a password field, Terminal's Secure Keyboard Entry),
   no key reaches the tap. The agent polls for this every 2 seconds and, when capture would
@@ -443,7 +460,7 @@ what was tried and what the system said.
   A call taken on mute in an app that releases the microphone is not seen.
 - The database carries a schema version (`PRAGMA user_version`). Rows saved by the first schema
   have no clean-character count or session time; their net WPM shows as "–", not 0.
-- Network code lives in one target, `keystat-sync`. The agent, the CLI, the dashboard and the
+- Network code lives in one target, `flurry-sync`. The agent, the CLI, the dashboard and the
   libraries they link contain none, and `NetworkBoundaryTests` greps them to keep it so.
 
 ## Status (as of 2026-12-10)
@@ -458,42 +475,42 @@ what was tried and what the system said.
 - Live key capture on real typing: the event tap delivers physical key presses, none are wrongly
   dropped as program-generated, and the aggregates reach the database and the CLI.
 - Migration of a real first-schema database, with its rows intact.
-- Blind time in the running agent: with `keystat-dev secure-input 8` holding secure input, the
-  agent reported the holder in `keystat status` and saved 6 seconds of blind time (two-second
+- Blind time in the running agent: with `flurry-dev secure-input 8` holding secure input, the
+  agent reported the holder in `flurry status` and saved 6 seconds of blind time (two-second
   polling counts only intervals that were blind at both ends).
-- Start at login: `keystat login on` made macOS report the login item as enabled, for this ad-hoc
+- Start at login: `flurry login on` made macOS report the login item as enabled, for this ad-hoc
   build outside `/Applications`. Not tested across an actual logout and login.
 
 - Editor extension live file: written by the extension inside VS Code 1.103 and Cursor (API 1.128)
   through `scripts/host-test.sh`, with the language, the time of the last typing and no language
   for an untitled document. The app side (parsing, verdict, the engine taking the verdict,
-  `keystat status` output) is unit-tested or run against a scratch database.
+  `flurry status` output) is unit-tested or run against a scratch database.
 
 - Per-keyboard filing, the keyboard-labelling rule, run counting for the shortcut coach, call
   marking, the fatigue rule and the weekly notification's schedule and text: unit tests, store
   tests on saved rows (including a version 3 database gaining the new columns and table), the
-  `keystat keyboards`, `coach`, `fatigue` and `report notify` commands run against simulated
+  `flurry keyboards`, `coach`, `fatigue` and `report notify` commands run against simulated
   data, and the new cards, lines and switches looked at in the offscreen renders.
-- The system probes, run on one MacBook with nothing plugged in: `keystat-dev keyboards` listed
-  the built-in keyboard and the selected layout, and `keystat-dev mic` printed `idle`.
+- The system probes, run on one MacBook with nothing plugged in: `flurry-dev keyboards` listed
+  the built-in keyboard and the selected layout, and `flurry-dev mic` printed `idle`.
 
 - Daily goal and streak, the break-reminder timing rule and the weekly report: unit tests for the
-  rules, store tests on saved rows, the `keystat goal`, `breaks` and `report` commands run against
+  rules, store tests on saved rows, the `flurry goal`, `breaks` and `report` commands run against
   simulated data, and the goal line, goal card, break controls and "Last week" card looked at in
   the offscreen renders.
 
 - Leaderboards on localhost: the service's rules (`unittest` tests, run against SQLite and against a
   real MongoDB in Docker), payload building, request
-  signing and the credentials file (unit tests), and the whole flow through `keystat board` and
-  `keystat-sync` against the service with two simulated databases (`scripts/boards-e2e.sh`). The
+  signing and the credentials file (unit tests), and the whole flow through `flurry board` and
+  `flurry-sync` against the service with two simulated databases (`scripts/boards-e2e.sh`). The
   Boards section looked at in the offscreen renders, registered and not.
 
 - Practice drills: unit tests for the drill builder, the scorer and the carry-over comparison,
-  store tests for the `practice` table, `keystat practice` run against simulated data, and the
+  store tests for the `practice` table, `flurry practice` run against simulated data, and the
   Practice section looked at in the offscreen renders (light and dark) with a line half typed.
 
 - Shareable card: store tests for what it holds (and that custom mode names, pairs and keys are
-  not in it), `keystat card` run against simulated data (1200 × 630 PNG written; exit 1 and no
+  not in it), `flurry card` run against simulated data (1200 × 630 PNG written; exit 1 and no
   file for an empty week), and the card looked at in light and dark.
 
 - Integrations: the ActivityWatch file's shape is unit-tested and was compared with the bucket,
@@ -512,7 +529,7 @@ what was tried and what the system said.
 - Widget snapshot and views: unit tests for the snapshot, its file format, the once-a-minute rule
   and the store query; the three sizes looked at in the offscreen renders, light and dark.
 - Widget extension, as far as an ad-hoc build goes (macOS 27.0.1, a copy built under
-  `app.keystat.Keystat.spike`, then unregistered): `scripts/bundle.sh` builds it for both processor
+  `app.flurry.Flurry.spike`, then unregistered): `scripts/bundle.sh` builds it for both processor
   types, embeds and signs it, and `codesign --verify --strict --deep` passes; `pluginkit` lists it
   once registered; the agent, started with a scratch database, wrote `widget.json` within a
   second; and the extension's executable, run by hand, entered the App Sandbox and read that file.
@@ -535,12 +552,12 @@ what was tried and what the system said.
 
 **Written but not verified:**
 
-- Leaderboards on the hosted service (Vercel and MongoDB Atlas): the released app's `keystat board`
+- Leaderboards on the hosted service (Vercel and MongoDB Atlas): the released app's `flurry board`
   commands run against it with two simulated databases: register, a taken handle refused, join,
   create, push, rankings, the public board's data, unsigned reads of a private board refused, and
   delete. The web page's data address was checked this way; the page itself has not been looked
-  at in a browser. The agent's hourly `keystat-sync push` and `ranks`, the Boards buttons clicked in the
-  real dashboard, and `keystat-sync` inside a bundle built by `scripts/bundle.sh` have not been
+  at in a browser. The agent's hourly `flurry-sync push` and `ranks`, the Boards buttons clicked in the
+  real dashboard, and `flurry-sync` inside a bundle built by `scripts/bundle.sh` have not been
   run.
 - Everything above in the running agent. None of it has been run with the app capturing:
   the keyboard label on real key events (the event's keyboard type is only ever read inside the
@@ -565,7 +582,7 @@ what was tried and what the system said.
 - Folder sync in the running agent: the 15-minute timer and its background queue have not been
   run; only the "is a sync due" rule is tested. It has not been tried through iCloud Drive or
   between two real Macs, so how it behaves with files iCloud has not downloaded yet is unknown
-  (a placeholder is not named `keystat-*.json`, so that Mac should simply not be read until the
+  (a placeholder is not named `flurry-*.json`, so that Mac should simply not be read until the
   file arrives).
 
 - Integrations in their hosts: the ActivityWatch file has not been imported into ActivityWatch,
@@ -584,7 +601,7 @@ what was tried and what the system said.
   midnight entry have therefore never run inside WidgetKit.
 - Break reminders in the running agent: nobody has yet turned them on with the app running,
   answered the macOS notification prompt and seen a reminder arrive. Whether macOS lets this
-  ad-hoc signed build notify at all is not known. `keystat status` says why when it does not.
+  ad-hoc signed build notify at all is not known. `flurry status` says why when it does not.
 - The goal line in the real menu-bar panel, and the goal and break controls clicked in the real
   dashboard: they have only been drawn offscreen.
 
@@ -595,7 +612,7 @@ what was tried and what the system said.
 
 - The menu-bar live readout, the "Blind" menu-bar title and the ⌃⌥⌘P pause hotkey: nobody has
   yet confirmed them by watching.
-- `keystat setup`, including the manual Input Monitoring steps it prints: the permission was
+- `flurry setup`, including the manual Input Monitoring steps it prints: the permission was
   granted through the app instead, so the command has not been run.
 - Composing input methods (Japanese, Chinese, transliteration): pausing word counts and the
   keystrokes ÷ 5 fallback are unit-tested, never tried with a real input method.
@@ -605,11 +622,11 @@ what was tried and what the system said.
 
 - Widgets that macOS will show. The extension is built and embedded, but needs a build signed by
   a team (Developer ID or development certificate) to be accepted; this Mac has no signing
-  identity. With one, an App Group (`<team id>.app.keystat`) could replace the read exception.
+  identity. With one, an App Group (`<team id>.app.flurry`) could replace the read exception.
 - Avatars, player reports and bans on the leaderboards.
 - iCloud sync through CloudKit (folder sync stands in), Focus filter modes, Apple Shortcuts actions.
 - A published Homebrew tap (the cask generator exists; publishing needs a notarized build),
-  notarization, `keystat update`.
+  notarization, `flurry update`.
 
 ## Where this build differs from the PRD
 
@@ -632,12 +649,12 @@ what was tried and what the system said.
 
 ## Open design questions found while building
 
-- **Whose name does macOS give as the secure-input holder?** `keystat-dev secure-input` turns
+- **Whose name does macOS give as the secure-input holder?** `flurry-dev secure-input` turns
   secure input on from a command-line process, and the IORegistry (`kCGSSessionSecureInputPID`)
   named Cursor both times, in whose terminal the tool was running and which was also in front. It
   may be naming the app responsible for the process, or the frontmost app. Blind time is filed
   under whatever that value says. To settle it: turn on Terminal's Secure Keyboard Entry, switch
-  to another app, and see which one `keystat status` names.
+  to another app, and see which one `flurry status` names.
 - **Net WPM across modes.** It is now character-based in every mode, which removed the old bias
   towards modes with short tokens. Whether clean tokens in code and clean dictionary words are
   comparable measures of "clean" is still a judgment call.
@@ -645,7 +662,7 @@ what was tried and what the system said.
   that mixes old and new rows under-reports it. The dashboard shows "–" only when the whole period is 0.
 - **Memory:** about 50 MB running idle with no window open, about 72 MB with a window open,
   against the PRD's 60 MB target. Not yet measured during sustained typing. The agent now lets go
-  of the dashboard window, its views and its model when the window closes; `keystat-dev
+  of the dashboard window, its views and its model when the window closes; `flurry-dev
   dashboard-memory <db>` rebuilds that sequence offscreen and showed about 1.5 MB of resident
   memory coming back per close, with no growth over five open-and-close rounds. The two figures
   above were taken before that change and have not been taken again in the running agent.

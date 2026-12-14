@@ -65,7 +65,7 @@ test("counts above the editor's cap are floored at the cap", () => {
 });
 
 test("the spool appends one JSON line per record, in owner-only files", () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "keystat-spool-"));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "flurry-spool-"));
   const target = path.join(directory, "spool");
   const spool = new Spool(target, "11111111-2222-3333-4444-555555555555");
   const aggregator = new Aggregator("11111111-2222-3333-4444-555555555555", "vscode");
@@ -82,10 +82,10 @@ test("the spool appends one JSON line per record, in owner-only files", () => {
   fs.rmSync(directory, { recursive: true });
 });
 
-test("the spool refuses to create the app's data folder when Keystat is not installed", () => {
-  const missing = path.join(os.tmpdir(), `keystat-missing-${process.pid}`, "Keystat", "spool");
-  const saved = process.env.KEYSTAT_SPOOL;
-  delete process.env.KEYSTAT_SPOOL;
+test("the spool refuses to create the app's data folder when Flurry is not installed", () => {
+  const missing = path.join(os.tmpdir(), `flurry-missing-${process.pid}`, "Flurry", "spool");
+  const saved = process.env.FLURRY_SPOOL;
+  delete process.env.FLURRY_SPOOL;
   try {
     const spool = new Spool(missing, "w");
     const aggregator = new Aggregator("w", "vscode");
@@ -94,11 +94,11 @@ test("the spool refuses to create the app's data folder when Keystat is not inst
     assert.match(spool.lastError ?? "", /not found/);
     assert.equal(fs.existsSync(path.dirname(missing)), false);
   } finally {
-    if (saved !== undefined) process.env.KEYSTAT_SPOOL = saved;
+    if (saved !== undefined) process.env.FLURRY_SPOOL = saved;
   }
 });
 
-test("KEYSTAT_SPOOL overrides the spool location", () => {
-  assert.equal(spoolDirectory({ KEYSTAT_SPOOL: "/tmp/x" }), "/tmp/x");
-  assert.match(spoolDirectory({}), /Library\/Application Support\/Keystat\/spool$/);
+test("FLURRY_SPOOL overrides the spool location", () => {
+  assert.equal(spoolDirectory({ FLURRY_SPOOL: "/tmp/x" }), "/tmp/x");
+  assert.match(spoolDirectory({}), /Library\/Application Support\/Flurry\/spool$/);
 });

@@ -12,7 +12,7 @@ mkdir -p "$WORK/ws"
 npm run build >/dev/null 2>&1
 npm run build:tests >/dev/null 2>&1
 unset ELECTRON_RUN_AS_NODE
-KEYSTAT_TEST_ASSUME_FOCUSED=1 KEYSTAT_SPOOL="$WORK/spool" KEYSTAT_TEST_OUT="$WORK/result.json" KEYSTAT_TEST_WORKDIR="$WORK/ws" \
+FLURRY_TEST_ASSUME_FOCUSED=1 FLURRY_SPOOL="$WORK/spool" FLURRY_TEST_OUT="$WORK/result.json" FLURRY_TEST_WORKDIR="$WORK/ws" \
   "$BIN" --extensionDevelopmentPath="$PWD" --extensionTestsPath="$PWD/out/test/integration/suite.js" \
   --user-data-dir="$WORK/user" --extensions-dir="$WORK/ext" --disable-extensions \
   --disable-workspace-trust --skip-welcome --skip-release-notes "$WORK/ws" >"$WORK/host.log" 2>&1 &
@@ -25,8 +25,8 @@ for _ in $(seq 1 60); do
 done
 sleep 1
 kill "$HOST" 2>/dev/null || true
-# Set KEYSTAT_KEEP_SPOOL to a folder to keep what the extension wrote, for feeding to `keystat editor`.
-if [ -n "${KEYSTAT_KEEP_SPOOL:-}" ] && [ -d "$WORK/spool" ]; then mkdir -p "$KEYSTAT_KEEP_SPOOL" && cp "$WORK/spool"/* "$KEYSTAT_KEEP_SPOOL"/; fi
+# Set FLURRY_KEEP_SPOOL to a folder to keep what the extension wrote, for feeding to `flurry editor`.
+if [ -n "${FLURRY_KEEP_SPOOL:-}" ] && [ -d "$WORK/spool" ]; then mkdir -p "$FLURRY_KEEP_SPOOL" && cp "$WORK/spool"/* "$FLURRY_KEEP_SPOOL"/; fi
 if [ ! -f "$WORK/result.json" ]; then echo "NO RESULT. Host log:"; tail -20 "$WORK/host.log"; exit 1; fi
 cat "$WORK/result.json"
 echo

@@ -160,8 +160,8 @@ test("without a counted document there is no language and no typing time", () =>
 });
 
 test("the live file is replaced whole, is private, and can be removed", () => {
-  const directory = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "keystat-live-")), "spool");
-  process.env.KEYSTAT_SPOOL = directory;
+  const directory = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "flurry-live-")), "spool");
+  process.env.FLURRY_SPOOL = directory;
   try {
     const file = new LiveFile(directory, writer);
     const state = liveState({ writer, editor: "vscode", now: 10, focused: true, lang: "python", lastTyped: 9 });
@@ -174,20 +174,20 @@ test("the live file is replaced whole, is private, and can be removed", () => {
     assert.deepEqual(fs.readdirSync(directory), []);
     file.remove();
   } finally {
-    delete process.env.KEYSTAT_SPOOL;
+    delete process.env.FLURRY_SPOOL;
     fs.rmSync(path.dirname(directory), { recursive: true, force: true });
   }
 });
 
-test("nothing is written when Keystat's data folder does not exist", () => {
-  const missing = path.join(os.tmpdir(), `keystat-absent-${process.pid}`, "Keystat", "spool");
-  const saved = process.env.KEYSTAT_SPOOL;
-  delete process.env.KEYSTAT_SPOOL;
+test("nothing is written when Flurry's data folder does not exist", () => {
+  const missing = path.join(os.tmpdir(), `flurry-absent-${process.pid}`, "Flurry", "spool");
+  const saved = process.env.FLURRY_SPOOL;
+  delete process.env.FLURRY_SPOOL;
   try {
     const file = new LiveFile(missing, writer);
     assert.equal(file.write(liveState({ writer, editor: "vscode", now: 10, focused: true, lang: null, lastTyped: undefined })), false);
     assert.equal(fs.existsSync(path.dirname(path.dirname(missing))), false);
   } finally {
-    if (saved !== undefined) process.env.KEYSTAT_SPOOL = saved;
+    if (saved !== undefined) process.env.FLURRY_SPOOL = saved;
   }
 });

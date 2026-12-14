@@ -29,7 +29,7 @@ function languageOf(document: vscode.TextDocument): string {
   return /^[A-Za-z0-9_.+#-]{1,40}$/.test(document.languageId) ? document.languageId : "other";
 }
 
-export interface KeystatExtensionApi {
+export interface FlurryExtensionApi {
   /** Writes everything counted so far, including the current minute. For tests. */
   flush(): void;
   readonly spoolDirectory: string;
@@ -37,8 +37,8 @@ export interface KeystatExtensionApi {
   readonly liveFile: string;
 }
 
-export function activate(context: vscode.ExtensionContext): KeystatExtensionApi | undefined {
-  // Keystat is a Mac app; elsewhere there is nothing to report to.
+export function activate(context: vscode.ExtensionContext): FlurryExtensionApi | undefined {
+  // Flurry is a Mac app; elsewhere there is nothing to report to.
   if (process.platform !== "darwin") return undefined;
 
   const writer = crypto.randomUUID();
@@ -52,7 +52,7 @@ export function activate(context: vscode.ExtensionContext): KeystatExtensionApi 
 
   const counted = (document: vscode.TextDocument) => ALLOWED_SCHEMES.has(document.uri.scheme);
   // The in-editor test runs in a window that is rarely in front; it sets this to get past the focus check.
-  const assumeFocused = process.env.KEYSTAT_TEST_ASSUME_FOCUSED === "1";
+  const assumeFocused = process.env.FLURRY_TEST_ASSUME_FOCUSED === "1";
 
   /** Reads the document's error and warning counts. Messages and ranges are never looked at. */
   const sample = (document: vscode.TextDocument, attribute: boolean) => {
@@ -150,9 +150,9 @@ export function activate(context: vscode.ExtensionContext): KeystatExtensionApi 
       live.changed(focused());
     }),
 
-    vscode.commands.registerCommand("keystat.showWhatIsRecorded", () => {
+    vscode.commands.registerCommand("flurry.showWhatIsRecorded", () => {
       const lines = [
-        "Keystat for editors records, per language and per minute, only these numbers:",
+        "Flurry for editors records, per language and per minute, only these numbers:",
         "keys typed, single-character deletions, characters inserted without typing, undo steps, composed characters, and how many errors and warnings appeared or cleared in files you typed in.",
         "While this window is open it also keeps one small file saying whether the window is in front, the language of the file in front, and when you last typed in it. The file is removed when the window closes.",
         "It never records code, text, file names, paths or messages, and it has no network code.",

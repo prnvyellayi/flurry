@@ -1,4 +1,4 @@
-// The live state of one editor window, and when to write it. The Keystat app reads it to tell
+// The live state of one editor window, and when to write it. The Flurry app reads it to tell
 // typing that landed in a code document from typing elsewhere in the editor (the agent chat box,
 // the terminal pane, a search field). It holds a language name, a focus flag and times: no text,
 // no file names.

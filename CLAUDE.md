@@ -1,4 +1,4 @@
-# Keystat
+# Flurry
 
 macOS menu-bar typing-stats app. README.md has the layout, status and open design questions.
 The PRD is the spec: docs/PRD.pdf (19-page revision of 8 Dec 2026). It, `tasks/` and `reports/`
@@ -14,14 +14,14 @@ see docs/delegation.md before delegating.
   `editor-extension/src/extension.ts`, which reads inserted text for its length and shape and drops
   it. Everything either hands out is counts, timings and, from the extension, language names.
   Two text fields of the app's own are apart from this: the practice drill box, and the handle box
-  in the Boards section, whose text is the public handle the person chose to send.
-- Network code lives only in the `keystat-sync` target (opt-in leaderboards). The agent, the CLI,
+  shown after signing in to the leaderboard, whose text is the public handle the person chose to send.
+- Network code lives only in the `flurry-sync` target (opt-in leaderboards). The agent, the CLI,
   the UI and the libraries they link stay free of it: no URLSession, no sockets. They reach the
-  leaderboard service only by starting `keystat-sync` as a child process. `NetworkBoundaryTests`
+  leaderboard service only by starting `flurry-sync` as a child process. `NetworkBoundaryTests`
   greps the other targets. The capture process must stay offline.
 - The widget extension is sandboxed and reads one file, `widget.json`, which only the agent
   writes (`WidgetSnapshot`: counts, timings, mode and key names). Never give it the database.
-- Never develop against the real database or spool. Set `KEYSTAT_DB` and `KEYSTAT_SPOOL` to
+- Never develop against the real database or spool. Set `FLURRY_DB` and `FLURRY_SPOOL` to
   scratch paths; `make demo` and `editor-extension/scripts/host-test.sh` do.
 - Everything in the spool folder comes from outside the app. Treat it as untrusted: record lines
   go through `EditorRecord.parse`, live files (`<writer>.live`) through `EditorHintReader` and

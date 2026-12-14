@@ -1,13 +1,13 @@
 #!/bin/sh
-# Installs Keystat and runs its setup. One command; the only thing you do by hand is switch on
+# Installs Flurry and runs its setup. One command; the only thing you do by hand is switch on
 # Input Monitoring when System Settings opens, because macOS lets nobody do that for you.
 #
 #   scripts/install.sh                          build from this checkout and install
-#   scripts/install.sh --from Keystat.zip --sha256 <sum>   install a released build after checking it
+#   scripts/install.sh --from Flurry.zip --sha256 <sum>   install a released build after checking it
 #
 # Options:
-#   --dir <folder>   where to put Keystat.app (default: /Applications, or ~/Applications if that is not writable)
-#   --no-setup       copy the app only; do not run `keystat setup`
+#   --dir <folder>   where to put Flurry.app (default: /Applications, or ~/Applications if that is not writable)
+#   --no-setup       copy the app only; do not run `flurry setup`
 set -eu
 
 FROM="" SUM="" DIR="" SETUP=1
@@ -22,7 +22,7 @@ while [ $# -gt 0 ]; do
 done
 
 fail() { echo "install.sh: $1" >&2; exit 1; }
-[ "$(uname -s)" = "Darwin" ] || fail "Keystat is a macOS app."
+[ "$(uname -s)" = "Darwin" ] || fail "Flurry is a macOS app."
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -37,12 +37,12 @@ if [ -n "$FROM" ]; then
   actual   $ACTUAL
 Nothing was installed."
     ditto -x -k "$FROM" "$WORK"
-    SOURCE="$WORK/Keystat.app"
-    [ -d "$SOURCE" ] || fail "the archive does not contain Keystat.app"
+    SOURCE="$WORK/Flurry.app"
+    [ -d "$SOURCE" ] || fail "the archive does not contain Flurry.app"
 else
     cd "$(dirname "$0")/.."
     ./scripts/bundle.sh
-    SOURCE="build/Keystat.app"
+    SOURCE="build/Flurry.app"
 fi
 codesign --verify --strict "$SOURCE" || fail "the app's signature does not verify. Nothing was installed."
 
@@ -50,13 +50,13 @@ if [ -z "$DIR" ]; then
     if [ -w /Applications ]; then DIR="/Applications"; else DIR="$HOME/Applications"; fi
 fi
 mkdir -p "$DIR"
-DEST="$DIR/Keystat.app"
+DEST="$DIR/Flurry.app"
 
 # Quit a running copy so its files can be replaced; it saves its counts on the way out.
-if pgrep -f "Keystat.app/Contents/MacOS/KeystatAgent" >/dev/null 2>&1; then
-    osascript -e 'tell application id "app.keystat.Keystat" to quit' >/dev/null 2>&1 || true
+if pgrep -f "Flurry.app/Contents/MacOS/FlurryAgent" >/dev/null 2>&1; then
+    osascript -e 'tell application id "app.flurry.Flurry" to quit' >/dev/null 2>&1 || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do
-        pgrep -f "Keystat.app/Contents/MacOS/KeystatAgent" >/dev/null 2>&1 || break
+        pgrep -f "Flurry.app/Contents/MacOS/FlurryAgent" >/dev/null 2>&1 || break
         sleep 0.5
     done
 fi
@@ -66,5 +66,5 @@ ditto "$SOURCE" "$DEST"
 echo "Installed $DEST"
 
 if [ "$SETUP" = 1 ]; then
-    exec "$DEST/Contents/MacOS/keystat" setup
+    exec "$DEST/Contents/MacOS/flurry" setup
 fi

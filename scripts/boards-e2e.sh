@@ -1,22 +1,27 @@
 #!/bin/bash
 # End-to-end check of the leaderboards, all on this Mac: the Python service on a free localhost
-# port with a scratch database, two scratch Keystat databases filled by `keystat-dev simulate`,
-# and the real `keystat board` commands (which start `keystat-sync`) driving it.
+# port with a scratch database, two scratch Flurry databases filled by `flurry-dev simulate`,
+# and the real `flurry board` commands (which start `flurry-sync`) driving it.
 #
-# It never touches the real Keystat data: every command gets KEYSTAT_DB and KEYSTAT_SPOOL pointed
+# It never touches the real Flurry data: every command gets FLURRY_DB and FLURRY_SPOOL pointed
 # into a temporary folder, which is removed at the end. Exit status 0 means every check passed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 BIN=.build/debug
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/keystat-boards-e2e.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/flurry-boards-e2e.XXXXXX")"
 SERVER_PID=""
+SIGNIN_PID=""
 CHECKS=0
 
 cleanup() {
     if [ -n "$SERVER_PID" ]; then
         kill "$SERVER_PID" 2>/dev/null || true
         wait "$SERVER_PID" 2>/dev/null || true
+    fi
+    if [ -n "$SIGNIN_PID" ]; then
+        kill "$SIGNIN_PID" 2>/dev/null || true
+        wait "$SIGNIN_PID" 2>/dev/null || true
     fi
     rm -rf "$WORK"
 }
@@ -30,11 +35,11 @@ fail() {
 pass() { CHECKS=$((CHECKS + 1)); echo "  ok: $*"; }
 step() { echo; echo "== $*"; }
 
-# keystat for person a or b, against that person's scratch data only.
+# flurry for person a or b, against that person's scratch data only.
 ks() {
     local who="$1"; shift
-    # KEYSTAT_BOARDS_SERVER set to nothing: no default server, so nothing here can reach the real one.
-    KEYSTAT_BOARDS_SERVER="" KEYSTAT_DB="$WORK/$who/keystat.sqlite" KEYSTAT_SPOOL="$WORK/$who/spool" "$BIN/keystat" "$@"
+    # FLURRY_BOARDS_SERVER set to nothing: no default server, so nothing here can reach the real one.
+    FLURRY_BOARDS_SERVER="" FLURRY_DB="$WORK/$who/flurry.sqlite" FLURRY_SPOOL="$WORK/$who/spool" "$BIN/flurry" "$@"
 }
 
 # Runs a command, prints what it printed, and checks its exit status and a phrase in its output.
@@ -66,7 +71,7 @@ if fault == "bad-signature":
 server = urlsplit(credentials["server"])
 connection = http.client.HTTPConnection(server.hostname, server.port, timeout=10)
 connection.request(method, path, body=body, headers={
-    "X-Keystat-Install": credentials["install_id"], "X-Keystat-Timestamp": timestamp, "X-Keystat-Signature": signature,
+    "X-Flurry-Install": credentials["install_id"], "X-Flurry-Timestamp": timestamp, "X-Flurry-Signature": signature,
 })
 response = connection.getresponse()
 print(response.status, response.read().decode())
@@ -89,20 +94,20 @@ server_count() { python3 -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[
 
 step "Build"
 swift build > "$WORK/build.log" 2>&1 || { tail -20 "$WORK/build.log" >&2; fail "swift build"; }
-for tool in keystat keystat-sync keystat-dev; do [ -x "$BIN/$tool" ] || fail "$BIN/$tool is missing"; done
+for tool in flurry flurry-sync flurry-dev; do [ -x "$BIN/$tool" ] || fail "$BIN/$tool is missing"; done
 pass "swift build"
 
-step "Two scratch Keystat databases"
+step "Two scratch Flurry databases"
 mkdir -p "$WORK/a" "$WORK/b"
-"$BIN/keystat-dev" simulate "$WORK/a/keystat.sqlite" 14 > /dev/null
-"$BIN/keystat-dev" simulate "$WORK/b/keystat.sqlite" 6 > /dev/null
+"$BIN/flurry-dev" simulate "$WORK/a/flurry.sqlite" 14 > /dev/null
+"$BIN/flurry-dev" simulate "$WORK/b/flurry.sqlite" 6 > /dev/null
 ks a goal minutes 30 > /dev/null
 ks b goal minutes 300 > /dev/null
 pass "simulated 14 days for a and 6 for b; a's goal is 30 minutes a day, b's an unreachable 300"
 
 step "Start the service on a free localhost port"
 PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
-python3 server/keystat_boards.py --db "$WORK/boards.sqlite" --port "$PORT" > "$WORK/server.log" 2>&1 &
+python3 server/flurry_boards.py --db "$WORK/boards.sqlite" --port "$PORT" > "$WORK/server.log" 2>&1 &
 SERVER_PID=$!
 for _ in $(seq 1 50); do
     python3 -c 'import socket,sys; socket.create_connection(("127.0.0.1", int(sys.argv[1])), 0.2)' "$PORT" 2>/dev/null && break
@@ -117,8 +122,8 @@ expect 0 "PUT /v1/days/" ks a board preview
 expect 1 "No leaderboard server is set" ks a board push
 expect 1 "must be https" ks a board server "http://example.org"
 expect 0 "Nothing has been sent" ks a board server "$SERVER"
-expect 1 "No handle registered" ks a board push
-expect 1 "No handle registered" ks a board
+expect 1 "Not signed in yet" ks a board push
+expect 1 "Not signed in yet" ks a board
 REQUESTS="$(grep -c '" [0-9][0-9][0-9] ' "$WORK/server.log" || true)"
 [ "$REQUESTS" = "0" ] || fail "the service saw $REQUESTS request(s) before anyone registered"
 pass "the service saw no request at all up to here"
@@ -132,12 +137,12 @@ expect 0 "Registered as e2e_bob" ks b board register e2e_bob
 MODE="$(stat -f %Lp "$WORK/a/boards.json")"
 [ "$MODE" = "600" ] || fail "boards.json has mode $MODE, wanted 600"
 pass "boards.json is mode 600"
-python3 - "$WORK/a/keystat.sqlite" "$WORK/a/boards.json" <<'PY' || fail "the secret is in the Keystat database"
+python3 - "$WORK/a/flurry.sqlite" "$WORK/a/boards.json" <<'PY' || fail "the secret is in the Flurry database"
 import json, sys
 secret = json.load(open(sys.argv[2]))["secret"].encode()
 sys.exit(1 if secret in open(sys.argv[1], "rb").read() else 0)
 PY
-pass "the secret is not in the Keystat database"
+pass "the secret is not in the Flurry database"
 
 step "Days are refused until the person is on a board"
 expect 1 "you are not on a board" ks a board push
@@ -248,6 +253,96 @@ pass "the board nobody is on was removed"
 pass "boards.json and the saved rankings are gone from a's data folder"
 expect_raw 401 "not signed by a known install" "$WORK/a-old-credentials.json" GET "/v1/me"
 expect 1 "No leaderboard server is set" ks a board push
+
+step "Signing in (a second service that signs people in, with a stand-in for GitHub)"
+# The stand-in accepts the code `for-<n>` as account number n, so no real provider is involved.
+SIGNIN_PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+SIGNIN="http://127.0.0.1:$SIGNIN_PORT"
+cat > "$WORK/signin_server.py" <<'PY'
+import sys
+from http.server import ThreadingHTTPServer
+sys.path.insert(0, "server")
+import flurry_boards as kb
+
+class StandIn:
+    name, title = "github", "GitHub"
+    def authorize_url(self, state, redirect_uri):
+        return f"{redirect_uri}?state={state}"
+    def account(self, code, redirect_uri):
+        if not code.startswith("for-"):
+            raise kb.SignInError("bad code")
+        return f"github:{code[4:]}"
+
+port = int(sys.argv[2])
+service = kb.Service(sys.argv[1], providers={"github": StandIn()}, public_url=f"http://127.0.0.1:{port}", open_registration=False)
+ThreadingHTTPServer(("127.0.0.1", port), kb.make_handler(service)).serve_forever()
+PY
+python3 "$WORK/signin_server.py" "$WORK/signin.sqlite" "$SIGNIN_PORT" > "$WORK/signin.log" 2>&1 &
+SIGNIN_PID=$!
+for _ in $(seq 1 50); do
+    python3 -c 'import socket,sys; socket.create_connection(("127.0.0.1", int(sys.argv[1])), 0.2)' "$SIGNIN_PORT" 2>/dev/null && break
+    kill -0 "$SIGNIN_PID" 2>/dev/null || fail "the sign-in service stopped at once"
+    sleep 0.1
+done
+
+# flurry for person c or d, whose default server is the sign-in service and who never open a browser.
+kc() {
+    local who="$1"; shift
+    FLURRY_NO_BROWSER=1 FLURRY_BOARDS_SERVER="$SIGNIN" FLURRY_DB="$WORK/$who/flurry.sqlite" FLURRY_SPOOL="$WORK/$who/spool" "$BIN/flurry" "$@"
+}
+kcsync() {
+    local who="$1"; shift
+    FLURRY_NO_BROWSER=1 FLURRY_BOARDS_SERVER="$SIGNIN" FLURRY_DB="$WORK/$who/flurry.sqlite" "$BIN/flurry-sync" "$@"
+}
+# What the person does in the browser for the sign-in in <who>'s folder, as account <n>:
+# the provider sends them back with a code, the page shows the sign-in's code, they press Continue.
+browser() {
+    python3 - "$WORK/$1/boards-signin.json" "$2" "${3:-press}" <<'PY'
+import json, re, sys, urllib.parse, urllib.request
+pending = json.load(open(sys.argv[1]))
+base, session = pending["server"], pending["session"]
+page = urllib.request.urlopen(f"{base}/v1/auth/callback/github?code=for-{sys.argv[2]}&state={session}").read().decode()
+assert pending["code"] in page, "the page does not show the code the app has"
+if sys.argv[3] == "press":
+    confirm = re.search(r'name="confirm" value="([0-9a-f]+)"', page).group(1)
+    done = urllib.request.urlopen(f"{base}/v1/auth/sessions/{session}/confirm", data=urllib.parse.urlencode({"confirm": confirm}).encode()).read().decode()
+    assert "You are signed in" in done, done
+PY
+}
+
+mkdir -p "$WORK/c" "$WORK/d"
+"$BIN/flurry-dev" simulate "$WORK/c/flurry.sqlite" 14 > /dev/null
+expect 1 "this server signs people in with GitHub or Google" kc c board register e2e_cara
+expect 1 "No sign-in is in progress" kcsync c signin-wait
+expect 1 "Sign in with github or google" kcsync c signin-start gitlab
+expect 0 "Your browser should show the code" kcsync c signin-start github
+[ "$(stat -f '%Lp' "$WORK/c/boards-signin.json")" = "600" ] || fail "boards-signin.json is not owner-only"
+pass "the sign-in in progress is kept owner-only"
+browser c 7 look
+# Signed in at the provider but Continue not pressed: the app must still be waiting. A second
+# sign-in is started for the full run, since a provider code works once.
+expect 0 "Your browser should show the code" kcsync c signin-start github
+browser c 7 &
+BROWSER=$!
+expect 3 "Pick your public handle" kcsync c signin-wait
+wait "$BROWSER" || fail "the browser steps failed"
+expect 1 "A handle is 3 to 24" kcsync c handle "no"
+expect 0 "Signed in as e2e_cara" kcsync c handle e2e_cara
+[ ! -e "$WORK/c/boards-signin.json" ] || fail "the finished sign-in is still on disk"
+[ "$(stat -f '%Lp' "$WORK/c/boards.json")" = "600" ] || fail "boards.json is not owner-only"
+pass "credentials saved owner-only and the sign-in file removed"
+expect 0 "Global (global)" kc c board
+expect 1 "Already signed in as e2e_cara" kcsync c signin-start github
+
+# The same account on another Mac gets the same handle, and the first Mac's credentials stop working.
+"$BIN/flurry-dev" simulate "$WORK/d/flurry.sqlite" 3 > /dev/null
+expect 0 "Your browser should show the code" kcsync d signin-start github
+browser d 7 &
+BROWSER=$!
+expect 0 "Signed in as e2e_cara" kcsync d signin-wait
+wait "$BROWSER" || fail "the browser steps failed"
+expect 1 "not signed by a known install" kc c board push
+expect 0 "The server deleted your handle" kc d board delete-me --yes
 
 echo
 echo "ALL $CHECKS CHECKS PASSED"

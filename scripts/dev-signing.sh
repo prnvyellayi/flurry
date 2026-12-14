@@ -6,21 +6,21 @@
 # local builds the same identity, so the grant survives. It is for this Mac only: it is not a
 # Developer ID, and other Macs will not trust it.
 #
-# The identity lives in its own keychain (keystat-signing.keychain-db) with a random password kept
+# The identity lives in its own keychain (flurry-signing.keychain-db) with a random password kept
 # beside it, so signing never prompts and your login keychain is not touched.
 #
 #   scripts/dev-signing.sh            create it if missing, and print its name
 #   scripts/dev-signing.sh --remove   delete the keychain and the identity
 set -eu
 
-NAME="Keystat Local Signing"
-DIR="$HOME/Library/Application Support/Keystat-dev-signing"
-KEYCHAIN="$HOME/Library/Keychains/keystat-signing.keychain-db"
+NAME="Flurry Local Signing"
+DIR="$HOME/Library/Application Support/Flurry-dev-signing"
+KEYCHAIN="$HOME/Library/Keychains/flurry-signing.keychain-db"
 
 current_keychains() { security list-keychains -d user | sed -e 's/^ *"//' -e 's/"$//'; }
 
 if [ "${1:-}" = "--remove" ]; then
-    current_keychains | grep -v "keystat-signing" | tr '\n' '\0' | xargs -0 security list-keychains -d user -s
+    current_keychains | grep -v "flurry-signing" | tr '\n' '\0' | xargs -0 security list-keychains -d user -s
     security delete-keychain "$KEYCHAIN" 2>/dev/null || true
     rm -rf "$DIR"
     echo "Removed the local signing identity."

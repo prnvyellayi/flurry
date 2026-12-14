@@ -1,4 +1,4 @@
-// Appends records to a file the Keystat app reads. No sockets, no network: a file is the whole transport.
+// Appends records to a file the Flurry app reads. No sockets, no network: a file is the whole transport.
 
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -6,15 +6,15 @@ import * as path from "node:path";
 import { SpoolRecord } from "./aggregate";
 import { LiveState } from "./live";
 
-/** Where the app looks. `KEYSTAT_SPOOL` overrides it, so tests never touch real data. */
+/** Where the app looks. `FLURRY_SPOOL` overrides it, so tests never touch real data. */
 export function spoolDirectory(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.KEYSTAT_SPOOL) return env.KEYSTAT_SPOOL;
-  return path.join(os.homedir(), "Library", "Application Support", "Keystat", "spool");
+  if (env.FLURRY_SPOOL) return env.FLURRY_SPOOL;
+  return path.join(os.homedir(), "Library", "Application Support", "Flurry", "spool");
 }
 
-/** Keystat's own folder must already exist: the extension does not create the app's data folder. */
-export function keystatIsPresent(directory: string): boolean {
-  return fs.existsSync(path.dirname(directory)) || process.env.KEYSTAT_SPOOL !== undefined;
+/** Flurry's own folder must already exist: the extension does not create the app's data folder. */
+export function flurryIsPresent(directory: string): boolean {
+  return fs.existsSync(path.dirname(directory)) || process.env.FLURRY_SPOOL !== undefined;
 }
 
 const ROLL_BYTES = 256 * 1024;
@@ -34,13 +34,13 @@ export class Spool {
   }
 
   available(): boolean {
-    return keystatIsPresent(this.directory);
+    return flurryIsPresent(this.directory);
   }
 
   write(records: SpoolRecord[]): boolean {
     if (records.length === 0) return true;
     if (!this.available()) {
-      this.lastError = "The Keystat app's data folder was not found. Is Keystat installed and set up?";
+      this.lastError = "The Flurry app's data folder was not found. Is Flurry installed and set up?";
       return false;
     }
     try {
@@ -75,9 +75,9 @@ export class LiveFile {
     this.path = path.join(directory, `${writer}.live`);
   }
 
-  /** Nothing is written when Keystat's data folder does not exist, as with the spool. */
+  /** Nothing is written when Flurry's data folder does not exist, as with the spool. */
   write(state: LiveState): boolean {
-    if (!keystatIsPresent(this.directory)) return false;
+    if (!flurryIsPresent(this.directory)) return false;
     const temporary = `${this.path}.tmp`;
     try {
       fs.mkdirSync(this.directory, { recursive: true, mode: 0o700 });

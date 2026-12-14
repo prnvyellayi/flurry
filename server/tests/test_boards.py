@@ -11,7 +11,7 @@ import uuid
 from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import keystat_boards as kb  # noqa: E402
+import flurry_boards as kb  # noqa: E402
 
 # Thursday of ISO week 2026-W50 (Monday 7 December to Sunday 13 December), at noon UTC.
 NOW = 1796904000
@@ -35,16 +35,16 @@ class Client:
         data = b"" if body is None else json.dumps(body).encode()
         timestamp = str(int(self.service.clock()) if timestamp is None else timestamp)
         headers = {
-            "X-Keystat-Install": self.install_id,
-            "X-Keystat-Timestamp": timestamp,
-            "X-Keystat-Signature": signature or kb.sign(self.secret, method, path, timestamp, data),
+            "X-Flurry-Install": self.install_id,
+            "X-Flurry-Timestamp": timestamp,
+            "X-Flurry-Signature": signature or kb.sign(self.secret, method, path, timestamp, data),
         }
         return self.service.handle(method, path, headers, data)
 
 
-# Set KEYSTAT_TEST_MONGO to a mongodb:// address to run every test against MongoDB as well as it
+# Set FLURRY_TEST_MONGO to a mongodb:// address to run every test against MongoDB as well as it
 # runs against SQLite. Each test gets a database of its own, dropped afterwards.
-MONGO = os.environ.get("KEYSTAT_TEST_MONGO")
+MONGO = os.environ.get("FLURRY_TEST_MONGO")
 
 
 class BoardsTestCase(unittest.TestCase):
@@ -52,8 +52,8 @@ class BoardsTestCase(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.now = NOW
         if MONGO:
-            self.database = "keystat_test_" + uuid.uuid4().hex
-            os.environ["KEYSTAT_MONGO_DB"] = self.database
+            self.database = "flurry_test_" + uuid.uuid4().hex
+            os.environ["FLURRY_MONGO_DB"] = self.database
             self.address = MONGO
         else:
             self.address = os.path.join(self.directory.name, "boards.sqlite")
@@ -138,7 +138,7 @@ class Signing(BoardsTestCase):
         ada = self.member("ada")
         timestamp = str(self.now)
         signature = kb.sign(ada.secret, "PUT", "/v1/me", timestamp, b'{"hidden":false}')
-        headers = {"X-Keystat-Install": ada.install_id, "X-Keystat-Timestamp": timestamp, "X-Keystat-Signature": signature}
+        headers = {"X-Flurry-Install": ada.install_id, "X-Flurry-Timestamp": timestamp, "X-Flurry-Signature": signature}
         self.assertEqual(self.service.handle("PUT", "/v1/me", headers, b'{"hidden":false}')[0], 200)
         self.assertEqual(self.service.handle("PUT", "/v1/me", headers, b'{"hidden":true}')[0], 401)
         self.assertEqual(self.service.handle("DELETE", "/v1/me", headers, b'{"hidden":false}')[0], 401)
@@ -273,8 +273,8 @@ class Days(BoardsTestCase):
         body = json.dumps({"modes": {"prose": mode()}, "goal_met": True}).replace("60.0", "NaN").encode()
         timestamp = str(self.now)
         headers = {
-            "X-Keystat-Install": ada.install_id, "X-Keystat-Timestamp": timestamp,
-            "X-Keystat-Signature": kb.sign(ada.secret, "PUT", "/v1/days/2026-12-08", timestamp, body),
+            "X-Flurry-Install": ada.install_id, "X-Flurry-Timestamp": timestamp,
+            "X-Flurry-Signature": kb.sign(ada.secret, "PUT", "/v1/days/2026-12-08", timestamp, body),
         }
         self.assertEqual(self.service.handle("PUT", "/v1/days/2026-12-08", headers, body)[0], 400)
 
@@ -492,6 +492,193 @@ class PublicBoard(BoardsTestCase):
         self.refused(self.service.handle("POST", "/v1/public/global", {}, b""), 401)
 
 
+class FakeProvider:
+    """Stands in for GitHub or Google: the code `for-<n>` signs in account number n."""
+
+    def __init__(self, name):
+        self.name, self.title = name, name.title()
+
+    def authorize_url(self, state, redirect_uri):
+        return f"https://{self.name}.example/authorize?state={state}&redirect_uri={redirect_uri}"
+
+    def account(self, code, redirect_uri):
+        if not code.startswith("for-"):
+            raise kb.SignInError("bad code")
+        return f"{self.name}:{code[4:]}"
+
+
+class SigningIn(BoardsTestCase):
+    def setUp(self):
+        super().setUp()
+        self.service = kb.Service(
+            self.address, clock=lambda: self.now, public_url="https://boards.example",
+            providers={"github": FakeProvider("github"), "google": FakeProvider("google")}, open_registration=False,
+        )
+
+    def call(self, method, path, body=None, token=None, form=None):
+        data = form.encode() if form is not None else (b"" if body is None else json.dumps(body).encode())
+        return self.service.handle(method, path, {"X-Flurry-Session-Token": token} if token else {}, data)
+
+    def start(self, provider="github"):
+        return self.ok(self.call("POST", "/v1/auth/sessions", {"provider": provider}), 201)
+
+    def browser(self, session, account="7", provider="github"):
+        """What the person does in the browser: sign in at the provider, then press Continue."""
+        status, redirect = self.call("GET", f"/v1/auth/sessions/{session['session']}/go")
+        self.assertEqual(status, 302)
+        self.assertIn(f"state={session['session']}", redirect.url)
+        self.assertIn(f"redirect_uri=https://boards.example/v1/auth/callback/{provider}", redirect.url)
+        status, page = self.call("GET", f"/v1/auth/callback/{provider}?code=for-{account}&state={session['session']}")
+        self.assertEqual(status, 200, page.html)
+        self.assertIn(session["code"], page.html)
+        confirm = page.html.split('name="confirm" value="')[1].split('"')[0]
+        status, page = self.call("POST", f"/v1/auth/sessions/{session['session']}/confirm", form=f"confirm={confirm}")
+        self.assertEqual(status, 200, page.html)
+
+    def poll(self, session):
+        return self.call("GET", f"/v1/auth/sessions/{session['session']}", token=session["token"])
+
+    def sign_in(self, handle, account="7", provider="github"):
+        session = self.start(provider)
+        self.browser(session, account, provider)
+        self.assertEqual(self.ok(self.poll(session)), {"status": "needs_handle"})
+        body = self.ok(self.call("POST", f"/v1/auth/sessions/{session['session']}/register", {"handle": handle}, token=session["token"]), 201)
+        return Client(self.service, body["install_id"], body["secret"])
+
+    def test_a_new_person_signs_in_picks_a_handle_and_is_on_the_global_board(self):
+        session = self.start()
+        self.assertEqual(set(session), {"session", "token", "code", "url", "expires_in"})
+        self.assertEqual(session["url"], f"https://boards.example/v1/auth/sessions/{session['session']}/go")
+        self.assertEqual(len(session["code"]), 4)
+        self.assertEqual(self.ok(self.poll(session)), {"status": "pending"})
+        self.browser(session)
+        self.assertEqual(self.ok(self.poll(session)), {"status": "needs_handle"})
+        register = f"/v1/auth/sessions/{session['session']}/register"
+        self.refused(self.call("POST", register, {"handle": "no"}, token=session["token"]), 400)
+        body = self.ok(self.call("POST", register, {"handle": "ada"}, token=session["token"]), 201)
+        self.assertEqual(set(body), {"status", "install_id", "secret", "handle"})
+        ada = Client(self.service, body["install_id"], body["secret"])
+        self.assertEqual(self.ok(ada.call("GET", "/v1/me"))["boards"], [{"code": "global", "name": "Global"}])
+        self.ok(self.put(ada, "2026-12-07", prose=mode(minutes=130)))
+        # The session is spent.
+        self.refused(self.poll(session), 410)
+        self.assertEqual(self.rows("sessions"), 0)
+
+    def test_only_the_account_number_is_kept(self):
+        self.sign_in("ada", account="7")
+        store = self.service.open()
+        try:
+            self.assertIsNotNone(store.install_of_account("github:7"))
+            self.assertIsNone(store.install_of_account("google:7"))
+        finally:
+            store.close()
+
+    def test_signing_in_again_gives_the_same_handle_and_new_credentials(self):
+        first = self.sign_in("ada", account="7")
+        session = self.start()
+        self.browser(session, account="7")
+        body = self.ok(self.poll(session))
+        self.assertEqual((body["status"], body["handle"], body["install_id"]), ("signed_in", "ada", first.install_id))
+        self.assertNotEqual(body["secret"], first.secret)
+        self.refused(first.call("GET", "/v1/me"), 401)
+        self.ok(Client(self.service, body["install_id"], body["secret"]).call("GET", "/v1/me"))
+        self.assertEqual(self.rows("installs"), 1)
+
+    def test_github_and_google_accounts_are_different_people(self):
+        self.sign_in("ada", account="7", provider="github")
+        self.sign_in("bob", account="7", provider="google")
+        self.assertEqual(self.rows("installs"), 2)
+
+    def test_a_taken_handle_is_refused_and_another_can_be_tried(self):
+        self.sign_in("ada", account="7")
+        session = self.start()
+        self.browser(session, account="8")
+        register = f"/v1/auth/sessions/{session['session']}/register"
+        self.refused(self.call("POST", register, {"handle": "ADA"}, token=session["token"]), 409)
+        self.ok(self.call("POST", register, {"handle": "bob"}, token=session["token"]), 201)
+
+    def test_handles_can_be_checked_before_signing_in(self):
+        self.sign_in("ada")
+        self.assertEqual(self.ok(self.call("GET", "/v1/handles/Ada")), {"handle": "Ada", "available": False})
+        self.assertEqual(self.ok(self.call("GET", "/v1/handles/bob")), {"handle": "bob", "available": True})
+        self.refused(self.call("GET", "/v1/handles/a%20b"), 400)
+
+    def test_the_app_needs_its_token_and_the_browser_needs_the_button(self):
+        session = self.start()
+        self.refused(self.call("GET", f"/v1/auth/sessions/{session['session']}"), 401)
+        self.refused(self.call("GET", f"/v1/auth/sessions/{session['session']}", token="0" * 64), 401)
+        self.refused(self.call("POST", f"/v1/auth/sessions/{session['session']}/register", {"handle": "ada"}, token=session["token"]), 409)
+        # Signed in at the provider, but Continue not pressed: still pending, and no handle yet.
+        self.call("GET", f"/v1/auth/callback/github?code=for-7&state={session['session']}")
+        self.assertEqual(self.ok(self.poll(session)), {"status": "pending"})
+        self.refused(self.call("POST", f"/v1/auth/sessions/{session['session']}/register", {"handle": "ada"}, token=session["token"]), 409)
+        status, page = self.call("POST", f"/v1/auth/sessions/{session['session']}/confirm", form="confirm=wrong")
+        self.assertEqual(status, 400)
+        self.assertEqual(self.ok(self.poll(session)), {"status": "pending"})
+
+    def test_a_callback_cannot_be_replayed_or_crossed_between_providers(self):
+        session = self.start("github")
+        self.assertEqual(self.call("GET", f"/v1/auth/callback/google?code=for-7&state={session['session']}")[0], 410)
+        self.assertEqual(self.call("GET", f"/v1/auth/callback/github?state={session['session']}")[0], 400)
+        self.assertEqual(self.call("GET", f"/v1/auth/callback/github?code=nope&state={session['session']}")[0], 502)
+        self.assertEqual(self.call("GET", f"/v1/auth/callback/github?code=for-7&state={session['session']}")[0], 200)
+        self.assertEqual(self.call("GET", f"/v1/auth/callback/github?code=for-9&state={session['session']}")[0], 409)
+        self.assertEqual(self.call("GET", "/v1/auth/callback/github?code=for-7&state=unknown")[0], 410)
+
+    def test_sessions_expire_after_ten_minutes(self):
+        session = self.start()
+        self.now += 601
+        self.refused(self.poll(session), 410)
+        self.refused(self.call("GET", f"/v1/auth/sessions/{session['session']}/go"), 410)
+        self.assertEqual(self.call("GET", f"/v1/auth/callback/github?code=for-7&state={session['session']}")[0], 410)
+        self.start()
+        self.assertEqual(self.rows("sessions"), 1, "starting a sign-in clears out the expired ones")
+
+    def test_handles_cannot_be_taken_without_signing_in_here(self):
+        self.refused(self.service.handle("POST", "/v1/installs", {}, b'{"handle":"ada"}'), 403)
+
+    def test_unknown_and_unconfigured_providers(self):
+        self.refused(self.call("POST", "/v1/auth/sessions", {"provider": "gitlab"}), 400)
+        self.refused(self.call("POST", "/v1/auth/sessions", {"provider": "github", "x": 1}), 400)
+        bare = kb.Service(self.address, clock=lambda: self.now)
+        self.refused(bare.handle("POST", "/v1/auth/sessions", {}, b'{"provider":"github"}'), 503)
+
+
+class Providers(unittest.TestCase):
+    def test_github_reads_only_the_account_number(self):
+        asked = []
+
+        def fetch(url, data=None, headers=None):
+            asked.append((url, data, headers))
+            return {"access_token": "t"} if data else {"id": 42, "login": "ada", "email": "ada@example.org"}
+
+        github = kb.GitHub("cid", "secret", fetch)
+        self.assertEqual(github.account("code", "https://b/cb"), "github:42")
+        self.assertEqual(asked[0][1]["client_secret"], "secret")
+        self.assertEqual(asked[1][2], {"Authorization": "Bearer t"})
+        self.assertNotIn("scope", github.authorize_url("s", "https://b/cb"))
+        with self.assertRaises(kb.SignInError):
+            kb.GitHub("cid", "secret", lambda *a, **k: {"error": "bad_verification_code"}).account("code", "u")
+
+    def test_google_asks_for_openid_only_and_checks_who_the_token_is_for(self):
+        def token(claims):
+            body = kb.base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+            return {"id_token": f"h.{body}.s"}
+
+        good = {"iss": "https://accounts.google.com", "aud": "cid", "sub": "1234567890", "email": "ada@example.org"}
+        self.assertEqual(kb.Google("cid", "secret", lambda *a, **k: token(good)).account("code", "u"), "google:1234567890")
+        self.assertIn("scope=openid&", kb.Google("cid", "secret").authorize_url("s", "https://b/cb") + "&")
+        for bad in ({**good, "aud": "other"}, {**good, "iss": "https://evil.example"}, {**good, "sub": "x y"}):
+            with self.assertRaises(kb.SignInError):
+                kb.Google("cid", "secret", lambda *a, **k: token(bad)).account("code", "u")
+        with self.assertRaises(kb.SignInError):
+            kb.Google("cid", "secret", lambda *a, **k: {"error": "invalid_grant"}).account("code", "u")
+
+    def test_only_fully_configured_providers_are_offered(self):
+        self.assertEqual(set(kb.providers_from({"GITHUB_CLIENT_ID": "a", "GITHUB_CLIENT_SECRET": "b", "GOOGLE_CLIENT_ID": "c"})), {"github"})
+        self.assertEqual(kb.providers_from({}), {})
+
+
 class OverHTTP(unittest.TestCase):
     """The same service behind a real socket on localhost."""
 
@@ -523,11 +710,11 @@ class OverHTTP(unittest.TestCase):
         timestamp = str(int(kb.time.time()))
         path = "/v1/me"
         headers = {
-            "X-Keystat-Install": credentials["install_id"], "X-Keystat-Timestamp": timestamp,
-            "X-Keystat-Signature": kb.sign(credentials["secret"], "GET", path, timestamp, b""),
+            "X-Flurry-Install": credentials["install_id"], "X-Flurry-Timestamp": timestamp,
+            "X-Flurry-Signature": kb.sign(credentials["secret"], "GET", path, timestamp, b""),
         }
         self.assertEqual(self.request("GET", path, headers=headers), (200, {"handle": "ada", "hidden": False, "boards": []}))
-        headers["X-Keystat-Signature"] = "0" * 64
+        headers["X-Flurry-Signature"] = "0" * 64
         self.assertEqual(self.request("GET", path, headers=headers)[0], 401)
 
     def test_body_of_8_kb_or_more_is_refused(self):
@@ -582,18 +769,18 @@ class BehindVercel(unittest.TestCase):
 
     def test_the_signed_path_is_restored(self):
         restore = self.index.original_target
-        self.assertEqual(restore("/api/index?keystat_path=me"), "/v1/me")
-        self.assertEqual(restore("/api/index?keystat_path=boards%2Fglobal&week=2026-W50&mode=all"),
+        self.assertEqual(restore("/api/index?flurry_path=me"), "/v1/me")
+        self.assertEqual(restore("/api/index?flurry_path=boards%2Fglobal&week=2026-W50&mode=all"),
                          "/v1/boards/global?week=2026-W50&mode=all")
-        self.assertEqual(restore("/api/index?week=2026-W50&mode=all&keystat_path=boards/global"),
+        self.assertEqual(restore("/api/index?week=2026-W50&mode=all&flurry_path=boards/global"),
                          "/v1/boards/global?week=2026-W50&mode=all")
-        self.assertEqual(restore("/api/index?a=%2F&b=x%20y&keystat_path=days%2F2026-12-07"), "/v1/days/2026-12-07?a=%2F&b=x%20y")
+        self.assertEqual(restore("/api/index?a=%2F&b=x%20y&flurry_path=days%2F2026-12-07"), "/v1/days/2026-12-07?a=%2F&b=x%20y")
         self.assertEqual(restore("/v1/me?x=1"), "/v1/me?x=1")
         # As Vercel really sends it: the route's value a second time, as `path`.
-        self.assertEqual(restore("/api/index?keystat_path=boards%2Fglobal&week=2026-W50&metric=speed&path=boards%2Fglobal"),
+        self.assertEqual(restore("/api/index?flurry_path=boards%2Fglobal&week=2026-W50&metric=speed&path=boards%2Fglobal"),
                          "/v1/boards/global?week=2026-W50&metric=speed")
-        self.assertEqual(restore("/api/index?keystat_path=me&path=me"), "/v1/me")
-        self.assertEqual(restore("/api/index?keystat_path=me&path=other"), "/v1/me?path=other")
+        self.assertEqual(restore("/api/index?flurry_path=me&path=me"), "/v1/me")
+        self.assertEqual(restore("/api/index?flurry_path=me&path=other"), "/v1/me?path=other")
 
     def test_without_a_database_it_says_so(self):
         self.assertEqual(self.index.service().handle("GET", "/v1/me", {}, b"")[0], 503)

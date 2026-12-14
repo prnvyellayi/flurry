@@ -2,37 +2,37 @@
 import PackageDescription
 
 let package = Package(
-    name: "Keystat",
+    name: "Flurry",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "KeystatAgent", targets: ["KeystatAgent"]),
-        .executable(name: "keystat", targets: ["keystat"]),
-        .executable(name: "keystat-dev", targets: ["keystat-dev"]),
-        .executable(name: "keystat-sync", targets: ["keystat-sync"]),
-        .executable(name: "KeystatWidgets", targets: ["KeystatWidgets"]),
+        .executable(name: "FlurryAgent", targets: ["FlurryAgent"]),
+        .executable(name: "flurry", targets: ["flurry"]),
+        .executable(name: "flurry-dev", targets: ["flurry-dev"]),
+        .executable(name: "flurry-sync", targets: ["flurry-sync"]),
+        .executable(name: "FlurryWidgets", targets: ["FlurryWidgets"]),
     ],
     targets: [
         // Pure logic: classification, burst rule, metrics, leaderboard payload and signing. No AppKit, no I/O, no network.
-        .target(name: "KeystatCore"),
+        .target(name: "FlurryCore"),
         // SQLite persistence of aggregates and settings.
-        .target(name: "KeystatStore", dependencies: ["KeystatCore"], linkerSettings: [.linkedLibrary("sqlite3")]),
+        .target(name: "FlurryStore", dependencies: ["FlurryCore"], linkerSettings: [.linkedLibrary("sqlite3")]),
         // Adapters to macOS services the engine needs, kept out of the pure core.
-        .target(name: "KeystatSystem", dependencies: ["KeystatCore"]),
+        .target(name: "FlurrySystem", dependencies: ["FlurryCore"]),
         // SwiftUI dashboard and onboarding views.
-        .target(name: "KeystatUI", dependencies: ["KeystatCore", "KeystatStore"]),
+        .target(name: "FlurryUI", dependencies: ["FlurryCore", "FlurryStore"]),
         // What the desktop widgets draw, apart from WidgetKit so the developer tool can render them.
-        .target(name: "KeystatWidgetViews", dependencies: ["KeystatCore"]),
+        .target(name: "FlurryWidgetViews", dependencies: ["FlurryCore"]),
         // The widget extension's executable. `scripts/bundle.sh` wraps it into an .appex.
-        .executableTarget(name: "KeystatWidgets", dependencies: ["KeystatCore", "KeystatWidgetViews"]),
+        .executableTarget(name: "FlurryWidgets", dependencies: ["FlurryCore", "FlurryWidgetViews"]),
         // The menu-bar agent that owns the event tap.
-        .executableTarget(name: "KeystatAgent", dependencies: ["KeystatCore", "KeystatStore", "KeystatSystem", "KeystatUI"]),
-        // The `keystat` command-line tool.
-        .executableTarget(name: "keystat", dependencies: ["KeystatCore", "KeystatStore", "KeystatUI"]),
+        .executableTarget(name: "FlurryAgent", dependencies: ["FlurryCore", "FlurryStore", "FlurrySystem", "FlurryUI"]),
+        // The `flurry` command-line tool.
+        .executableTarget(name: "flurry", dependencies: ["FlurryCore", "FlurryStore", "FlurryUI"]),
         // Leaderboard sync. The only target with network code; the others start it as a child process.
-        .executableTarget(name: "keystat-sync", dependencies: ["KeystatCore", "KeystatStore"]),
+        .executableTarget(name: "flurry-sync", dependencies: ["FlurryCore", "FlurryStore"]),
         // Developer tool: simulated data and offscreen dashboard renders. Not shipped.
-        .executableTarget(name: "keystat-dev", dependencies: ["KeystatCore", "KeystatStore", "KeystatSystem", "KeystatUI", "KeystatWidgetViews"]),
-        .testTarget(name: "KeystatCoreTests", dependencies: ["KeystatCore"]),
-        .testTarget(name: "KeystatStoreTests", dependencies: ["KeystatCore", "KeystatStore"]),
+        .executableTarget(name: "flurry-dev", dependencies: ["FlurryCore", "FlurryStore", "FlurrySystem", "FlurryUI", "FlurryWidgetViews"]),
+        .testTarget(name: "FlurryCoreTests", dependencies: ["FlurryCore"]),
+        .testTarget(name: "FlurryStoreTests", dependencies: ["FlurryCore", "FlurryStore"]),
     ]
 )

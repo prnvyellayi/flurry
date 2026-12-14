@@ -1,14 +1,14 @@
 {
-  "name": "keystat-editor",
-  "displayName": "Keystat for editors",
-  "description": "Tells the Keystat Mac app which language you typed in and how error counts changed. Counts, language names and times only: never code, file names or anything typed. No network.",
+  "name": "flurry-editor",
+  "displayName": "Flurry for editors",
+  "description": "Tells the Flurry Mac app which language you typed in and how error counts changed. Counts, language names and times only: never code, file names or anything typed. No network.",
   "version": "0.1.0",
-  "publisher": "keystat",
+  "publisher": "flurry",
   "license": "MIT",
   "private": true,
   "engines": { "vscode": "^1.90.0" },
   "categories": ["Other"],
-  "keywords": ["typing", "stats", "keystat", "privacy"],
+  "keywords": ["typing", "stats", "flurry", "privacy"],
   "main": "./out/extension.js",
   "extensionKind": ["ui"],
   "activationEvents": ["onStartupFinished"],
@@ -18,7 +18,7 @@
   },
   "contributes": {
     "commands": [
-      { "command": "keystat.showWhatIsRecorded", "title": "Keystat: Show What This Extension Records" }
+      { "command": "flurry.showWhatIsRecorded", "title": "Flurry: Show What This Extension Records" }
     ]
   },
   "scripts": {

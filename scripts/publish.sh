@@ -8,13 +8,13 @@
 # behind. The commit is authored with GitHub's no-reply address.
 #
 # Environment:
-#   KEYSTAT_PUBLIC_REPO   owner/name on GitHub (default prnvyellayi/keystat)
-#   KEYSTAT_PUBLIC_DIR    where the public clone is kept (default ../keystat-public)
+#   FLURRY_PUBLIC_REPO   owner/name on GitHub (default prnvyellayi/flurry)
+#   FLURRY_PUBLIC_DIR    where the public clone is kept (default ../flurry-public)
 set -eu
 cd "$(dirname "$0")/.."
 
-REPO="${KEYSTAT_PUBLIC_REPO:-prnvyellayi/keystat}"
-DIR="${KEYSTAT_PUBLIC_DIR:-../keystat-public}"
+REPO="${FLURRY_PUBLIC_REPO:-prnvyellayi/flurry}"
+DIR="${FLURRY_PUBLIC_DIR:-../flurry-public}"
 MESSAGE="${1:-Update from $(git rev-parse --short HEAD)}"
 NAME="prnvyellayi"
 EMAIL="78556950+prnvyellayi@users.noreply.github.com"
