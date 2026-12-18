@@ -1149,11 +1149,16 @@ func setup() throws {
     guard confirm("Do you agree to Flurry measuring your typing under these rules?") else {
         throw CLIError(message: "Setup stopped. Nothing was changed.")
     }
-    try store.updateSettings { if $0.consentedAt == nil { $0.consentedAt = Date() } }
-    Store.notifySettingsChanged()
     if Term.styled { print(Term.ok("Rules accepted.")) }
 
-    stage(2, stages, "Starting the app")
+    // Signing in comes before anything is switched on: a setup that stops here has changed nothing.
+    stage(2, stages, "Sign in to the leaderboard")
+    try requireSignIn()
+
+    try store.updateSettings { if $0.consentedAt == nil { $0.consentedAt = Date() } }
+    Store.notifySettingsChanged()
+
+    stage(3, stages, "Starting the app")
     print(setupLead + Term.step("Starting \(app.path) …"))
     let configuration = NSWorkspace.OpenConfiguration()
     configuration.activates = false
@@ -1179,7 +1184,7 @@ func setup() throws {
         throw CLIError(message: "Flurry was launched but its agent did not report in within 15 seconds.")
     }
     if Term.styled { print(Term.ok("The Flurry agent is running.")) }
-    stage(3, stages, "Input Monitoring")
+    stage(4, stages, "Input Monitoring")
     if state?.permissionGranted != true {
         print(setupLead + PrivacyRules.inputMonitoringReason)
         print(Term.step("Opening System Settings → Privacy & Security → Input Monitoring. Turn on Flurry there."))
@@ -1192,7 +1197,7 @@ func setup() throws {
     }
     print(Term.ok("Input Monitoring is granted."))
 
-    stage(4, stages, "Confirming capture")
+    stage(5, stages, "Confirming capture")
     let before = state?.eventsSeen ?? 0
     print(Term.step("Type a few keys in any app to confirm capture works (waiting up to 60 seconds) …"))
     if try waitFor(60, { $0.eventsSeen > before && $0.tapRunning }) {
@@ -1201,7 +1206,7 @@ func setup() throws {
         warnLoud("No key event arrived in 60 seconds. Check `flurry status`: capture is NOT confirmed.")
     }
 
-    stage(5, stages, "Start at login")
+    stage(6, stages, "Start at login")
     try store.updateSettings { $0.launchAtLogin = true }
     Store.notifySettingsChanged()
     if try waitFor(10, { $0.loginItemStatus == "enabled" }) {
@@ -1210,7 +1215,7 @@ func setup() throws {
         warnLoud("Start at login is NOT confirmed. Login item status: \(state?.loginItemStatus ?? "unknown").")
     }
 
-    stage(6, stages, "The flurry command")
+    stage(7, stages, "The flurry command")
     do {
         let link = try linkCommand(app: app)
         Term.say(Term.ok("The `flurry` command is linked at \(link.link).") + (link.onPath ? "" : Term.caution(" That folder is not on your PATH yet.")), hanging: 2)
@@ -1218,7 +1223,7 @@ func setup() throws {
         warnLoud("The `flurry` command was NOT linked: \(error.message)")
     }
 
-    stage(7, stages, "The editor extension")
+    stage(8, stages, "The editor extension")
     let editors = installedEditors()
     if editors.isEmpty {
         print(Term.dim("No VS Code-based editor found, so the editor extension was not installed."))
@@ -1236,9 +1241,6 @@ func setup() throws {
         print(Term.dim("Skipped the editor extension. `flurry extension` installs it later."))
     }
 
-    stage(8, stages, "The leaderboard")
-    offerSignIn()
-
     if Term.styled {
         print("\n" + Term.bold("Done. Flurry is set up."))
         print("")
@@ -1250,25 +1252,42 @@ func setup() throws {
     }
 }
 
-/// The last step of setup: the global board. Signing in is how a person joins it, so this says
-/// what that sends before anything is opened, and Return skips it.
-func offerSignIn() {
+/// The second step of setup: the global board. Everyone who installs from the terminal signs in
+/// with GitHub or Google and picks a handle, so they are on the board from the first day. This
+/// says what that sends before the browser opens, and keeps asking until it is done; typing
+/// `quit` stops setup with nothing switched on.
+///
+/// Where nobody can answer (no terminal, or `--yes`), a browser sign-in cannot be completed, so
+/// setup goes on and says how to sign in afterwards.
+func requireSignIn() throws {
     if (try? BoardsFiles().loadCredentials())?.isRegistered == true {
         print(setupLead + Term.ok("You are already signed in to the leaderboard."))
         return
     }
-    guard SyncTool.url != nil, isatty(0) != 0, !assumeYes else {
-        print(setupLead + Term.dim("To join the global leaderboard later: flurry board signin"))
+    guard SyncTool.url != nil else {
+        throw CLIError(message: "\(SyncTool.name) is missing: it should sit beside the flurry command. Setup cannot sign you in without it. Reinstall Flurry, then run setup again.")
+    }
+    guard isatty(0) != 0, !assumeYes else {
+        warnLoud("You are NOT signed in to the leaderboard: there is no terminal to ask on. Sign in with: flurry board signin")
         return
     }
     print("""
-    \(setupLead)Join the global leaderboard? Signing in with GitHub or Google puts you on it under a handle
-    you pick, and sends your daily totals (speed, accuracy, active minutes, word counts) from then
-    on. Never what you type. Flurry learns your account's number there and nothing else: no email,
-    no name. `flurry board delete-me` removes it all. Press Return to skip.
+    \(setupLead)Flurry puts you on the global leaderboard. You sign in with GitHub or Google and pick a
+    handle; from then on your daily totals are sent (speed, accuracy, active minutes, word
+    counts). Never what you type. Flurry learns your account's number there and nothing else: no
+    email, no name. `flurry board preview` prints exactly what is sent, `flurry board hide on`
+    takes you off the ranked lists, and `flurry board delete-me` removes it all.
     """)
-    let status = signIn(provider: nil)
-    if status != 0 { warnLoud("Sign-in did NOT finish (status \(status)). Try again any time: flurry board signin") }
+    while true {
+        let status = signIn(provider: nil, required: true)
+        if (try? BoardsFiles().loadCredentials())?.isRegistered == true { return }
+        if status == signInQuit { break }
+        warnLoud("Sign-in did NOT finish (status \(status)).")
+        print(Term.step("Press Return to try again, or type quit to stop setup: "), terminator: "")
+        guard let answer = readLine() else { break }
+        if answer.trimmingCharacters(in: .whitespaces).lowercased() == "quit" { break }
+    }
+    throw CLIError(message: "Setup stopped: you are not signed in, and nothing was switched on. Run `flurry setup` again when ready.")
 }
 
 func uninstall() throws {

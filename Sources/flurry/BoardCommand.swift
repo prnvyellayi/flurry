@@ -24,10 +24,25 @@ func boardCommand() throws -> Int32 {
     return SyncTool.run([subcommand] + arguments, databaseURL: Store.defaultURL, capture: false).status
 }
 
+/// What `signIn` returns when a person who was required to sign in chose to stop instead.
+let signInQuit: Int32 = 130
+
 /// Signs in through the browser and, for a new account, asks for the public handle. Returns the
-/// exit status. With no provider named it asks, when there is a terminal to ask on.
-func signIn(provider named: String?) -> Int32 {
+/// exit status. With no provider named it asks, when there is a terminal to ask on. `required`
+/// (setup) takes away the ways to walk off: the questions repeat until they are answered.
+func signIn(provider named: String?, required: Bool = false) -> Int32 {
     var provider = named
+    while required, provider == nil, isatty(0) != 0 {
+        print(Term.step("Sign in with  1) GitHub   2) Google   (quit stops setup): "), terminator: "")
+        // End of input (Ctrl-D) counts as quit.
+        guard let answer = readLine()?.trimmingCharacters(in: .whitespaces).lowercased() else { return signInQuit }
+        switch answer {
+        case "1", "github": provider = "github"
+        case "2", "google": provider = "google"
+        case "quit", "q": return signInQuit
+        default: print(Term.caution("Type 1 for GitHub or 2 for Google."))
+        }
+    }
     if provider == nil {
         guard isatty(0) != 0 else {
             warnLoud("Say which: flurry board signin github, or flurry board signin google.")
@@ -47,8 +62,12 @@ func signIn(provider named: String?) -> Int32 {
     // Signed in for the first time: the account has no handle yet.
     guard isatty(0) != 0 else { return 0 }
     while BoardsFiles().loadSignIn()?.needsHandle == true {
-        print(Term.step("Handle (public; 3 to 24 letters, digits, _ or -), or Return to stop: "), terminator: "")
-        guard let handle = readLine()?.trimmingCharacters(in: .whitespaces), !handle.isEmpty else {
+        print(Term.step(required ? "Handle (public; 3 to 24 letters, digits, _ or -): "
+                                 : "Handle (public; 3 to 24 letters, digits, _ or -), or Return to stop: "), terminator: "")
+        guard let typed = readLine() else { return 1 }
+        let handle = typed.trimmingCharacters(in: .whitespaces)
+        if required, handle.isEmpty { continue }
+        guard !handle.isEmpty else {
             print(Term.caution("No handle taken. `flurry board handle <name>` finishes within 10 minutes of signing in."))
             return 0
         }

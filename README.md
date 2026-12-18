@@ -117,11 +117,13 @@ Set `FLURRY_DB` to point every binary at a different file.
 
 ## Leaderboards
 
-Opt-in, and off until you sign in. The app uses the public service at
+Off until you sign in. The app uses the public service at
 `https://flurry-boards.vercel.app`, whose front page shows the global board. You join by signing
-in with GitHub or Google: `flurry setup` offers it as its last step, the dashboard shows the two
-buttons across its top until you sign in or wave them away, and `flurry board signin` does it
-from Terminal. The browser opens, you sign in there, check that the page shows the same
+in with GitHub or Google. `flurry setup` requires it as its second step, before anything is
+switched on: it keeps asking until you are signed in, and typing `quit` there stops setup with
+nothing changed (run without a terminal, or with `--yes`, setup cannot sign in and says so).
+Someone who opens the app without running setup sees the two buttons across the top of the
+dashboard until they sign in or wave them away, and `flurry board signin` does it from Terminal. The browser opens, you sign in there, check that the page shows the same
 four-character code Flurry shows, and press Continue; the first time, you then pick a handle.
 Signing in puts you on the global board and starts the hourly send of daily totals.
 

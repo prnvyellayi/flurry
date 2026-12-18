@@ -106,7 +106,7 @@ public enum PrivacyRules {
     public static let rules: [String] = [
         "No typed text is ever written to disk, logged or sent over the network. A word stays in memory only until it is checked, then it is overwritten.",
         "What is stored is counts and timings only: per key, per letter pair, per hour, per mode, per keyboard and keyboard layout (by their names), plus the length of each typing burst.",
-        "Everything stays on this Mac. This build has no network code at all.",
+        "The part of Flurry that watches the keyboard has no network code. One thing leaves this Mac, once you sign in to the leaderboard: your daily totals (speed, accuracy, active minutes, word counts) under a handle you pick. `flurry board preview` prints exactly what is sent, and `flurry board delete-me` removes it from the server.",
         "Excluded apps record nothing, not even counts. While a password field or other secure input is active, macOS hides every keystroke; Flurry records only how long that lasted and which app held it.",
         "You can see exactly what is stored, and delete all of it, at any time.",
     ]

@@ -116,7 +116,7 @@ public struct FlurryBars: Shape {
     /// x, top and height of each bar before the lean, in the 64-unit square.
     static let bars: [(x: CGFloat, y: CGFloat, height: CGFloat)] = [(21, 30, 16), (31, 22, 24), (41, 12, 34), (51, 26, 20), (61, 18, 28)]
     /// Which bars to draw: all of them, or only the tall one, or all but it.
-    public enum Part { case all, fast, rest }
+    public enum Part: Sendable { case all, fast, rest }
     let part: Part
 
     public init(_ part: Part = .all) { self.part = part }
