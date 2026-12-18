@@ -115,19 +115,6 @@
   .seg button.step:disabled { opacity: 0.35; cursor: default; background: transparent; }
   .modeSel { background: var(--mist); border: 0; border-radius: 12px; min-height: 52px; padding: 0 14px; font-size: 15px; font-weight: 600; color: var(--ink-2); }
 
-  .podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 16px; }
-  .pod { border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 22px; min-height: 190px; justify-content: space-between; min-width: 0; }
-  .pod.p1 { background: var(--orange); color: var(--navy); --sub: #3B1608; }
-  .pod.p2 { background: var(--navy); color: var(--paper); --sub: #9FB0CC; }
-  .pod.p3 { background: #DCE4F0; color: var(--navy); --sub: #3A475E; }
-  .pod .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .pod .place { font-family: var(--display); font-weight: 800; font-size: 22px; }
-  .pod .act { font-family: var(--mono); font-size: 13px; color: var(--sub); }
-  .pod .score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-  .pod .score b { font-family: var(--display); font-weight: 800; font-size: 68px; line-height: 0.9; letter-spacing: -0.04em; }
-  .pod .score span { font-size: 15px; color: var(--sub); }
-  .pod .who { font-size: 18px; font-weight: 600; margin-top: 4px; overflow-wrap: anywhere; }
-
   .tableCard { background: var(--white); border: 1px solid var(--rule); border-radius: 20px; overflow: hidden; }
   .scroller { overflow-x: auto; }
   table { width: 100%; min-width: 560px; border-collapse: collapse; }
@@ -137,6 +124,23 @@
   th:last-child, td:last-child { padding-right: 24px; }
   th.num, td.num { text-align: right; white-space: nowrap; }
   td.rank { font-family: var(--mono); color: var(--ink-3); }
+  th:first-child, td:first-child { width: 84px; }
+  td.rank .place { display: inline-block; min-width: 28px; }
+  /* The first three: a filled badge each, a larger name and figure, and a tinted row for first. */
+  tr.top td, tr.top th.who { padding-block: 20px; }
+  tr.top td.rank .place { font-family: var(--display); font-weight: 800; font-size: 15px; padding: 6px 10px; border-radius: 999px; text-align: center; min-width: 44px; }
+  tr.top1 td.rank .place { background: var(--orange); color: var(--navy); }
+  tr.top2 td.rank .place { background: var(--navy); color: var(--paper); }
+  tr.top3 td.rank .place { background: #DCE4F0; color: var(--navy); }
+  tr.top th.who { font-size: 19px; }
+  tr.top td.val { font-size: 19px; }
+  tr.top1 td, tr.top1 th.who { background: #FFF1EB; }
+  tr.top1 th.who { font-family: var(--display); font-weight: 800; font-size: 24px; letter-spacing: -0.02em; }
+  tr.top1 td.val { font-size: 24px; }
+  tr.top1 .track i { background: var(--orange); }
+  tr.divider th { padding: 10px 24px; background: var(--mist-3); color: var(--ink-3); font-size: 13px; white-space: normal; border-bottom: 1px solid var(--rule); }
+  tr.waiting th.who { font-weight: 500; color: var(--ink-3); }
+  tr.waiting td.val { font-weight: 400; color: var(--ink-3); }
   tbody th.who { font-size: 16px; font-weight: 600; color: var(--navy); border-bottom: 1px solid var(--mist-2); min-width: 150px; white-space: normal; overflow-wrap: anywhere; }
   td.bar { width: 40%; min-width: 100px; }
   .track { height: 8px; background: var(--mist-3); border-radius: 4px; }
@@ -463,30 +467,17 @@
     if (action) box.appendChild(action);
     show(box);
   }
-  function podiumCard(row, index) {
-    var card = make("li", "pod p" + (index + 1));
-    var top = make("div", "top");
-    top.appendChild(make("span", "place", ordinal(row.rank)));
-    top.appendChild(make("span", "act", minutes(row.active_minutes) + " active"));
-    var score = make("div", "score");
-    score.appendChild(make("b", "", figure(state.metric, row.value)));
-    score.appendChild(make("span", "", unit(state.metric, row.value)));
-    var body = make("div");
-    body.appendChild(score);
-    body.appendChild(make("div", "who", row.handle));
-    card.appendChild(top);
-    card.appendChild(body);
-    return card;
-  }
-  function tableFor(rows, all) {
-    var values = all.map(function (r) { return r.value; });
-    var hi = Math.max.apply(null, values), lo = 0;
-    if (state.metric === "accuracy") lo = Math.max(0, Math.min.apply(null, values) - 0.05);
+  // One table holds the whole board: every rank, the first three marked out, then the people who
+  // are on the board but not ranked yet.
+  function boardTable(rows, waiting, minimum) {
+    var values = rows.map(function (r) { return r.value; });
+    var hi = values.length ? Math.max.apply(null, values) : 0, lo = 0;
+    if (state.metric === "accuracy" && values.length) lo = Math.max(0, Math.min.apply(null, values) - 0.05);
     var card = make("div", "tableCard");
     var scroller = make("div", "scroller");
     scroller.tabIndex = 0;
     scroller.setAttribute("role", "region");
-    scroller.setAttribute("aria-label", "Ranks 4 and below, scrolls sideways on narrow screens");
+    scroller.setAttribute("aria-label", "The board, scrolls sideways on narrow screens");
     var table = make("table");
     var head = make("tr");
     [["Rank", ""], ["Handle", ""], ["Relative to first place", "sr"], [heads[state.metric], "num"], ["Active", "num"]].forEach(function (h) {
@@ -498,8 +489,9 @@
     table.appendChild(make("thead")).appendChild(head);
     var tbody = make("tbody");
     rows.forEach(function (row) {
-      var tr = make("tr");
-      var rank = make("td", "rank", String(row.rank));
+      var tr = make("tr", row.rank <= 3 ? "top top" + row.rank : "");
+      var rank = make("td", "rank");
+      rank.appendChild(make("span", "place", row.rank <= 3 ? ordinal(row.rank) : String(row.rank)));
       var who = make("th", "who", row.handle);
       who.scope = "row";
       var barCell = make("td", "bar");
@@ -515,32 +507,44 @@
       tr.appendChild(make("td", "num act", minutes(row.active_minutes)));
       tbody.appendChild(tr);
     });
+    if (waiting.length) {
+      var divider = make("tr", "divider");
+      var label = make("th", "", "Not ranked yet: under " + minimum + " active minutes" + (state.mode === "all" ? "" : " in this kind of typing") + ", or no figure for this measure");
+      label.colSpan = 5;
+      label.scope = "colgroup";
+      divider.appendChild(label);
+      tbody.appendChild(divider);
+      waiting.forEach(function (row) {
+        var tr = make("tr", "waiting");
+        var rank = make("td", "rank");
+        rank.appendChild(make("span", "place", "–"));
+        rank.firstChild.setAttribute("aria-label", "not ranked");
+        var who = make("th", "who", row.handle);
+        who.scope = "row";
+        var barCell = make("td", "bar");
+        barCell.setAttribute("aria-hidden", "true");
+        barCell.appendChild(make("div", "track"));
+        tr.appendChild(rank); tr.appendChild(who); tr.appendChild(barCell);
+        tr.appendChild(make("td", "num val", "–"));
+        tr.appendChild(make("td", "num act", minutes(row.active_minutes)));
+        tbody.appendChild(tr);
+      });
+    }
     table.appendChild(tbody);
     scroller.appendChild(table);
     card.appendChild(scroller);
     return card;
   }
-  function render(rows) {
-    if (!rows.length) {
+  function render(rows, waiting, minimum) {
+    if (!rows.length && !waiting.length) {
       var current = state.monday === thisMonday;
       var link = make("a", "btn", "See how to get on the board");
       link.href = "#join";
-      var detail = "Ranks need 5 active minutes in the week" + (state.mode === "all" ? "." : ", in this kind of typing.");
+      var detail = "Ranks need " + minimum + " active minutes in the week" + (state.mode === "all" ? "." : ", in this kind of typing.");
       return notice(current ? "Nobody is on the board for this week yet." : "Nobody was on the board for that week.",
                     detail + (current ? " Be the first." : ""), link);
     }
-    var box = make("div");
-    var podium = make("ol", "podium");
-    podium.setAttribute("aria-label", "Top " + Math.min(3, rows.length));
-    rows.slice(0, 3).forEach(function (row, i) { podium.appendChild(podiumCard(row, i)); });
-    box.appendChild(podium);
-    if (rows.length > 3) {
-      var gap = make("div");
-      gap.style.height = "16px";
-      box.appendChild(gap);
-      box.appendChild(tableFor(rows.slice(3), rows));
-    }
-    show(box);
+    show(boardTable(rows, waiting, minimum));
   }
 
   var request = 0;
@@ -556,7 +560,7 @@
     }).then(function (result) {
       if (mine !== request) return;
       if (!result.ok) return failed(result.body && result.body.error);
-      render(result.body.rows);
+      render(result.body.rows || [], result.body.waiting || [], result.body.minimum_active_minutes || 5);
     }).catch(function () {
       if (mine === request) failed("Check your connection and try again.");
     });

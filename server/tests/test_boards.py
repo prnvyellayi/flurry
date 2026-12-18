@@ -462,7 +462,9 @@ class PublicBoard(BoardsTestCase):
         self.ok(self.put(ada, "2026-12-07", prose=mode(minutes=130, median=70.0)))
         self.ok(self.put(bob, "2026-12-07", prose=mode(minutes=130, median=80.0)))
         view = self.ok(self.public())
-        self.assertEqual(set(view), {"board", "week", "mode", "metric", "notice", "rows", "ranked"})
+        self.assertEqual(set(view), {"board", "week", "mode", "metric", "notice", "rows", "ranked", "waiting", "minimum_active_minutes"})
+        self.assertEqual(view["waiting"], [])
+        self.assertEqual(view["minimum_active_minutes"], 5)
         self.assertEqual([(r["rank"], r["handle"], r["value"]) for r in view["rows"]], [(1, "bob", 80.0), (2, "ada", 70.0)])
         self.assertEqual(view["ranked"], 2)
         for row in view["rows"]:
@@ -473,7 +475,23 @@ class PublicBoard(BoardsTestCase):
         self.ok(self.put(ada, "2026-12-07", prose=mode(minutes=130)))
         self.ok(self.put(bob, "2026-12-07", prose=mode(minutes=4)))
         self.ok(ada.call("PUT", "/v1/me", {"hidden": True}))
-        self.assertEqual(self.ok(self.public())["rows"], [])
+        view = self.ok(self.public())
+        self.assertEqual(view["rows"], [])
+        # Bob is on the board with too little typing to rank: listed as waiting, with no figure.
+        # Ada, hidden, is in neither list.
+        self.assertEqual(view["waiting"], [{"handle": "bob", "active_minutes": 4.0}])
+
+    def test_everyone_not_hidden_is_listed_ranked_or_waiting(self):
+        ada, bob, cy, dee = self.member("ada"), self.member("bob"), self.member("cyd"), self.member("dee")
+        self.ok(self.put(ada, "2026-12-07", prose=mode(minutes=30)))
+        self.ok(self.put(bob, "2026-12-07", prose=mode(minutes=2)))
+        self.ok(self.put(cy, "2026-12-07", prose=mode(minutes=4)))
+        view = self.ok(self.public())
+        self.assertEqual([r["handle"] for r in view["rows"]], ["ada"])
+        # Most typing first; dee has sent nothing yet and still shows, at zero.
+        self.assertEqual(view["waiting"], [
+            {"handle": "cyd", "active_minutes": 4.0}, {"handle": "bob", "active_minutes": 2.0}, {"handle": "dee", "active_minutes": 0},
+        ])
 
     def test_mode_metric_and_week_are_checked(self):
         self.ok(self.public("?mode=coding&metric=accuracy&week=all"))

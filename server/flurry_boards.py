@@ -734,13 +734,18 @@ def board_view(store, caller, board, week, mode, metric):
     members = store.members(board["code"])
     days = store.board_days(board["code"], first_day, last_day)
 
-    visible, own = [], None
+    visible, waiting, own = [], [], None
     for member in members:
         s = standing(days.get(member["id"], []), mode, metric)
         if caller is not None and member["id"] == caller["id"]:
             own = (member, s)
-        if s["reason"] is None and not member["hidden"]:
+        if member["hidden"]:
+            continue
+        if s["reason"] is None:
             visible.append({"handle": member["handle"], "value": s["value"], "active_minutes": s["active_minutes"]})
+        else:
+            # On the board, not ranked yet: too little typing in the period, or no figure for this metric.
+            waiting.append({"handle": member["handle"], "active_minutes": s["active_minutes"]})
 
     visible.sort(key=lambda r: (-r["value"], r["handle"].lower()))
     rows = []
@@ -755,6 +760,11 @@ def board_view(store, caller, board, week, mode, metric):
     }
     if caller is None:
         view["ranked"] = len(rows)
+        # The public page lists everyone who is on the board and not hidden, so the table is whole:
+        # those not ranked yet come after the ranks, most typing first, with no figure shown.
+        waiting.sort(key=lambda r: (-r["active_minutes"], r["handle"].lower()))
+        view["waiting"] = waiting[:MAX_ROWS]
+        view["minimum_active_minutes"] = MIN_ACTIVE_MINUTES
         return view
 
     member, s = own
