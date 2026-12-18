@@ -31,9 +31,13 @@ MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+# A stalled connection must not hang the install: give up on one after 20 s of silence, try again
+# twice, and stop altogether after five minutes.
+fetch() { curl -fsSL --connect-timeout 20 --speed-time 20 --speed-limit 1 --retry 2 --max-time 300 "$@"; }
+
 echo "Downloading Flurry …"
-curl -fsSL "$RELEASE_BASE/Flurry.zip" -o "$WORK/Flurry.zip" || fail "could not download $RELEASE_BASE/Flurry.zip"
-curl -fsSL "$RELEASE_BASE/Flurry.zip.sha256" -o "$WORK/Flurry.zip.sha256" || fail "could not download the checksum for Flurry.zip"
+fetch "$RELEASE_BASE/Flurry.zip" -o "$WORK/Flurry.zip" || fail "could not download $RELEASE_BASE/Flurry.zip"
+fetch "$RELEASE_BASE/Flurry.zip.sha256" -o "$WORK/Flurry.zip.sha256" || fail "could not download the checksum for Flurry.zip"
 
 EXPECTED="$(awk '{print $1; exit}' "$WORK/Flurry.zip.sha256")"
 ACTUAL="$(shasum -a 256 "$WORK/Flurry.zip" | awk '{print $1}')"
