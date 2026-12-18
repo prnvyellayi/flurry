@@ -1241,14 +1241,48 @@ func setup() throws {
         print(Term.dim("Skipped the editor extension. `flurry extension` installs it later."))
     }
 
+    setupSummary()
+}
+
+/// How setup ends: where the board is, whether this person is on it, and the commands worth
+/// knowing. `flurry setup summary` prints it again.
+func setupSummary() {
+    // The board this Mac sends to: the public one, unless `flurry board server` named another.
+    let credentials = try? BoardsFiles().loadCredentials()
+    let board = credentials.flatMap { $0.server.isEmpty ? nil : $0.server } ?? Boards.publicAddress
+    let signedInAs = credentials?.isRegistered == true ? credentials?.handle : nil
+    let commands: [(String, String)] = [
+        ("flurry today", "today's speed, accuracy and time, by mode"),
+        ("flurry week", "the last seven days, peak hours, costliest letter pairs"),
+        ("flurry status", "is capture running, and why not if it isn't"),
+        ("flurry open", "the dashboard"),
+        ("flurry board", "your rank on the global board"),
+        ("flurry board hide on", "stay signed in, off the ranked lists"),
+        ("flurry pause 1h", "stop measuring for a while; `flurry resume` starts again"),
+        ("flurry help", "everything else"),
+    ]
     if Term.styled {
         print("\n" + Term.bold("Done. Flurry is set up."))
         print("")
         print(Term.step("Click the Flurry item in the menu bar for today at a glance."))
-        print(Term.step("Run \(Term.bold("flurry today")) for your numbers in the terminal."))
-        print(Term.step("Run \(Term.bold("flurry open")) for the dashboard."))
+        print(Term.step("The global board: \(Term.ember(board))"))
+        if let signedInAs {
+            print("  " + Term.dim("You are on it as \(signedInAs). A rank shows once you have \(Boards.minimumActiveMinutes) active minutes in the week."))
+        } else {
+            print("  " + Term.caution("You are not signed in, so you are not on it yet: flurry board signin"))
+        }
+        print("")
+        print(Term.bold("Commands"))
+        for (command, what) in commands {
+            print("  " + Term.bold(command.padding(toLength: 22, withPad: " ", startingAt: 0)) + Term.dim(what))
+        }
     } else {
         print("\nDone. Click the Flurry item in the menu bar, or run `flurry today`.")
+        print("The global board: \(board)")
+        print(signedInAs.map { "You are on it as \($0). A rank shows once you have \(Boards.minimumActiveMinutes) active minutes in the week." }
+              ?? "You are not signed in, so you are not on it yet: flurry board signin")
+        print("\nCommands:")
+        for (command, what) in commands { print("  \(command.padding(toLength: 22, withPad: " ", startingAt: 0))\(what)") }
     }
 }
 
@@ -1502,7 +1536,7 @@ do {
     case "export" where arguments.first == "activitywatch": try exportActivityWatchCommand()
     case "export": try export()
     case "store": try storeCommand()
-    case "setup": try setup()
+    case "setup": if arguments.first == "summary" { setupSummary() } else { try setup() }
     // Prints the banner alone: a way to see which logo this terminal gets.
     case "logo": Term.banner("typing stats from real work")
     case "uninstall": try uninstall()

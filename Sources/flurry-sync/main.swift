@@ -36,7 +36,7 @@ enum PublicService {
     /// The public Flurry board service, used until `flurry board server` names another. A
     /// static, not a top-level `let`: the usage text above is built before any top-level value
     /// declared after it exists.
-    static let address = "https://flurry-boards.vercel.app"
+    static let address = Boards.publicAddress
 }
 
 /// The server to use when none has been saved. `FLURRY_BOARDS_SERVER` replaces the public one;

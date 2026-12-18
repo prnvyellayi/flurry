@@ -81,6 +81,8 @@ public struct BoardsError: Error, Equatable, CustomStringConvertible {
 public enum Boards {
     public static let notice = "Boards are for fun, not prizes."
     public static let globalBoard = "global"
+    /// The public Flurry board service. Its front page is the global board, for anyone to read.
+    public static let publicAddress = "https://flurry-boards.vercel.app"
     /// The modes the service keeps. Typing in a custom mode is sent as `other`, so a mode's name,
     /// which a person chose, never leaves the Mac.
     public static let modes = Mode.builtIn.map(\.id)
