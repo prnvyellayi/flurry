@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var capture: CaptureController?
     private var statusItem: StatusItemController?
     private var hotKey: GlobalHotKey?
+    private var panelHotKey: GlobalHotKey?
     private var dashboardWindow: NSWindow?
     private var dashboardModel: DashboardModel?
     private var onboardingWindow: NSWindow?
@@ -56,6 +57,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if hotKey == nil {
             NSLog("Flurry: could not register the ⌃⌥⌘P pause hotkey; another app may own it")
+        }
+        // ⌃⌥⌘K opens the panel from anywhere: the way in when the menu bar is too full to show the item.
+        panelHotKey = GlobalHotKey(keyCode: UInt32(kVK_ANSI_K), modifiers: UInt32(controlKey | optionKey | cmdKey), id: 2) { [weak self, weak statusItem] in
+            guard let statusItem else { return }
+            // With no item on screen there is nothing to hang the panel from; the dashboard opens instead.
+            if statusItem.isOnScreen { statusItem.togglePanelFromHotKey() } else { self?.showDashboard(section: .overview) }
+        }
+        if panelHotKey == nil {
+            NSLog("Flurry: could not register the ⌃⌥⌘K panel hotkey; another app may own it")
         }
 
         DistributedNotificationCenter.default().addObserver(

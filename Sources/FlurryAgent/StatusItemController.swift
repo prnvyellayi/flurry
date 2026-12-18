@@ -44,8 +44,55 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
         item.button?.target = self
         item.button?.action = #selector(togglePanel)
+        // Named, so macOS remembers where the person dragged it (⌘-drag) across launches.
+        item.autosaveName = "app.flurry.Flurry.status"
         refresh()
+
+        // macOS hides items that do not fit a full menu bar, and tells nobody. Watch for it.
+        NotificationCenter.default.addObserver(self, selector: #selector(visibilityChanged),
+                                               name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        // The item is not placed yet when this runs; look once the menu bar has settled.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.fitMenuBar() }
     }
+
+    // MARK: - A full menu bar
+
+    /// True while the item is drawn in the menu bar. False when macOS has pushed it off for want
+    /// of room (or behind the notch): its window is then not visible.
+    var isOnScreen: Bool {
+        guard let window = item.button?.window else { return false }
+        return window.occlusionState.contains(.visible)
+    }
+
+    /// When set, the item is the mark alone, with no number beside it: the narrowest it can be.
+    private var compact = false
+
+    @objc private func visibilityChanged(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === item.button?.window else { return }
+        fitMenuBar()
+    }
+
+    @objc private func screensChanged() {
+        // Another display or resolution may have room for the full item: try it again.
+        guard compact else { return }
+        compact = false
+        refresh()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.fitMenuBar() }
+    }
+
+    /// Shrinks the item to the mark alone if the full one does not fit. It stays small until the
+    /// screens change, so it cannot flip back and forth.
+    private func fitMenuBar() {
+        guard !compact, !isOnScreen else { return }
+        compact = true
+        refresh()
+        NSLog("Flurry: the menu bar is full, so the item is shown without its number. ⌃⌥⌘K opens the panel.")
+    }
+
+    /// The panel hotkey: the same as a click on the item.
+    func togglePanelFromHotKey() { togglePanel() }
 
     /// Starts the twice-a-second live readout. It stops itself when the burst ends.
     func burstStarted() {
@@ -62,7 +109,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         }
         let (dot, text) = title()
         let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        let string = NSAttributedString(string: " " + text, attributes: [.font: font])
+        let string = NSAttributedString(string: compact ? "" : " " + text, attributes: [.font: font])
+        item.button?.toolTip = compact ? "Flurry: \(text)" : nil
         if item.button?.attributedTitle != string {
             item.button?.attributedTitle = string
         }
@@ -71,8 +119,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         if dot != glyphColor {
             glyphColor = dot
             item.button?.image = Brand.menuBarGlyph(dot == .systemGray ? nil : dot)
-            item.button?.imagePosition = .imageLeading
         }
+        item.button?.imagePosition = compact ? .imageOnly : .imageLeading
         if popover.isShown { refreshPanelLive() }
     }
 

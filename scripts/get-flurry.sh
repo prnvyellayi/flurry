@@ -31,11 +31,12 @@ MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# A stalled connection must not hang the install: give up on one after 20 s of silence, try again
-# twice, and stop altogether after five minutes.
-fetch() { curl -fsSL --connect-timeout 20 --speed-time 20 --speed-limit 1 --retry 2 --max-time 300 "$@"; }
+# A stalled connection must not hang the install: give up on one after 30 s of silence, try again
+# three times, and stop altogether after five minutes. Connecting alone gets 45 s: on some networks
+# the first of GitHub's addresses does not answer and curl waits 20 s before trying the next.
+fetch() { curl -fsSL --connect-timeout 45 --speed-time 30 --speed-limit 1 --retry 3 --max-time 300 "$@"; }
 
-echo "Downloading Flurry …"
+echo "Downloading Flurry (about 7 MB; this can take a minute) …"
 fetch "$RELEASE_BASE/Flurry.zip" -o "$WORK/Flurry.zip" || fail "could not download $RELEASE_BASE/Flurry.zip"
 fetch "$RELEASE_BASE/Flurry.zip.sha256" -o "$WORK/Flurry.zip.sha256" || fail "could not download the checksum for Flurry.zip"
 
