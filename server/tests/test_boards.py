@@ -315,17 +315,17 @@ class Ranking(BoardsTestCase):
         self.assertTrue(view["you"]["ranked"])
         self.assertIsNone(view["you"]["reason"])
 
-    def test_needs_120_active_minutes_in_the_week_and_mode(self):
+    def test_needs_5_active_minutes_in_the_week_and_mode(self):
         ada = self.member("ada")
-        self.ok(self.put(ada, "2026-12-07", prose=mode(minutes=119)))
+        self.ok(self.put(ada, "2026-12-07", prose=mode(minutes=4)))
         view = self.view(ada)
         self.assertEqual(view["rows"], [])
         self.assertFalse(view["you"]["ranked"])
-        self.assertIn("119 of the 120", view["you"]["reason"])
+        self.assertIn("4 of the 5", view["you"]["reason"])
         self.assertEqual(view["you"]["value"], 62.0)
         self.ok(self.put(ada, "2026-12-08", coding=mode(minutes=1)))
         self.assertEqual(len(self.view(ada)["rows"]), 1)
-        # In prose alone the 120 minutes are not there.
+        # In prose alone the 5 minutes are not there.
         self.assertEqual(self.view(ada, mode="prose")["rows"], [])
         self.assertEqual(self.view(ada, mode="coding")["you"]["active_minutes"], 1.0)
 
@@ -471,7 +471,7 @@ class PublicBoard(BoardsTestCase):
     def test_hidden_members_and_short_weeks_are_not_shown(self):
         ada, bob = self.member("ada"), self.member("bob")
         self.ok(self.put(ada, "2026-12-07", prose=mode(minutes=130)))
-        self.ok(self.put(bob, "2026-12-07", prose=mode(minutes=30)))
+        self.ok(self.put(bob, "2026-12-07", prose=mode(minutes=4)))
         self.ok(ada.call("PUT", "/v1/me", {"hidden": True}))
         self.assertEqual(self.ok(self.public())["rows"], [])
 

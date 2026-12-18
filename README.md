@@ -153,7 +153,7 @@ flurry board delete-me                       # removes handle, memberships and d
   rhythm figure per day and mode (the spread of the gaps between keys) for the macro check. A
   custom mode is sent as `other`, so its name stays on the Mac. Days are sent only while you are on
   a board.
-- Ranking: weeks run Monday to Sunday, with an all-time view; 120 active minutes in the week and
+- Ranking: weeks run Monday to Sunday, with an all-time view; 5 active minutes in the week and
   mode to be ranked. Speed is the median of daily median-burst WPM weighted by burst count,
   accuracy is weighted by active minutes, consistency is days on goal. A day over 220 net WPM, or
   with a rhythm figure under 0.05 (or none) across 30 active minutes or more, is kept but unranked.

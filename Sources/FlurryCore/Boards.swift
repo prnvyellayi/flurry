@@ -88,7 +88,7 @@ public enum Boards {
     public static let modes = Mode.builtIn.map(\.id)
     public static let metrics = ["speed", "accuracy", "consistency"]
     /// Active minutes needed in a week to be ranked.
-    public static let minimumActiveMinutes = 120
+    public static let minimumActiveMinutes = 5
     /// How many days back `push` sends.
     public static let pushDays = 14
 

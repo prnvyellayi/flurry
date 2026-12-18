@@ -48,7 +48,7 @@ GLOBAL_BOARD = "global"
 MAX_BODY_BYTES = 8 * 1024
 MAX_CLOCK_SKEW_SECONDS = 300
 # Active minutes a member needs in the week (or in all time, for the all-time view) to be ranked.
-MIN_ACTIVE_MINUTES = 120
+MIN_ACTIVE_MINUTES = 5
 # A board answer lists at most this many rows; the caller's own figure is always in `you`.
 MAX_ROWS = 100
 # A day is unranked above this net speed, or when the rhythm figure (the coefficient of variation

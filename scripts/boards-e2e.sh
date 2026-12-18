@@ -183,7 +183,7 @@ rows = view["rows"]
 assert sorted(r["handle"] for r in rows) == ["e2e_ada", "e2e_bob"], rows
 assert all(set(r) == {"rank", "handle", "value", "active_minutes"} for r in rows), rows
 assert [r["rank"] for r in rows][0] == 1 and rows[0]["value"] >= rows[1]["value"], rows
-assert all(r["active_minutes"] >= 120 for r in rows), rows
+assert all(r["active_minutes"] >= 5 for r in rows), rows
 assert view["you"]["handle"] == "e2e_bob" and view["you"]["ranked"] is True, view["you"]
 PY
 pass "all-time speed ranks both handles, each row holding rank, handle, value and active minutes only"

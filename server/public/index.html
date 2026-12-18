@@ -99,7 +99,8 @@
   .fact p { line-height: 1.55; color: var(--ink-2); }
 
   /* board */
-  .board { padding-block: 56px 24px; display: flex; flex-direction: column; gap: 28px; }
+  .about { margin-top: 56px; }
+  .board { padding-block: 40px 24px; display: flex; flex-direction: column; gap: 28px; }
   .boardHead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px; }
   .boardHead > div:first-child { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .week { font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
@@ -183,7 +184,6 @@
 <body id="top">
 
 <header class="hero dark">
-  <div class="dashes" id="dashes" aria-hidden="true"></div>
   <div class="wrap">
     <nav class="nav" aria-label="Main">
       <a class="brand" href="#top">
@@ -192,12 +192,59 @@
       </a>
       <ul>
         <li><a href="#board">Global board</a></li>
+        <li><a href="#about">Install</a></li>
         <li><a href="#join">Get on the board</a></li>
         <li><a href="#privacy">Privacy</a></li>
         <li><a href="https://github.com/prnvyellayi/flurry">GitHub</a></li>
       </ul>
     </nav>
 
+  </div>
+</header>
+
+<main>
+  <section class="wrap board" id="board" aria-labelledby="boardTitle">
+    <div class="boardHead">
+      <div>
+        <div class="week" id="weekLabel" aria-live="polite"></div>
+        <h2 class="title" id="boardTitle">Global board</h2>
+      </div>
+      <div class="controls">
+        <div class="seg" id="metric" role="group" aria-label="Rank by">
+          <button type="button" data-v="speed" aria-pressed="true">Speed</button>
+          <button type="button" data-v="accuracy" aria-pressed="false">Accuracy</button>
+          <button type="button" data-v="consistency" aria-pressed="false">Consistency</button>
+        </div>
+        <select class="modeSel" id="mode" aria-label="Kind of typing">
+          <option value="all">All typing</option>
+          <option value="prose">Writing</option>
+          <option value="coding">Coding</option>
+          <option value="terminal">Terminal</option>
+          <option value="prompting">Prompting</option>
+          <option value="chat">Chat</option>
+          <option value="browser">Browser</option>
+          <option value="other">Other</option>
+        </select>
+        <div class="seg" role="group" aria-label="Week">
+          <button type="button" class="step" id="prev" aria-label="Earlier week">&#8249;</button>
+          <button type="button" class="step" id="next" aria-label="Later week">&#8250;</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="results" aria-live="polite" aria-busy="true">
+      <div class="empty" role="status"><h3>Loading the board…</h3></div>
+    </div>
+
+    <div class="notes">
+      <p id="explain"></p>
+      <p>To be ranked you need 5 active minutes in the week. Days that look machine-typed are left out. Boards are for fun, not prizes.</p>
+    </div>
+  </section>
+
+  <section class="hero dark about" id="about" aria-label="What Flurry is">
+    <div class="dashes" id="dashes" aria-hidden="true"></div>
+    <div class="wrap">
     <div class="heroGrid">
       <div class="heroText">
         <div class="pill">A typing meter for the Mac menu bar</div>
@@ -247,10 +294,9 @@
         <figcaption>The menu bar panel, with example numbers</figcaption>
       </figure>
     </div>
-  </div>
-</header>
+    </div>
+  </section>
 
-<main>
   <section class="wrap facts" id="privacy" aria-label="What Flurry stores">
     <div class="fact">
       <h2>Counts, never text</h2>
@@ -266,44 +312,6 @@
     </div>
   </section>
 
-  <section class="wrap board" id="board" aria-labelledby="boardTitle">
-    <div class="boardHead">
-      <div>
-        <div class="week" id="weekLabel" aria-live="polite"></div>
-        <h2 class="title" id="boardTitle">Global board</h2>
-      </div>
-      <div class="controls">
-        <div class="seg" id="metric" role="group" aria-label="Rank by">
-          <button type="button" data-v="speed" aria-pressed="true">Speed</button>
-          <button type="button" data-v="accuracy" aria-pressed="false">Accuracy</button>
-          <button type="button" data-v="consistency" aria-pressed="false">Consistency</button>
-        </div>
-        <select class="modeSel" id="mode" aria-label="Kind of typing">
-          <option value="all">All typing</option>
-          <option value="prose">Writing</option>
-          <option value="coding">Coding</option>
-          <option value="terminal">Terminal</option>
-          <option value="prompting">Prompting</option>
-          <option value="chat">Chat</option>
-          <option value="browser">Browser</option>
-          <option value="other">Other</option>
-        </select>
-        <div class="seg" role="group" aria-label="Week">
-          <button type="button" class="step" id="prev" aria-label="Earlier week">&#8249;</button>
-          <button type="button" class="step" id="next" aria-label="Later week">&#8250;</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="results" aria-live="polite" aria-busy="true">
-      <div class="empty" role="status"><h3>Loading the board…</h3></div>
-    </div>
-
-    <div class="notes">
-      <p id="explain"></p>
-      <p>To be ranked you need 120 active minutes in the week. Days that look machine-typed are left out. Boards are for fun, not prizes.</p>
-    </div>
-  </section>
 
   <section class="wrap join" id="join" aria-labelledby="joinTitle">
     <div class="joinCard dark">
@@ -334,7 +342,7 @@
 
 <footer>
   <div class="wrap">
-    <p>Flurry. Ranks need at least 120 active minutes in the week.</p>
+    <p>Flurry. Ranks need at least 5 active minutes in the week.</p>
     <ul><li><a href="https://github.com/prnvyellayi/flurry">Source on GitHub</a></li><li><a href="#privacy">What is stored</a></li></ul>
   </div>
 </footer>
@@ -515,7 +523,7 @@
       var current = state.monday === thisMonday;
       var link = make("a", "btn", "See how to get on the board");
       link.href = "#join";
-      var detail = "Ranks need 120 active minutes in the week" + (state.mode === "all" ? "." : ", in this kind of typing.");
+      var detail = "Ranks need 5 active minutes in the week" + (state.mode === "all" ? "." : ", in this kind of typing.");
       return notice(current ? "Nobody is on the board for this week yet." : "Nobody was on the board for that week.",
                     detail + (current ? " Be the first." : ""), link);
     }
