@@ -1,0 +1,8 @@
+# What a deploy leaves behind. This file replaces .gitignore for uploads, so the release in
+# public/download and public/install.sh, which git ignores, do go up.
+.venv
+.env*
+.vercel
+tests
+__pycache__
+*.pyc

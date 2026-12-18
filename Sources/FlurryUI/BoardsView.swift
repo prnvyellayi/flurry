@@ -175,7 +175,7 @@ public struct BoardsView: View {
             Card(title: "Leaderboards are opt-in") {
                 Text("A board ranks people on real-work typing, per week and per mode: by speed, by accuracy and by how many days they met their goal. You are on no board, and nothing leaves this Mac, until you register a handle and join one.")
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Nobody on a board has extra powers or sees more than the ranked list. You can hide your rank and stay a member, and you can delete everything you sent.")
+                Text("Nobody on a board has extra powers. Others see the ranked lists and, on the website's Stats page, the week's totals and award winners by handle. You can hide your rank, which also keeps you out of the stats, and you can delete everything you sent.")
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(.secondary)
                 SignInControls(model: model).padding(.top, 4)

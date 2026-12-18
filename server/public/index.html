@@ -47,6 +47,7 @@
   .brand span { font-family: var(--display); font-weight: 800; font-size: 24px; letter-spacing: -0.02em; }
   .nav ul { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; margin: 0; padding: 0; list-style: none; font-size: 15px; color: var(--on-navy); }
   .nav ul a { display: inline-block; padding: 6px 0; }
+  .nav ul a[aria-current="page"] { color: #fff; font-weight: 500; box-shadow: inset 0 -2px 0 var(--orange); }
   .heroGrid { display: flex; flex-wrap: wrap; align-items: center; gap: 56px; padding: 56px 0 88px; }
   .heroText { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 26px; }
   .pill { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--navy-line); border-radius: 999px; font-size: 13px; color: var(--on-navy); }
@@ -186,15 +187,16 @@
 <header class="hero dark">
   <div class="wrap">
     <nav class="nav" aria-label="Main">
-      <a class="brand" href="#top">
+      <a class="brand" href="/">
         <svg width="34" height="34" viewBox="0 0 64 64" role="img" aria-label="Flurry logo"><rect width="64" height="64" rx="15" fill="#F4F7FB"/><g transform="skewX(-16) translate(15 0)"><rect x="6" y="30" width="6" height="16" rx="3" fill="#0B1220"/><rect x="16" y="22" width="6" height="24" rx="3" fill="#0B1220"/><rect x="26" y="12" width="6" height="34" rx="3" fill="#FF6A3D"/><rect x="36" y="26" width="6" height="20" rx="3" fill="#0B1220"/><rect x="46" y="18" width="6" height="28" rx="3" fill="#0B1220"/></g></svg>
         <span>flurry</span>
       </a>
       <ul>
-        <li><a href="#board">Global board</a></li>
-        <li><a href="#about">Install</a></li>
-        <li><a href="#join">Get on the board</a></li>
-        <li><a href="#privacy">Privacy</a></li>
+        <li><a href="/" aria-current="page">Global board</a></li>
+        <li><a href="/stats">Stats</a></li>
+        <li><a href="/#about">Install</a></li>
+        <li><a href="/#join">Get on the board</a></li>
+        <li><a href="/#privacy">Privacy</a></li>
         <li><a href="https://github.com/prnvyellayi/flurry">GitHub</a></li>
       </ul>
     </nav>
@@ -252,7 +254,7 @@
         <p class="lede">Typing tests measure a minute of copying. Flurry measures your real day: speed, accuracy and rhythm in every app you work in. It counts keys and timings. It never keeps what you typed.</p>
         <div class="install">
           <div class="cmdBox">
-            <div class="cmd"><span class="prompt" aria-hidden="true">$ </span><span id="cmd">curl -fsSL https://raw.githubusercontent.com/prnvyellayi/flurry/main/scripts/get-flurry.sh | sh</span></div>
+            <div class="cmd"><span class="prompt" aria-hidden="true">$ </span><span id="cmd">curl -fsSL https://flurry-boards.vercel.app/install.sh | sh</span></div>
             <button type="button" class="copy" id="copy">Copy</button>
           </div>
           <p class="hint">Paste into Terminal. Needs macOS 14 or later. <a href="https://github.com/prnvyellayi/flurry">The source is on GitHub.</a></p>
@@ -308,7 +310,7 @@
     </div>
     <div class="fact hot">
       <h2>Only totals reach the board</h2>
-      <p>Setup signs you in and puts you on the board. Only daily totals are sent, under a handle you pick. You can hide your rank or delete everything you sent at any time.</p>
+      <p>Setup signs you in and puts you on the board. Only daily totals are sent, under a handle you pick. The board lists your handle and figure, and the Stats page may name you as an award winner. You can hide your rank, which keeps you off both, or delete everything you sent at any time.</p>
     </div>
   </section>
 
@@ -333,7 +335,7 @@
         <li class="step">
           <span class="no">3</span>
           <h3>Pick a handle</h3>
-          <p>That is the only name the board shows. Only totals your Mac has counted are ever sent. Hide your rank or delete it all at any time: <code>flurry board hide on</code>, <code>flurry board delete-me</code>.</p>
+          <p>That is the only name the board and the Stats page show. Only totals your Mac has counted are ever sent. Hide your rank or delete it all at any time: <code>flurry board hide on</code>, <code>flurry board delete-me</code>.</p>
         </li>
       </ol>
     </div>

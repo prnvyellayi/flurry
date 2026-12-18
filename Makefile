@@ -34,6 +34,11 @@ install:
 release:
 	FLURRY_APP_DIR=build/release FLURRY_SIGN_IDENTITY=- ./scripts/bundle.sh
 	cd build/release && rm -f Flurry.zip && ditto -c -k --keepParent Flurry.app Flurry.zip && shasum -a 256 Flurry.zip | tee Flurry.zip.sha256
+	# The website serves the installer and the release itself (server/public/install.sh and
+	# download/), so an install needs no host but Flurry's own. Deploying the site publishes them.
+	mkdir -p server/public/download
+	cp build/release/Flurry.zip build/release/Flurry.zip.sha256 server/public/download/
+	cp scripts/get-flurry.sh server/public/install.sh
 
 clean:
 	rm -rf .build .build-test build

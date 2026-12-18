@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs Flurry on a Mac that has nothing but this script:
 #
-#   curl -fsSL https://raw.githubusercontent.com/prnvyellayi/flurry/main/scripts/get-flurry.sh | sh
+#   curl -fsSL https://flurry-boards.vercel.app/install.sh | sh
 #
 # It downloads the released app and its checksum, checks one against the other, checks the app's
 # code signature, copies the app to /Applications, and runs `flurry setup`. Setup asks you to
@@ -14,8 +14,12 @@
 #   FLURRY_NO_SETUP=1     install only; do not run setup
 set -eu
 
-# The newest release on GitHub.
-RELEASE_BASE="${FLURRY_RELEASE_BASE:-https://github.com/prnvyellayi/flurry/releases/latest/download}"
+# The newest release. Flurry's own site first: on some networks one of GitHub's download addresses
+# does not answer, and a download from there sits for a minute or never arrives. GitHub's copy of
+# the same release is the fallback. FLURRY_RELEASE_BASE names one place and no fallback.
+SITE_BASE="https://flurry-boards.vercel.app/download"
+GITHUB_BASE="https://github.com/prnvyellayi/flurry/releases/latest/download"
+RELEASE_BASE="${FLURRY_RELEASE_BASE:-$SITE_BASE}"
 
 fail() { echo "flurry install: $1" >&2; exit 1; }
 
@@ -32,13 +36,20 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 # A stalled connection must not hang the install: give up on one after 30 s of silence, try again
-# three times, and stop altogether after five minutes. Connecting alone gets 45 s: on some networks
-# the first of GitHub's addresses does not answer and curl waits 20 s before trying the next.
-fetch() { curl -fsSL --connect-timeout 45 --speed-time 30 --speed-limit 1 --retry 3 --max-time 300 "$@"; }
+# twice, and stop altogether after five minutes. Connecting gets 12 s, which curl splits between a
+# host's addresses, so one that does not answer costs 6 s and the next is tried.
+fetch() { curl -fsSL --connect-timeout 12 --speed-time 30 --speed-limit 1 --retry 2 --max-time 300 "$@"; }
 
 echo "Downloading Flurry (about 7 MB; this can take a minute) …"
-fetch "$RELEASE_BASE/Flurry.zip" -o "$WORK/Flurry.zip" || fail "could not download $RELEASE_BASE/Flurry.zip"
-fetch "$RELEASE_BASE/Flurry.zip.sha256" -o "$WORK/Flurry.zip.sha256" || fail "could not download the checksum for Flurry.zip"
+# The zip and its checksum always come from the same place, so they describe the same release.
+download() {
+    fetch "$1/Flurry.zip" -o "$WORK/Flurry.zip" && fetch "$1/Flurry.zip.sha256" -o "$WORK/Flurry.zip.sha256"
+}
+if ! download "$RELEASE_BASE"; then
+    [ -z "${FLURRY_RELEASE_BASE:-}" ] || fail "could not download Flurry.zip and its checksum from $RELEASE_BASE"
+    echo "Could not download from $SITE_BASE; trying GitHub …" >&2
+    download "$GITHUB_BASE" || fail "could not download Flurry.zip and its checksum from $SITE_BASE or from $GITHUB_BASE. Check your connection and run this again."
+fi
 
 EXPECTED="$(awk '{print $1; exit}' "$WORK/Flurry.zip.sha256")"
 ACTUAL="$(shasum -a 256 "$WORK/Flurry.zip" | awk '{print $1}')"

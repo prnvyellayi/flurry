@@ -13,8 +13,10 @@ The boards live in a SQLite file (Python standard library only) or, when the add
 The service speaks plain HTTP; in front of the internet it belongs behind something that
 terminates TLS.
 
-Only the global board can be read without signing in, at `/v1/public/global`: handles and
-figures, as the web page shows them. Every other board is for its members alone.
+Only the global board can be read without signing in: its ranked list at `/v1/public/global`
+(handles and figures) and its week's statistics at `/v1/public/stats` (anonymous totals and, for
+members who are not hidden, award winners by handle with the winning figure), as the web pages
+show them. Every other board is for its members alone.
 
 People sign in with GitHub or Google (`/v1/auth/...`). The service asks those for nothing but
 proof of who is signing in, and keeps one thing from the answer: the account's number there, so
@@ -772,6 +774,134 @@ def board_view(store, caller, board, week, mode, metric):
 
 
 # ---------------------------------------------------------------------------------------------
+# Statistics. The public Stats page: totals for everyone on the global board and a few awards,
+# from the same days the ranking reads, with the same exclusions (hidden members, days that look
+# machine-typed) and nothing the service does not already hold.
+
+# Speed in words per minute means something only where words are checked against a dictionary.
+CODE_MODES = ("coding", "terminal")
+WEEKDAYS = 7
+# What each award is for. `blurb` is finished with where the figures come from: "in the week" or
+# "across all time".
+AWARDS = (
+    ("marathoner", "Marathoner", "Most minutes of active typing {span}", "min"),
+    ("wordsmith", "Wordsmith", "Most clean words typed {span}", "words"),
+    ("sharpshooter", "Sharpshooter", "Highest accuracy {span}, weighted by active minutes", "%"),
+    ("sprinter", "Sprinter", "Highest median burst speed on a single day {span}, in sentences", "wpm"),
+    ("metronome", "Metronome", "Least variation in the gaps between keystrokes {span}, weighted by active minutes", "% variation"),
+    ("regular", "Regular", "Most days on their daily goal {span}", "days"),
+    ("polyglot", "All-rounder", f"Most kinds of typing with at least {MIN_ACTIVE_MINUTES} active minutes each {{span}}", "modes"),
+)
+
+
+def weighted_mean(pairs):
+    """The mean of (value, weight) pairs, or None when there is no weight."""
+    weight = sum(w for _, w in pairs)
+    return None if weight <= 0 else sum(v * w for v, w in pairs) / weight
+
+
+def person_figures(handle, days):
+    """One member's figures for the period from their counted days."""
+    p = {"handle": handle, "minutes": 0.0, "words": 0, "goal_days": sum(1 for d in days if d["goal_met"]),
+         "accuracy": [], "rhythm": [], "burst": None, "modes": {}}
+    for d in days:
+        for name, m in d["modes"].items():
+            minutes = m["active_minutes"]
+            p["minutes"] += minutes
+            p["words"] += m["clean_words"]
+            p["modes"][name] = p["modes"].get(name, 0.0) + minutes
+            if m["accuracy"] is not None and minutes > 0:
+                p["accuracy"].append((m["accuracy"], minutes))
+            # A rhythm under the plausibility floor is what a macro's looks like; it cannot win.
+            if m["rhythm"] is not None and minutes > 0 and m["rhythm"] >= MIN_HUMAN_RHYTHM:
+                p["rhythm"].append((m["rhythm"], minutes))
+            if name not in CODE_MODES and m["median_burst_wpm"] is not None and m["burst_count"] > 0:
+                p["burst"] = max(p["burst"] or 0.0, m["median_burst_wpm"])
+    return p
+
+
+def award_winners(people, week):
+    """The winner of each award among members with enough active time. Ties go to the handle
+    that sorts first, so the answer does not depend on the order the store returns people in."""
+    span = "across all time" if week == "all" else "in the week"
+    figures = {
+        "marathoner": lambda p: round(p["minutes"], 1),
+        "wordsmith": lambda p: p["words"] or None,
+        "sharpshooter": lambda p: None if (a := weighted_mean(p["accuracy"])) is None else round(a * 100, 1),
+        "sprinter": lambda p: None if p["burst"] is None else round(p["burst"], 1),
+        "metronome": lambda p: None if (r := weighted_mean(p["rhythm"])) is None else round(r * 100, 1),
+        "regular": lambda p: p["goal_days"] or None,
+        # One kind of typing is not being an all-rounder.
+        "polyglot": lambda p: (n if (n := sum(1 for v in p["modes"].values() if round(v, 1) >= MIN_ACTIVE_MINUTES)) >= 2 else None),
+    }
+    lowest_wins = {"metronome"}
+    qualified = [p for p in people if round(p["minutes"], 1) >= MIN_ACTIVE_MINUTES]
+    awards = []
+    for key, title, blurb, unit in AWARDS:
+        entries = [(figures[key](p), p["handle"]) for p in qualified]
+        entries = [(value, handle) for value, handle in entries if value is not None]
+        if not entries:
+            continue
+        sign = 1 if key in lowest_wins else -1
+        value, handle = min(entries, key=lambda e: (sign * e[0], e[1].lower(), e[1]))
+        awards.append({"key": key, "title": title, "blurb": blurb.format(span=span), "handle": handle, "value": value, "unit": unit})
+    return awards
+
+
+def stats_view(store, board, week):
+    """The global board's statistics for a week (or all time), in one pass over its days."""
+    if week == "all":
+        first_day = last_day = None
+    else:
+        first_day, last_day = week_range(week)
+    members = store.members(board["code"])
+    days = store.board_days(board["code"], first_day, last_day)
+
+    totals = {"active_minutes": 0.0, "clean_words": 0, "bursts": 0, "days_on_goal": 0}
+    weekdays = [0.0] * WEEKDAYS
+    by_mode = {}
+    people = []
+    for member in members:
+        if member["hidden"]:
+            continue
+        counted = [d for d in days.get(member["id"], []) if not d["unranked"] and d["modes"]]
+        if not counted:
+            continue
+        people.append(person_figures(member["handle"], counted))
+        totals["days_on_goal"] += sum(1 for d in counted if d["goal_met"])
+        for d in counted:
+            weekday = datetime.date.fromisoformat(d["day"]).weekday()
+            for name, m in d["modes"].items():
+                totals["active_minutes"] += m["active_minutes"]
+                totals["clean_words"] += m["clean_words"]
+                totals["bursts"] += m["burst_count"]
+                weekdays[weekday] += m["active_minutes"]
+                row = by_mode.setdefault(name, {"minutes": 0.0, "wpm": []})
+                row["minutes"] += m["active_minutes"]
+                if m["net_wpm"] is not None and m["active_minutes"] > 0:
+                    row["wpm"].append((m["net_wpm"], m["active_minutes"]))
+
+    modes = []
+    for name, row in sorted(by_mode.items(), key=lambda item: (-item[1]["minutes"], item[0])):
+        if row["minutes"] <= 0:
+            continue
+        entry = {
+            "mode": name, "active_minutes": round(row["minutes"], 1),
+            "share": round(row["minutes"] / totals["active_minutes"], 4),
+        }
+        speed = None if name in CODE_MODES else weighted_mean(row["wpm"])
+        if speed is not None:
+            entry["net_wpm"] = round(speed, 1)
+        modes.append(entry)
+
+    totals["active_minutes"] = round(totals["active_minutes"], 1)
+    return {
+        "week": week, "notice": NOTICE, "typists": len(people), "totals": totals, "modes": modes,
+        "weekdays": [round(v, 1) for v in weekdays], "awards": award_winners(people, week),
+    }
+
+
+# ---------------------------------------------------------------------------------------------
 # Requests
 
 
@@ -850,9 +980,11 @@ class Service:
             if not HANDLE.fullmatch(segments[1]):
                 raise ApiError(400, "a handle is 3 to 24 of A-Z a-z 0-9 _ -")
             return 200, {"handle": segments[1], "available": not store.handle_taken(segments[1])}
-        # The one thing anyone may read: the global board, without a `you`.
+        # The two things anyone may read: the global board, without a `you`, and its statistics.
         if segments == ["public", GLOBAL_BOARD] and method == "GET":
             return 200, self.view(store, None, self.board(store, GLOBAL_BOARD), query)
+        if segments == ["public", "stats"] and method == "GET":
+            return 200, stats_view(store, self.board(store, GLOBAL_BOARD), query.get("week", [current_week()])[0])
 
         caller = self.authenticate(store, method, target, headers, body)
 
@@ -1120,7 +1252,10 @@ def parse_json(body):
         raise ApiError(400, "body is not JSON")
 
 
-PAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "index.html")
+PUBLIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public")
+PAGE_PATH = os.path.join(PUBLIC_DIR, "index.html")
+# The pages served from a path of their own, by that path.
+PAGES = {"/": PAGE_PATH, "/stats": os.path.join(PUBLIC_DIR, "stats.html"), "/stats.html": os.path.join(PUBLIC_DIR, "stats.html")}
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "fonts")
 # Only plain lowercase names: no slashes, dots or traversal can match.
 FONT_PATH = re.compile(r"^/fonts/([a-z0-9-]+\.woff2)$")
@@ -1130,7 +1265,7 @@ PUBLIC_CACHE = "public, max-age=30, s-maxage=60"
 
 
 def is_public(target):
-    return urlsplit(target).path.rstrip("/") == f"/v1/public/{GLOBAL_BOARD}"
+    return urlsplit(target).path.rstrip("/") in (f"/v1/public/{GLOBAL_BOARD}", "/v1/public/stats")
 
 
 def make_handler(service, serve_page=True):
@@ -1173,8 +1308,9 @@ def make_handler(service, serve_page=True):
                 self.close_connection = True
                 return self.respond(413, {"error": "body must be under 8 KB"})
             body = self.rfile.read(int(length)) if int(length) else b""
-            if serve_page and self.command == "GET" and urlsplit(self.path).path == "/":
-                with open(PAGE_PATH, "rb") as page:
+            page_path = PAGES.get(urlsplit(self.path).path) if serve_page and self.command == "GET" else None
+            if page_path:
+                with open(page_path, "rb") as page:
                     return self.send(200, page.read(), "text/html; charset=utf-8", "no-cache")
             font = FONT_PATH.match(urlsplit(self.path).path) if serve_page and self.command == "GET" else None
             if font and os.path.isfile(os.path.join(FONT_DIR, font.group(1))):

@@ -492,6 +492,175 @@ class PublicBoard(BoardsTestCase):
         self.refused(self.service.handle("POST", "/v1/public/global", {}, b""), 401)
 
 
+class Stats(BoardsTestCase):
+    """The public Stats page's data: anonymous totals for the global board, and a few awards."""
+
+    TOTAL_KEYS = {"active_minutes", "clean_words", "bursts", "days_on_goal"}
+    AWARD_KEYS = {"key", "title", "blurb", "handle", "value", "unit"}
+
+    def stats(self, query=f"?week={WEEK}"):
+        return self.service.handle("GET", "/v1/public/stats" + query, {}, b"")
+
+    def figures(self, **changes):
+        """A mode's day with plain figures that no award is won by chance."""
+        return mode(**{"net": 60.0, "accuracy": 0.9, "minutes": 10.0, "words": 100, "median": 60.0, "bursts": 10, "rhythm": 0.5, **changes})
+
+    def awards(self, view):
+        return {a["key"]: (a["handle"], a["value"]) for a in view["awards"]}
+
+    def test_an_empty_board_has_zero_totals_and_no_awards(self):
+        view = self.ok(self.stats())
+        self.assertEqual(view["typists"], 0)
+        self.assertEqual(view["totals"], {"active_minutes": 0.0, "clean_words": 0, "bursts": 0, "days_on_goal": 0})
+        self.assertEqual((view["modes"], view["awards"], view["weekdays"]), ([], [], [0.0] * 7))
+        self.assertEqual((view["week"], view["notice"]), (WEEK, "Boards are for fun, not prizes."))
+
+    def test_totals_modes_and_weekdays_add_up(self):
+        self.now += 4 * 86400   # Monday the 14th, so that Sunday the 13th is in the past
+        ada, bob = self.member("ada"), self.member("bob")
+        f = self.figures
+        self.ok(self.put(ada, "2026-12-07", True, prose=f(minutes=60, words=900, bursts=40, net=60),
+                         coding=f(minutes=30, words=50, bursts=5, net=40)))
+        self.ok(self.put(ada, "2026-12-09", False, chat=f(minutes=30, words=300, bursts=10, net=80)))
+        self.ok(self.put(bob, "2026-12-07", True, prose=f(minutes=20, words=100, bursts=4, net=90)))
+        self.ok(self.put(bob, "2026-12-13", True, prose=f(minutes=10, words=100, bursts=6, net=60)))
+        view = self.ok(self.stats())
+        self.assertEqual(view["typists"], 2)
+        self.assertEqual(view["totals"], {"active_minutes": 150.0, "clean_words": 1450, "bursts": 65, "days_on_goal": 3})
+        # Most time first; equal times by name. Code modes carry no speed.
+        self.assertEqual(view["modes"], [
+            {"mode": "prose", "active_minutes": 90.0, "share": 0.6, "net_wpm": 66.7},
+            {"mode": "chat", "active_minutes": 30.0, "share": 0.2, "net_wpm": 80.0},
+            {"mode": "coding", "active_minutes": 30.0, "share": 0.2},
+        ])
+        self.assertAlmostEqual(sum(m["share"] for m in view["modes"]), 1.0, places=3)
+        self.assertEqual(sum(m["active_minutes"] for m in view["modes"]), view["totals"]["active_minutes"])
+        self.assertEqual(view["weekdays"], [110.0, 0.0, 30.0, 0.0, 0.0, 0.0, 10.0])
+        self.assertEqual(sum(view["weekdays"]), view["totals"]["active_minutes"])
+
+    def test_each_award_goes_to_the_right_handle_with_the_right_value(self):
+        f = self.figures
+        people = {name: self.member(name) for name in ("mara", "wordy", "sharp", "fast", "steady", "daily", "multi")}
+        # mara's coding speed is not a sprint: code has no words per minute.
+        self.ok(self.put(people["mara"], "2026-12-07", False, prose=f(minutes=200, words=500)))
+        self.ok(self.put(people["mara"], "2026-12-08", False, coding=f(minutes=10, median=250, words=10)))
+        self.ok(self.put(people["wordy"], "2026-12-07", False, prose=f(minutes=60, words=5000)))
+        self.ok(self.put(people["sharp"], "2026-12-07", False, prose=f(minutes=60, accuracy=0.99)))
+        self.ok(self.put(people["fast"], "2026-12-07", False, prose=f(minutes=60, median=120)))
+        self.ok(self.put(people["steady"], "2026-12-07", False, prose=f(minutes=60, rhythm=0.12)))
+        for day in ("2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"):
+            self.ok(self.put(people["daily"], day, True, prose=f(minutes=10)))
+        self.ok(self.put(people["multi"], "2026-12-07", False, prose=f(minutes=20), chat=f(minutes=10),
+                         browser=f(minutes=5), coding=f(minutes=4.9)))
+        view = self.ok(self.stats())
+        self.assertEqual(self.awards(view), {
+            "marathoner": ("mara", 210.0), "wordsmith": ("wordy", 5000), "sharpshooter": ("sharp", 99.0),
+            "sprinter": ("fast", 120.0), "metronome": ("steady", 12.0), "regular": ("daily", 4), "polyglot": ("multi", 3),
+        })
+        self.assertEqual([a["key"] for a in view["awards"]],
+                         ["marathoner", "wordsmith", "sharpshooter", "sprinter", "metronome", "regular", "polyglot"])
+        self.assertEqual([a["title"] for a in view["awards"]][-1], "All-rounder")
+        self.assertEqual([a["unit"] for a in view["awards"]], ["min", "words", "%", "wpm", "% variation", "days", "modes"])
+        for award in view["awards"]:
+            self.assertEqual(set(award), self.AWARD_KEYS)
+            self.assertIn("in the week", award["blurb"])
+
+    def test_awards_with_nobody_qualified_are_left_out(self):
+        ada = self.member("ada")
+        # Nobody has a second kind of typing or a day on goal; every other award has a winner.
+        self.ok(self.put(ada, "2026-12-07", False, prose=self.figures(minutes=29, median=None, accuracy=None, rhythm=None)))
+        keys = [a["key"] for a in self.ok(self.stats())["awards"]]
+        self.assertEqual(keys, ["marathoner", "wordsmith"])
+
+    def test_a_hidden_member_and_a_machine_typed_day_are_left_out_of_everything(self):
+        f = self.figures
+        ada, ghost, cheat = self.member("ada"), self.member("ghost"), self.member("cheat")
+        self.ok(self.put(ada, "2026-12-07", True, prose=f(minutes=20, words=100, bursts=10)))
+        self.ok(self.put(ghost, "2026-12-07", True, prose=f(minutes=500, words=99999, bursts=999, accuracy=1.0, median=200)))
+        self.ok(ghost.call("PUT", "/v1/me", {"hidden": True}))
+        # cheat's first day is flagged (over 220 net wpm); the second one is fine.
+        self.assertFalse(self.ok(self.put(cheat, "2026-12-07", True, prose=f(minutes=400, words=88888, bursts=888, net=250)))["ranked"])
+        self.ok(self.put(cheat, "2026-12-08", False, prose=f(minutes=6, words=1, bursts=1)))
+        view = self.ok(self.stats())
+        self.assertEqual(view["typists"], 2)
+        self.assertEqual(view["totals"], {"active_minutes": 26.0, "clean_words": 101, "bursts": 11, "days_on_goal": 1})
+        self.assertEqual(view["weekdays"], [20.0, 6.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        self.assertEqual(self.awards(view)["marathoner"], ("ada", 20.0))
+        self.assertEqual(self.awards(view)["wordsmith"], ("ada", 100))
+        self.assertNotIn("ghost", json.dumps(view))
+        # A member whose only day is flagged is not a typist at all.
+        self.ok(self.put(cheat, "2026-12-08", False, prose=f(net=250)))
+        self.assertEqual(self.ok(self.stats())["typists"], 1)
+        # Hiding is undone by the member: they count again.
+        self.ok(ghost.call("PUT", "/v1/me", {"hidden": False}))
+        self.assertEqual(self.ok(self.stats())["totals"]["clean_words"], 100 + 99999)
+
+    def test_under_5_minutes_is_counted_in_the_totals_but_wins_nothing(self):
+        f = self.figures
+        ada, tiny = self.member("ada"), self.member("tiny")
+        self.ok(self.put(ada, "2026-12-07", False, prose=f(minutes=5, words=10)))
+        self.ok(self.put(tiny, "2026-12-07", True, prose=f(minutes=4.9, words=5000, accuracy=1.0, median=300, rhythm=0.06)))
+        view = self.ok(self.stats())
+        self.assertEqual(view["typists"], 2)
+        self.assertEqual(view["totals"]["clean_words"], 5010)
+        self.assertEqual(view["totals"]["days_on_goal"], 1)
+        self.assertEqual(view["totals"]["active_minutes"], 9.9)
+        self.assertEqual(view["awards"][0]["handle"], "ada")
+        self.assertEqual({a["handle"] for a in view["awards"]}, {"ada"})
+        self.assertEqual(self.awards(view)["wordsmith"], ("ada", 10))
+        # The minutes in a period are summed over days and modes before the check.
+        self.ok(self.put(tiny, "2026-12-08", False, chat=f(minutes=0.1, words=1)))
+        self.assertEqual(self.awards(self.ok(self.stats()))["wordsmith"], ("tiny", 5001))
+
+    def test_ties_go_to_the_handle_that_sorts_first(self):
+        # Registered in the opposite order, and with a capital that sorts before lower case in ASCII.
+        for name in ("Bob", "ann"):
+            client = self.member(name)
+            self.ok(self.put(client, "2026-12-07", True, prose=self.figures(minutes=30), chat=self.figures(minutes=30)))
+        view = self.ok(self.stats())
+        self.assertEqual({a["handle"] for a in view["awards"]}, {"ann"})
+        self.assertEqual(len(view["awards"]), 7)
+
+    def test_week_all_covers_every_week(self):
+        ada = self.member("ada")
+        self.ok(self.put(ada, "2026-12-06", True, prose=self.figures(minutes=15)))   # Sunday of W49
+        self.ok(self.put(ada, "2026-12-07", True, prose=self.figures(minutes=30)))   # Monday of W50
+        self.assertEqual(self.ok(self.stats())["totals"]["active_minutes"], 30.0)
+        everything = self.ok(self.stats("?week=all"))
+        self.assertEqual((everything["week"], everything["totals"]["active_minutes"]), ("all", 45.0))
+        self.assertEqual(everything["weekdays"], [30.0, 0, 0, 0, 0, 0, 15.0])
+        self.assertEqual(everything["awards"][0]["handle"], "ada")
+        self.assertIn("across all time", everything["awards"][0]["blurb"])
+        self.assertEqual(self.ok(self.stats("?week=2026-W49"))["totals"]["active_minutes"], 15.0)
+        self.assertEqual(self.ok(self.stats("?week=2026-W48"))["typists"], 0)
+
+    def test_the_week_defaults_to_the_current_one_and_a_bad_week_is_refused(self):
+        self.assertEqual(self.ok(self.stats(""))["week"], kb.current_week())
+        for query in ("?week=nope", "?week=2026-50", "?week=2026-W60", "?week=2026-W00", "?week=ALL"):
+            self.refused(self.stats(query), 400)
+
+    def test_it_needs_no_signature_and_shows_nothing_beyond_the_listed_fields(self):
+        ada, bob = self.member("ada"), self.member("bob")
+        for client in (ada, bob):
+            self.ok(self.put(client, "2026-12-07", True, prose=self.figures(minutes=130), coding=self.figures(minutes=30)))
+        view = self.ok(self.stats())          # sent with no headers at all
+        self.assertEqual(set(view), {"week", "notice", "typists", "totals", "modes", "weekdays", "awards"})
+        self.assertEqual(set(view["totals"]), self.TOTAL_KEYS)
+        self.assertEqual({tuple(sorted(m)) for m in view["modes"]},
+                         {("active_minutes", "mode", "net_wpm", "share"), ("active_minutes", "mode", "share")})
+        self.assertEqual(len(view["weekdays"]), 7)
+        for award in view["awards"]:
+            self.assertEqual(set(award), self.AWARD_KEYS)
+        text = json.dumps(view)
+        for client in (ada, bob):
+            self.assertNotIn(client.install_id, text)
+            self.assertNotIn(client.secret, text)
+        # Read only, and no other board's statistics.
+        self.refused(self.service.handle("POST", "/v1/public/stats", {}, b""), 401)
+        self.refused(self.service.handle("DELETE", "/v1/public/stats", {}, b""), 401)
+        self.refused(self.service.handle("GET", "/v1/public/stats/extra", {}, b""), 401)
+
+
 class FakeProvider:
     """Stands in for GitHub or Google: the code `for-<n>` signs in account number n."""
 
@@ -745,6 +914,16 @@ class PageAndCaching(OverHTTP):
         self.assertTrue(headers["Content-Type"].startswith("text/html"))
         self.assertIn(b"/v1/public/global", body)
 
+    def test_the_stats_page_is_served_at_stats_and_stats_html(self):
+        for path in ("/stats", "/stats.html"):
+            status, headers, body = self.raw(path)
+            self.assertEqual(status, 200, path)
+            self.assertTrue(headers["Content-Type"].startswith("text/html"), path)
+            self.assertIn(b"/v1/public/stats", body)
+            self.assertIn(b"<title>Flurry stats</title>", body)
+        self.assertEqual(self.raw("/stats/")[0], 404)
+        self.assertEqual(self.raw("/stats.html/x")[0], 404)
+
     def test_fonts_are_served_when_the_page_is(self):
         status, headers, body = self.raw("/fonts/geist.woff2")
         self.assertEqual(status, 200)
@@ -764,6 +943,10 @@ class PageAndCaching(OverHTTP):
         self.assertEqual(status, 200)
         self.assertIn("s-maxage", headers["Cache-Control"])
         self.assertEqual(self.raw("/v1/public/global?mode=nope")[1]["Cache-Control"], "no-store")
+        status, headers, _ = self.raw("/v1/public/stats")
+        self.assertEqual(status, 200)
+        self.assertIn("s-maxage", headers["Cache-Control"])
+        self.assertEqual(self.raw("/v1/public/stats?week=nope")[1]["Cache-Control"], "no-store")
         self.assertEqual(self.raw("/v1/me")[1]["Cache-Control"], "no-store")
 
 

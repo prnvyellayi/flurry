@@ -2,3 +2,6 @@
 .vercel/
 .env*
 .vercel
+# Copied in by `make release`: the release the site serves, and the installer.
+public/download/
+public/install.sh

@@ -39,7 +39,7 @@ scripts/install.sh --from Flurry.zip --sha256 <checksum>
 One command installs the newest release:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/prnvyellayi/flurry/main/scripts/get-flurry.sh | sh
+curl -fsSL https://flurry-boards.vercel.app/install.sh | sh
 ```
 
 It downloads `Flurry.zip` and `Flurry.zip.sha256` from the release address, refuses anything
@@ -108,7 +108,7 @@ Without it each build is ad-hoc signed and you have to grant the permission agai
 | `Sources/FlurryWidgets` | The WidgetKit extension. `scripts/bundle.sh` wraps it into `Flurry.app/Contents/PlugIns/FlurryWidgets.appex`. |
 | `Sources/flurry` | The CLI. |
 | `Sources/flurry-sync` | Leaderboard sync: the only target with network code. The agent, the CLI and the dashboard start it as a child process. |
-| `server` | The leaderboard service and the global board's web page. SQLite on one machine, MongoDB on Vercel; see [Leaderboards](#leaderboards). |
+| `server` | The leaderboard service and its two web pages, the global board and Stats. SQLite on one machine, MongoDB on Vercel; see [Leaderboards](#leaderboards). |
 | `editor-extension` | Optional VS Code / Cursor extension: language, typed versus inserted characters, error changes. |
 | `Sources/flurry-dev` | Developer tool: simulated data, offscreen dashboard and widget renders, a Secure Input probe test, and the keyboard and microphone probes printed. Not shipped. |
 
@@ -143,7 +143,7 @@ flurry board register <handle>               # 3 to 24 of A-Z a-z 0-9 _ -; publi
 flurry board join global                     # or: flurry board create <name>, join <code>
 flurry board push                            # the last 14 days; the agent also does this hourly
 flurry board                                 # rankings, also saved for the dashboard's Boards section
-flurry board hide on|off                     # stay a member, leave every ranked list
+flurry board hide on|off                     # stay a member, leave every ranked list and the Stats page
 flurry board leave <code>                    # leaving your last board deletes what you sent
 flurry board delete-me                       # removes handle, memberships and days at once
 ```
@@ -182,16 +182,27 @@ python3 -m unittest discover -s server/tests                       # SQLite
 FLURRY_TEST_MONGO=mongodb://127.0.0.1:27017 python3 -m unittest discover -s server/tests
 ```
 
-The page at `/` shows the global board and nothing else. It reads `/v1/public/global`, the one
-address that answers without a signed request: rank, handle, figure and active minutes for people
-who are ranked and not hidden. Private boards have no public address.
+The site has two pages, and each reads one address that answers without a signed request. Private
+boards have no public address.
+
+- `/` shows the global board. It reads `/v1/public/global`: rank, handle, figure and active
+  minutes for people who are ranked and not hidden.
+- `/stats` shows the global board's statistics for a week or all time. It reads
+  `/v1/public/stats`: anonymous totals (typists, clean words, active time, bursts, days on goal,
+  time and average speed per kind of typing, active minutes per weekday), and seven awards
+  (Marathoner, Wordsmith, Sharpshooter, Sprinter, Metronome, Regular, All-rounder), each with its
+  winner's handle and the winning figure. An award needs 5 active minutes in the period. Hidden
+  members are left out of the totals and the awards, as are days marked as machine-typed. Members
+  under 5 active minutes are in the totals but cannot win. It uses only the figures already listed
+  under "What is sent"; nothing new is stored or sent.
 
 Signing in needs `--public-url` (or `FLURRY_PUBLIC_URL`) and, per provider, `GITHUB_CLIENT_ID` and
 `GITHUB_CLIENT_SECRET` or `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, each from an OAuth app whose
 callback address is `<public url>/v1/auth/callback/github` or `.../google`.
 
 On Vercel the project's root is `server/`: `api/index.py` runs the service as a function,
-`vercel.json` sends `/v1/...` to it, and `public/index.html` is served as a file. The database
+`vercel.json` sends `/v1/...` to it and `/stats` to `public/stats.html`, and `public/index.html`
+and `public/stats.html` are served as files. The database
 address is the project's `MONGODB_URI` environment variable and appears nowhere in the code.
 Vercel hands the function a rewritten path, so `api/index.py` puts back the one the caller
 signed before the signature is checked.
