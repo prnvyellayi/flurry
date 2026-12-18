@@ -1121,6 +1121,9 @@ def parse_json(body):
 
 
 PAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "index.html")
+FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "fonts")
+# Only plain lowercase names: no slashes, dots or traversal can match.
+FONT_PATH = re.compile(r"^/fonts/([a-z0-9-]+\.woff2)$")
 # The public board changes when someone's day arrives; a minute's wait is the price of not asking
 # the database on every page view.
 PUBLIC_CACHE = "public, max-age=30, s-maxage=60"
@@ -1173,6 +1176,10 @@ def make_handler(service, serve_page=True):
             if serve_page and self.command == "GET" and urlsplit(self.path).path == "/":
                 with open(PAGE_PATH, "rb") as page:
                     return self.send(200, page.read(), "text/html; charset=utf-8", "no-cache")
+            font = FONT_PATH.match(urlsplit(self.path).path) if serve_page and self.command == "GET" else None
+            if font and os.path.isfile(os.path.join(FONT_DIR, font.group(1))):
+                with open(os.path.join(FONT_DIR, font.group(1)), "rb") as data:
+                    return self.send(200, data.read(), "font/woff2", "public, max-age=31536000, immutable")
             try:
                 status, payload = service.handle(self.command, self.path, self.headers, body)
             except Exception:

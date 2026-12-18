@@ -2,6 +2,42 @@ import Foundation
 import FlurryCore
 import FlurryStore
 
+private func printPracticeStyled(_ pairs: [(bigram: String, stat: BigramStat)], _ transfer: [PracticeTransfer], _ today: PracticeStat) {
+    print(Term.title("Pairs to practise", "costliest of the last 7 days"))
+    print("")
+    if pairs.isEmpty {
+        print("  None: no letter pair has at least \(DrillBuilder.minimumPairCount) uses and one error in the last 7 days.")
+    } else {
+        let costliest = pairs.map(\.stat.costSeconds).max() ?? 0
+        Term.printLines(Term.table(["Pair", "Errors", "Uses", "Error rate", "Time lost", "Cost"], pairs.map { row in
+            [Term.bold(row.bigram), String(row.stat.errors), String(row.stat.count), Format.percent(row.stat.errorRate), Format.duration(row.stat.costSeconds),
+             Term.bar(costliest > 0 ? row.stat.costSeconds / costliest : 0, width: 10)]
+        }, align: [.left, .right, .right, .right, .right, .left]))
+    }
+    if today.drills > 0 {
+        print("")
+        print("  Today: \(Term.bold("\(today.drills) \(today.drills == 1 ? "line" : "lines")")), \(Format.wpm(today.wpm)) wpm, \(Format.percent(today.accuracy, digits: 0)) accurate.")
+    }
+    print(Term.hint("Drills are typed in the dashboard (`flurry open`, Practice), where typing is never captured."))
+
+    print(Term.section("Is it carrying over?", "error rate in real work"))
+    if transfer.isEmpty {
+        print("  Nothing practised yet.")
+    } else {
+        func rate(_ s: BigramStat) -> String { s.count > 0 ? "\(Format.percent(s.errorRate)) of \(s.count)" : "no uses" }
+        let lines = Term.table(["Pair", "First practised", "Lines", "\(PracticeTransfer.daysBefore) days before", "Days since"], transfer.map { row in
+            [Term.bold(row.pair), row.firstPracticeDay, String(row.practice.drills), rate(row.before), rate(row.since)]
+        })
+        print(lines[0])
+        for (index, row) in transfer.enumerated() {
+            print(lines[index + 1])
+            print(Term.dim("    " + row.readingText))
+        }
+    }
+    print("")
+    printNote(PracticeTransfer.caveat)
+}
+
 /// `flurry practice`: the pairs to practise and whether practice shows in real work. The drills
 /// themselves are typed in the dashboard, whose window capture leaves out; a terminal is captured.
 func practiceCommand() throws {
@@ -33,6 +69,10 @@ func practiceCommand() throws {
             "minimum_uses_to_compare": PracticeTransfer.minimumUses,
             "caveat": PracticeTransfer.caveat,
         ] as [String: Any])
+        return
+    }
+    if Term.styled {
+        printPracticeStyled(pairs, transfer, today)
         return
     }
     print("Pairs to practise (costliest of the last 7 days)")

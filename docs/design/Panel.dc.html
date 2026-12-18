@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flurry menu bar panel</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:-apple-system,'SF Pro Text',Geist,system-ui,sans-serif}
+button{font:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #FF6A3D;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 920px; height: 720px; box-sizing: border-box; display: grid; grid-template-columns: 1fr 1fr">
+  <div style="background: #C9D4E4; display: flex; justify-content: center; align-items: flex-start; padding-top: 28px">
+  <div style="width: 360px; display: flex; flex-direction: column">
+    <div style="align-self: flex-end; display: flex; align-items: center; gap: 7px; margin-right: 28px; padding: 6px 12px; background: #F4F7FB; color: #0B1220; border-radius: 8px 8px 0 0; font-family: 'Geist Mono', monospace; font-size: 13px; font-weight: 600">
+      <svg width="16" height="13" viewBox="0 0 46 34" aria-hidden="true"><g transform="skewX(-16) translate(8 0)" fill="#0B1220"><rect x="0" y="18" width="6" height="16" rx="3"/><rect x="10" y="10" width="6" height="24" rx="3"/><rect x="20" y="0" width="6" height="34" rx="3"/><rect x="30" y="14" width="6" height="20" rx="3"/></g></svg>75
+    </div>
+    <div style="background: #F4F7FB; color: #0B1220; border: 1px solid #D5DDEA; border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 24px 48px rgba(11,18,32,0.18)">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <div style="display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; background: #E6ECF5; border-radius: 999px; font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: #B44BD8"></span>Coding · Cursor</div>
+        <div style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #51607A"><span style="width: 7px; height: 7px; border-radius: 50%; background: #17794A"></span>Capturing</div>
+      </div>
+      <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px">
+        <div style="display: flex; align-items: baseline; gap: 8px">
+          <div style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 88px; line-height: 0.82; letter-spacing: -0.045em">75</div>
+          <div style="font-size: 13px; line-height: 1.3; color: #51607A">wpm today<br>in sentences</div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 5px; text-align: right; font-family: 'Geist Mono', monospace; font-size: 13px">
+          <div><span style="font-weight: 600">95.4%</span> <span style="color: #51607A">accurate</span></div>
+          <div><span style="font-weight: 600">30m</span> <span style="color: #51607A">typing</span></div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 12px; color: #51607A">Typing by hour</div>
+        <div style="display: flex; align-items: flex-end; gap: 5px; height: 54px; border-bottom: 1px solid #D5DDEA">
+          <sc-for list="{{ hoursLight }}" as="h" hint-placeholder-count="12">
+            <div style="flex: 1; height: {{ h.h }}; background: {{ h.c }}; border-radius: 3px 3px 0 0"></div>
+          </sc-for>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-family: 'Geist Mono', monospace; font-size: 11px; color: #51607A"><span>08</span><span>11</span><span>14</span><span>17</span><span>19</span></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 9px; font-size: 13px">
+        <div style="font-size: 12px; color: #51607A">Where you typed</div>
+        <sc-for list="{{ modes }}" as="m" hint-placeholder-count="4">
+          <div style="display: flex; align-items: center; gap: 10px">
+            <div style="width: 76px">{{ m.name }}</div>
+            <div style="flex: 1; height: 6px; background: #E1E8F2; border-radius: 3px"><div style="width: {{ m.w }}; height: 6px; background: {{ m.c }}; border-radius: 3px"></div></div>
+            <div style="width: 30px; text-align: right; font-family: 'Geist Mono', monospace; font-size: 12px; color: #51607A">{{ m.t }}</div>
+            <div style="width: 92px; text-align: right; font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 600">{{ m.v }}</div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; background: #E6ECF5; border-radius: 12px">
+        <div style="display: flex; justify-content: space-between; font-size: 13px"><span style="font-weight: 600">Goal met</span><span style="font-weight: 600; color: #B93A15">24-day streak</span></div>
+        <div style="height: 6px; border-radius: 3px; background: #17794A"></div>
+        <div style="font-size: 12px; color: #51607A">30 of 30 minutes of active typing</div>
+      </div>
+      <div style="font-size: 12px; line-height: 1.4; color: #51607A">1m today could not be measured: a password field hid your keys.</div>
+      <div style="display: flex; gap: 8px">
+        <button style="border: 1px solid #D5DDEA; background: transparent; color: #0B1220; border-radius: 9px; padding: 0 12px; min-height: 36px; font-size: 13px">Pause</button>
+        <button style="border: 1px solid #D5DDEA; background: transparent; color: #0B1220; border-radius: 9px; padding: 0 12px; min-height: 36px; font-size: 13px">Pause 1 hour</button>
+        <button style="flex: 1; border: 0; background: #0B1220; color: #F4F7FB; border-radius: 9px; padding: 0 12px; min-height: 36px; font-size: 13px; font-weight: 600">Open dashboard</button>
+      </div>
+    </div>
+  </div>
+  </div>
+  <div style="background: #060A13; display: flex; justify-content: center; align-items: flex-start; padding-top: 28px">
+  <div style="width: 360px; display: flex; flex-direction: column">
+    <div style="align-self: flex-end; display: flex; align-items: center; gap: 7px; margin-right: 28px; padding: 6px 12px; background: #131C30; color: #F4F7FB; border-radius: 8px 8px 0 0; font-family: 'Geist Mono', monospace; font-size: 13px; font-weight: 600">
+      <svg width="16" height="13" viewBox="0 0 46 34" aria-hidden="true"><g transform="skewX(-16) translate(8 0)" fill="#F4F7FB"><rect x="0" y="18" width="6" height="16" rx="3"/><rect x="10" y="10" width="6" height="24" rx="3"/><rect x="20" y="0" width="6" height="34" rx="3"/><rect x="30" y="14" width="6" height="20" rx="3"/></g></svg>75
+    </div>
+    <div style="background: #131C30; color: #F4F7FB; border: 1px solid #2A3854; border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 24px 48px rgba(0,0,0,0.5)">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <div style="display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; background: #1B2742; border-radius: 999px; font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: #B44BD8"></span>Coding · Cursor</div>
+        <div style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #9FB0CC"><span style="width: 7px; height: 7px; border-radius: 50%; background: #3FCB7E"></span>Capturing</div>
+      </div>
+      <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px">
+        <div style="display: flex; align-items: baseline; gap: 8px">
+          <div style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 88px; line-height: 0.82; letter-spacing: -0.045em">75</div>
+          <div style="font-size: 13px; line-height: 1.3; color: #9FB0CC">wpm today<br>in sentences</div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 5px; text-align: right; font-family: 'Geist Mono', monospace; font-size: 13px">
+          <div><span style="font-weight: 600">95.4%</span> <span style="color: #9FB0CC">accurate</span></div>
+          <div><span style="font-weight: 600">30m</span> <span style="color: #9FB0CC">typing</span></div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 12px; color: #9FB0CC">Typing by hour</div>
+        <div style="display: flex; align-items: flex-end; gap: 5px; height: 54px; border-bottom: 1px solid #2A3854">
+          <sc-for list="{{ hoursDark }}" as="h" hint-placeholder-count="12">
+            <div style="flex: 1; height: {{ h.h }}; background: {{ h.c }}; border-radius: 3px 3px 0 0"></div>
+          </sc-for>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-family: 'Geist Mono', monospace; font-size: 11px; color: #9FB0CC"><span>08</span><span>11</span><span>14</span><span>17</span><span>19</span></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 9px; font-size: 13px">
+        <div style="font-size: 12px; color: #9FB0CC">Where you typed</div>
+        <sc-for list="{{ modes }}" as="m" hint-placeholder-count="4">
+          <div style="display: flex; align-items: center; gap: 10px">
+            <div style="width: 76px">{{ m.name }}</div>
+            <div style="flex: 1; height: 6px; background: #0B1220; border-radius: 3px"><div style="width: {{ m.w }}; height: 6px; background: {{ m.c }}; border-radius: 3px"></div></div>
+            <div style="width: 30px; text-align: right; font-family: 'Geist Mono', monospace; font-size: 12px; color: #9FB0CC">{{ m.t }}</div>
+            <div style="width: 92px; text-align: right; font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 600">{{ m.v }}</div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; background: #1B2742; border-radius: 12px">
+        <div style="display: flex; justify-content: space-between; font-size: 13px"><span style="font-weight: 600">Goal met</span><span style="font-weight: 600; color: #FF8A63">24-day streak</span></div>
+        <div style="height: 6px; border-radius: 3px; background: #3FCB7E"></div>
+        <div style="font-size: 12px; color: #9FB0CC">30 of 30 minutes of active typing</div>
+      </div>
+      <div style="font-size: 12px; line-height: 1.4; color: #9FB0CC">1m today could not be measured: a password field hid your keys.</div>
+      <div style="display: flex; gap: 8px">
+        <button style="border: 1px solid #2A3854; background: transparent; color: #F4F7FB; border-radius: 9px; padding: 0 12px; min-height: 36px; font-size: 13px">Pause</button>
+        <button style="border: 1px solid #2A3854; background: transparent; color: #F4F7FB; border-radius: 9px; padding: 0 12px; min-height: 36px; font-size: 13px">Pause 1 hour</button>
+        <button style="flex: 1; border: 0; background: #F4F7FB; color: #131C30; border-radius: 9px; padding: 0 12px; min-height: 36px; font-size: 13px; font-weight: 600">Open dashboard</button>
+      </div>
+    </div>
+  </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":920,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const hv = [0, 22, 40, 62, 0, 16, 36, 0, 0, 0, 0, 0];
+    const bars = (on, peak, off) => hv.map((v) => ({ h: Math.max(v, 3) + '%', c: v === 62 ? peak : v ? on : off }));
+    const modes = [
+      { name: 'Coding', w: '100%', c: '#B44BD8', t: '13m', v: '9.2 lines/min' }, { name: 'Prose', w: '46%', c: '#3B82F6', t: '6m', v: '92 wpm' },
+      { name: 'Prompting', w: '31%', c: '#6D5BE8', t: '4m', v: '59 wpm' }, { name: 'Chat', w: '23%', c: '#E8863A', t: '3m', v: '74 wpm' }
+    ];
+    return { modes, hoursLight: bars('#0B1220', '#FF6A3D', '#D5DDEA'), hoursDark: bars('#6F86B3', '#FF6A3D', '#2A3854') };
+  }
+}
+</script>
+</body>
+</html>

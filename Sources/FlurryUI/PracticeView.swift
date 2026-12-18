@@ -139,7 +139,7 @@ struct PracticeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Practice").font(.title2.weight(.semibold))
+            Text("Practice").pageTitle()
             Text("Short drills built from the five letter pairs that cost you the most time in the last 7 days. You type them here, in Flurry's own window, which is never captured, so practice and real work are never mixed.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let error = session.errorMessage {
@@ -179,7 +179,7 @@ struct PracticeView: View {
                             Text("\(Format.duration(pair.stat.costSeconds)) lost").font(.caption2).foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 6).padding(.horizontal, 12)
-                        .background(index == session.index ? Color.accentColor.opacity(0.22) : Color.gray.opacity(0.12),
+                        .background(index == session.index ? Brand.ember.opacity(0.28) : Color.gray.opacity(0.12),
                                     in: RoundedRectangle(cornerRadius: 6))
                         .contentShape(Rectangle())
                     }

@@ -4,121 +4,387 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flurry · Global board</title>
-<meta name="description" content="The Flurry global typing board: weekly speed, accuracy and consistency of people who chose to share them.">
+<meta name="description" content="The Flurry global typing board: weekly speed, accuracy and consistency of people who chose to share them. Flurry counts keys and timings and never keeps what you typed.">
+<meta name="color-scheme" content="light">
 <style>
+  @font-face { font-family: "Bricolage Grotesque"; src: url(fonts/bricolage.woff2) format("woff2"); font-weight: 500 800; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Geist"; src: url(fonts/geist.woff2) format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Geist Mono"; src: url(fonts/geist-mono.woff2) format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
+
   :root {
-    color-scheme: light dark;
-    --bg: #f6f5f1; --card: #ffffff; --ink: #17181c; --soft: #63666f; --line: #e3e1da;
-    --accent: #4f46e5; --accent-ink: #ffffff; --gold: #b7791f; --row: #f3f2ee;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111216; --card: #1a1c22; --ink: #eceef2; --soft: #9a9eaa; --line: #2b2e37;
-            --accent: #8b85ff; --accent-ink: #111216; --gold: #e6b450; --row: #20232b; }
+    color-scheme: light;
+    --navy: #0B1220; --navy-2: #131C30; --navy-3: #1B2742; --navy-line: #2A3854;
+    --paper: #F4F7FB; --white: #FFFFFF; --mist: #E1E8F2; --mist-2: #E6ECF5; --mist-3: #EDF1F7; --rule: #D5DDEA;
+    --orange: #FF6A3D; --orange-ink: #B93A15;
+    --ink-2: #3A475E; --ink-3: #51607A;
+    --on-navy: #C3CFE2; --on-navy-2: #9FB0CC;
+    --display: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+    --sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --gutter: clamp(16px, 4vw, 32px);
+    --focus: var(--orange-ink);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-         font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
-  header p { color: var(--soft); margin: 6px 0 0; max-width: 56ch; }
-  h1 { font-size: 34px; line-height: 1.15; margin: 0; letter-spacing: -0.02em; }
-  h1 span { color: var(--accent); }
-  .controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin: 32px 0 14px; }
-  .seg { display: inline-flex; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
-  .seg button { border: 0; background: none; color: var(--soft); font: inherit; font-size: 14px;
-                padding: 6px 12px; border-radius: 7px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-  select { font: inherit; font-size: 14px; color: var(--ink); background: var(--card);
-           border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
-  .week { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
-  .week button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line);
-                 background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
-  .week button:disabled { opacity: .35; cursor: default; }
-  .week output { min-width: 150px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; }
-  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  th { text-align: left; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
-       color: var(--soft); padding: 14px 18px 10px; border-bottom: 1px solid var(--line); }
-  td { padding: 12px 18px; border-bottom: 1px solid var(--line); }
-  tr:last-child td { border-bottom: 0; }
-  tbody tr:nth-child(-n+3) td.rank { color: var(--gold); font-weight: 700; }
-  td.rank { width: 64px; color: var(--soft); }
-  td.value { font-weight: 650; }
-  th.num, td.num { text-align: right; }
-  .state { padding: 44px 24px; text-align: center; color: var(--soft); }
-  .state strong { display: block; color: var(--ink); font-size: 18px; margin-bottom: 4px; }
-  .join { margin-top: 36px; }
-  .join h2 { font-size: 20px; margin: 0 0 6px; letter-spacing: -0.01em; }
-  .join p { color: var(--soft); margin: 6px 0; }
-  .join ol { padding-left: 20px; margin: 12px 0; }
-  .join li { margin: 8px 0; }
-  code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--row);
-         border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; overflow-wrap: anywhere; }
-  footer { margin-top: 28px; color: var(--soft); font-size: 14px; }
-  footer p { margin: 6px 0; }
-  @media (max-width: 560px) { .week { margin-left: 0; } .mins { display: none; } h1 { font-size: 28px; } }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--navy); font-family: var(--sans); font-size: 16px; line-height: 1.5; overflow-x: hidden; }
+  a { color: inherit; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, select { font: inherit; cursor: pointer; }
+  h1, h2, h3, p, ol { margin: 0; }
+  ol { padding: 0; list-style: none; }
+  a:focus-visible, button:focus-visible, select:focus-visible, .scroller:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .dark { --focus: var(--orange); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding-inline: var(--gutter); position: relative; }
+  .mono { font-family: var(--mono); }
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; padding: 0; }
+
+  /* hero */
+  .hero { background: var(--navy); color: var(--paper); position: relative; overflow: hidden; }
+  .dashes { position: absolute; inset: 0; pointer-events: none; }
+  .dashes i { position: absolute; height: 3px; border-radius: 2px; transform: rotate(-24deg); }
+  .nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand span { font-family: var(--display); font-weight: 800; font-size: 24px; letter-spacing: -0.02em; }
+  .nav ul { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; margin: 0; padding: 0; list-style: none; font-size: 15px; color: var(--on-navy); }
+  .nav ul a { display: inline-block; padding: 6px 0; }
+  .heroGrid { display: flex; flex-wrap: wrap; align-items: center; gap: 56px; padding: 56px 0 88px; }
+  .heroText { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 26px; }
+  .pill { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--navy-line); border-radius: 999px; font-size: 13px; color: var(--on-navy); }
+  .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--orange); flex: none; }
+  h1 { font-family: var(--display); font-weight: 800; font-size: clamp(44px, 6.2vw, 84px); line-height: 0.96; letter-spacing: -0.035em; text-wrap: balance; }
+  h1 em { font-style: normal; color: var(--orange); }
+  .lede { max-width: 540px; font-size: 19px; line-height: 1.5; color: var(--on-navy); }
+  .install { display: flex; flex-direction: column; gap: 10px; max-width: 620px; }
+  .cmdBox { display: flex; align-items: stretch; background: var(--navy-2); border: 1px solid var(--navy-line); border-radius: 12px; overflow: hidden; }
+  .cmd { flex: 1; min-width: 0; padding: 15px 16px; font-family: var(--mono); font-size: 13px; line-height: 1.5; color: var(--paper); overflow-wrap: anywhere; }
+  .cmd .prompt { color: var(--orange); user-select: none; -webkit-user-select: none; }
+  .copy { border: 0; border-left: 1px solid var(--navy-line); background: var(--orange); color: var(--navy); font-weight: 600; font-size: 14px; padding: 0 20px; min-height: 48px; min-width: 84px; }
+  .copy:hover { background: #FF7C55; }
+  .copy:focus-visible { outline-offset: -4px; outline-color: var(--navy); }
+  .hint { font-size: 13px; color: var(--on-navy-2); }
+  .hint a { text-decoration: underline; }
+
+  /* menu bar mock */
+  .mock { flex: 1 1 340px; max-width: 380px; min-width: 0; margin: 0; display: flex; flex-direction: column; }
+  .menuItem { align-self: flex-end; display: flex; align-items: center; gap: 8px; margin-right: 26px; padding: 6px 12px; background: var(--navy-3); border-radius: 8px 8px 0 0; font-family: var(--mono); font-size: 13px; font-weight: 600; }
+  .panel { background: var(--paper); color: var(--navy); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 30px 60px rgba(0,0,0,0.45); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .tag { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+  .tag::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #B44BD8; }
+  .muted { color: var(--ink-3); }
+  .big { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  .bigNum { display: flex; align-items: baseline; gap: 8px; }
+  .bigNum b { font-family: var(--display); font-weight: 800; font-size: 76px; line-height: 0.85; letter-spacing: -0.04em; }
+  .bigNum span { font-size: 14px; color: var(--ink-3); line-height: 1.25; }
+  .stats { display: flex; flex-direction: column; gap: 4px; text-align: right; font-family: var(--mono); font-size: 13px; }
+  .stats b { font-weight: 600; }
+  .hours { display: flex; align-items: flex-end; gap: 5px; height: 56px; border-bottom: 1px solid var(--rule); }
+  .hours i { flex: 1; background: var(--navy); border-radius: 3px 3px 0 0; }
+  .hours i.off { background: var(--rule); }
+  .modes { display: flex; flex-direction: column; gap: 9px; font-size: 13px; }
+  .mode { display: flex; align-items: center; gap: 10px; }
+  .mode .n { width: 78px; flex: none; }
+  .mode .t { flex: 1; height: 6px; background: var(--mist); border-radius: 3px; }
+  .mode .t i { display: block; height: 6px; border-radius: 3px; }
+  .mode .v { width: 96px; flex: none; text-align: right; font-family: var(--mono); font-size: 12px; }
+  .goal { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--mist-2); border-radius: 10px; font-size: 13px; }
+  .goal svg { flex: none; }
+  .mock figcaption { margin-top: 12px; font-size: 12px; color: var(--on-navy-2); text-align: center; }
+
+  /* facts */
+  .facts { padding-block: 64px 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 40px; }
+  .fact { display: flex; flex-direction: column; gap: 10px; border-top: 3px solid var(--navy); padding-top: 18px; }
+  .fact.hot { border-top-color: var(--orange); }
+  .fact h2 { font-family: var(--display); font-weight: 700; font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; }
+  .fact p { line-height: 1.55; color: var(--ink-2); }
+
+  /* board */
+  .board { padding-block: 56px 24px; display: flex; flex-direction: column; gap: 28px; }
+  .boardHead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px; }
+  .boardHead > div:first-child { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .week { font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
+  h2.title { font-family: var(--display); font-weight: 800; font-size: clamp(38px, 8vw, 52px); line-height: 1; letter-spacing: -0.03em; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; }
+  .seg { display: flex; padding: 4px; background: var(--mist); border-radius: 12px; gap: 2px; }
+  .seg button { border: 0; border-radius: 9px; padding: 0 16px; min-height: 44px; font-size: 15px; font-weight: 600; background: transparent; color: var(--ink-2); }
+  .seg button:hover { background: rgba(11,18,32,0.06); }
+  .seg button[aria-pressed="true"] { background: var(--navy); color: var(--paper); }
+  .seg button.step { width: 44px; padding: 0; font-size: 22px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+  .seg button.step:disabled { opacity: 0.35; cursor: default; background: transparent; }
+  .modeSel { background: var(--mist); border: 0; border-radius: 12px; min-height: 52px; padding: 0 14px; font-size: 15px; font-weight: 600; color: var(--ink-2); }
+
+  .podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 16px; }
+  .pod { border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 22px; min-height: 190px; justify-content: space-between; min-width: 0; }
+  .pod.p1 { background: var(--orange); color: var(--navy); --sub: #3B1608; }
+  .pod.p2 { background: var(--navy); color: var(--paper); --sub: #9FB0CC; }
+  .pod.p3 { background: #DCE4F0; color: var(--navy); --sub: #3A475E; }
+  .pod .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .pod .place { font-family: var(--display); font-weight: 800; font-size: 22px; }
+  .pod .act { font-family: var(--mono); font-size: 13px; color: var(--sub); }
+  .pod .score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+  .pod .score b { font-family: var(--display); font-weight: 800; font-size: 68px; line-height: 0.9; letter-spacing: -0.04em; }
+  .pod .score span { font-size: 15px; color: var(--sub); }
+  .pod .who { font-size: 18px; font-weight: 600; margin-top: 4px; overflow-wrap: anywhere; }
+
+  .tableCard { background: var(--white); border: 1px solid var(--rule); border-radius: 20px; overflow: hidden; }
+  .scroller { overflow-x: auto; }
+  table { width: 100%; min-width: 560px; border-collapse: collapse; }
+  th { text-align: left; font-size: 13px; font-weight: 400; color: var(--ink-3); padding: 14px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 14px 8px; border-bottom: 1px solid var(--mist-2); font-size: 16px; }
+  th:first-child, td:first-child { padding-left: 24px; width: 64px; }
+  th:last-child, td:last-child { padding-right: 24px; }
+  th.num, td.num { text-align: right; white-space: nowrap; }
+  td.rank { font-family: var(--mono); color: var(--ink-3); }
+  tbody th.who { font-size: 16px; font-weight: 600; color: var(--navy); border-bottom: 1px solid var(--mist-2); min-width: 150px; white-space: normal; overflow-wrap: anywhere; }
+  td.bar { width: 40%; min-width: 100px; }
+  .track { height: 8px; background: var(--mist-3); border-radius: 4px; }
+  .track i { display: block; height: 8px; background: var(--navy); border-radius: 4px; }
+  td.val { font-family: var(--mono); font-weight: 600; }
+  td.val small { font-weight: 400; color: var(--ink-3); font-size: 13px; }
+  td.act { font-family: var(--mono); color: var(--ink-3); font-size: 14px; }
+  tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
+
+  .notes { display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.5; color: var(--ink-3); }
+
+  .empty { border: 2px dashed var(--rule); border-radius: 20px; background: var(--white); padding: clamp(32px, 6vw, 56px) 24px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; }
+  .empty svg { opacity: 0.9; }
+  .empty h3 { font-family: var(--display); font-weight: 700; font-size: clamp(24px, 4vw, 30px); line-height: 1.15; letter-spacing: -0.02em; max-width: 24ch; text-wrap: balance; }
+  .empty p { max-width: 46ch; color: var(--ink-2); }
+  .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 12px; border: 0; background: var(--navy); color: var(--paper); font-weight: 600; font-size: 15px; }
+  .btn:hover { background: #1B2742; text-decoration: none; }
+  .btn.alt { background: var(--mist); color: var(--navy); }
+
+  /* join */
+  .join { padding-block: 56px 32px; }
+  .joinCard { background: var(--navy); color: var(--paper); border-radius: 28px; padding: clamp(24px, 5vw, 44px); display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start; }
+  .joinIntro { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .joinIntro h2 { font-family: var(--display); font-weight: 800; font-size: clamp(32px, 6vw, 40px); line-height: 1.02; letter-spacing: -0.03em; }
+  .joinIntro p { line-height: 1.55; color: var(--on-navy); }
+  .steps { flex: 2 1 480px; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 16px; }
+  .step { background: var(--navy-2); border: 1px solid var(--navy-line); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .step .no { font-family: var(--mono); font-size: 13px; color: var(--orange); }
+  .step h3 { font-weight: 600; font-size: 17px; }
+  .step p { font-size: 14px; line-height: 1.5; color: var(--on-navy); }
+  .step code { font-family: var(--mono); font-size: 13px; color: var(--paper); overflow-wrap: anywhere; }
+
+  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding-block: 12px 56px; font-size: 14px; color: var(--ink-3); }
+  footer ul { display: flex; gap: 20px; margin: 0; padding: 0; list-style: none; }
+  footer a { text-decoration: underline; }
+
+  @media (max-width: 480px) {
+    .heroGrid { gap: 40px; padding-block: 40px 64px; }
+    .lede { font-size: 17px; }
+    .seg button { padding: 0 12px; font-size: 14px; }
+    .controls, .seg { max-width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 </style>
 </head>
-<body>
+<body id="top">
+
+<header class="hero dark">
+  <div class="dashes" id="dashes" aria-hidden="true"></div>
+  <div class="wrap">
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="#top">
+        <svg width="34" height="34" viewBox="0 0 64 64" role="img" aria-label="Flurry logo"><rect width="64" height="64" rx="15" fill="#F4F7FB"/><g transform="skewX(-16) translate(15 0)"><rect x="6" y="30" width="6" height="16" rx="3" fill="#0B1220"/><rect x="16" y="22" width="6" height="24" rx="3" fill="#0B1220"/><rect x="26" y="12" width="6" height="34" rx="3" fill="#FF6A3D"/><rect x="36" y="26" width="6" height="20" rx="3" fill="#0B1220"/><rect x="46" y="18" width="6" height="28" rx="3" fill="#0B1220"/></g></svg>
+        <span>flurry</span>
+      </a>
+      <ul>
+        <li><a href="#board">Global board</a></li>
+        <li><a href="#join">Get on the board</a></li>
+        <li><a href="#privacy">Privacy</a></li>
+        <li><a href="https://github.com/prnvyellayi/flurry">GitHub</a></li>
+      </ul>
+    </nav>
+
+    <div class="heroGrid">
+      <div class="heroText">
+        <div class="pill">A typing meter for the Mac menu bar</div>
+        <h1>How fast do you type when it <em>counts?</em></h1>
+        <p class="lede">Typing tests measure a minute of copying. Flurry measures your real day: speed, accuracy and rhythm in every app you work in. It counts keys and timings. It never keeps what you typed.</p>
+        <div class="install">
+          <div class="cmdBox">
+            <div class="cmd"><span class="prompt" aria-hidden="true">$ </span><span id="cmd">curl -fsSL https://raw.githubusercontent.com/prnvyellayi/flurry/main/scripts/get-flurry.sh | sh</span></div>
+            <button type="button" class="copy" id="copy">Copy</button>
+          </div>
+          <p class="hint">Paste into Terminal. Needs macOS 14 or later. <a href="https://github.com/prnvyellayi/flurry">The source is on GitHub.</a></p>
+          <div class="sr" role="status" id="copyStatus"></div>
+        </div>
+      </div>
+
+      <figure class="mock">
+        <div class="menuItem">
+          <svg width="16" height="14" viewBox="0 0 46 34" aria-hidden="true"><g transform="skewX(-16) translate(8 0)" fill="#F4F7FB"><rect x="0" y="18" width="6" height="16" rx="3"/><rect x="10" y="10" width="6" height="24" rx="3"/><rect x="20" y="0" width="6" height="34" rx="3"/><rect x="30" y="14" width="6" height="20" rx="3"/></g></svg>
+          75
+        </div>
+        <div class="panel">
+          <div class="row">
+            <div class="tag">Coding · Cursor</div>
+            <div class="muted" style="font-size:12px">Today</div>
+          </div>
+          <div class="big">
+            <div class="bigNum"><b>75</b><span>wpm<br>in sentences</span></div>
+            <div class="stats">
+              <div><b>95.4%</b> <span class="muted">accurate</span></div>
+              <div><b>30m</b> <span class="muted">typing</span></div>
+            </div>
+          </div>
+          <div class="hours" aria-hidden="true">
+            <i class="off" style="height:3%"></i><i class="off" style="height:3%"></i><i style="height:22%"></i><i style="height:40%"></i><i style="height:62%"></i><i class="off" style="height:3%"></i><i style="height:16%"></i><i style="height:36%"></i><i class="off" style="height:3%"></i><i class="off" style="height:3%"></i><i class="off" style="height:3%"></i><i class="off" style="height:3%"></i>
+          </div>
+          <div class="modes">
+            <div class="mode"><div class="n">Coding</div><div class="t"><i style="width:100%;background:#B44BD8"></i></div><div class="v">9.2 lines/min</div></div>
+            <div class="mode"><div class="n">Prose</div><div class="t"><i style="width:46%;background:#3B82F6"></i></div><div class="v">92 wpm</div></div>
+            <div class="mode"><div class="n">Prompting</div><div class="t"><i style="width:31%;background:#6D5BE8"></i></div><div class="v">59 wpm</div></div>
+            <div class="mode"><div class="n">Chat</div><div class="t"><i style="width:23%;background:#E8863A"></i></div><div class="v">74 wpm</div></div>
+          </div>
+          <div class="goal">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#17794A"/><path d="M4.5 8.2l2.3 2.3 4.7-5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Goal met: 30 of 30 min · 24-day streak
+          </div>
+        </div>
+        <figcaption>The menu bar panel, with example numbers</figcaption>
+      </figure>
+    </div>
+  </div>
+</header>
+
 <main>
-  <header>
-    <h1>Flurry <span>global board</span></h1>
-    <p>Weekly typing figures from people who chose to share them. Handles only: no names, no emails, and never anything anyone typed.</p>
-  </header>
-
-  <div class="controls">
-    <div class="seg" id="metric" role="group" aria-label="Rank by">
-      <button data-v="speed" aria-pressed="true">Speed</button>
-      <button data-v="accuracy" aria-pressed="false">Accuracy</button>
-      <button data-v="consistency" aria-pressed="false">Consistency</button>
+  <section class="wrap facts" id="privacy" aria-label="What Flurry stores">
+    <div class="fact">
+      <h2>Counts, never text</h2>
+      <p>Flurry stores how many keys, how fast and how often you corrected. The letters themselves are dropped the moment they are counted, and the part that watches the keyboard has no network access.</p>
     </div>
-    <label><span hidden>Kind of typing</span>
-      <select id="mode" aria-label="Kind of typing">
-        <option value="all">All typing</option>
-        <option value="prose">Writing</option>
-        <option value="coding">Coding</option>
-        <option value="terminal">Terminal</option>
-        <option value="prompting">Prompting</option>
-        <option value="chat">Chat</option>
-        <option value="browser">Browser</option>
-        <option value="other">Other</option>
-      </select>
-    </label>
-    <div class="week">
-      <button id="prev" aria-label="Earlier week">‹</button>
-      <output id="weekLabel" aria-live="polite"></output>
-      <button id="next" aria-label="Later week">›</button>
+    <div class="fact">
+      <h2>Sentences and code, apart</h2>
+      <p>Writing an email and writing a function are different skills. Flurry reports words per minute for prose and chat, and lines per minute for code and the terminal.</p>
     </div>
-  </div>
-
-  <div class="card">
-    <table id="table" hidden>
-      <thead><tr><th>Rank</th><th>Handle</th><th class="num" id="valueHead">Speed</th><th class="num mins">Active</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
-    <div class="state" id="state" role="status"><strong>Loading the board…</strong></div>
-  </div>
-
-  <section class="join">
-    <h2>Get on the board</h2>
-    <p>You join from the Flurry app on your Mac, by signing in with GitHub or Google. Flurry keeps your account's number there and nothing else: no email, no name. Only totals your Mac has counted are ever sent.</p>
-    <ol>
-      <li>Install Flurry: <code>curl -fsSL https://raw.githubusercontent.com/prnvyellayi/flurry/main/scripts/get-flurry.sh | sh</code></li>
-      <li>Setup offers to sign you in at the end. Later, use <strong>Sign in with GitHub</strong> or <strong>Sign in with Google</strong> at the top of the Flurry dashboard, or run <code>flurry board signin</code>.</li>
-      <li>Pick the handle you want to appear under.</li>
-    </ol>
-    <p>Type for 120 active minutes in a week and you appear here. Hide your rank or delete everything you sent at any time: <code>flurry board hide on</code>, <code>flurry board delete-me</code>.</p>
+    <div class="fact hot">
+      <h2>Boards are your choice</h2>
+      <p>Nothing leaves your Mac until you sign in. Then only daily totals are sent, under a handle you pick. You can delete everything you sent at any time.</p>
+    </div>
   </section>
 
-  <footer>
-    <p id="explain"></p>
-    <p>To be ranked you need 120 active minutes in the week. Days that look machine-typed are left out. Boards are for fun, not prizes.</p>
-  </footer>
+  <section class="wrap board" id="board" aria-labelledby="boardTitle">
+    <div class="boardHead">
+      <div>
+        <div class="week" id="weekLabel" aria-live="polite"></div>
+        <h2 class="title" id="boardTitle">Global board</h2>
+      </div>
+      <div class="controls">
+        <div class="seg" id="metric" role="group" aria-label="Rank by">
+          <button type="button" data-v="speed" aria-pressed="true">Speed</button>
+          <button type="button" data-v="accuracy" aria-pressed="false">Accuracy</button>
+          <button type="button" data-v="consistency" aria-pressed="false">Consistency</button>
+        </div>
+        <select class="modeSel" id="mode" aria-label="Kind of typing">
+          <option value="all">All typing</option>
+          <option value="prose">Writing</option>
+          <option value="coding">Coding</option>
+          <option value="terminal">Terminal</option>
+          <option value="prompting">Prompting</option>
+          <option value="chat">Chat</option>
+          <option value="browser">Browser</option>
+          <option value="other">Other</option>
+        </select>
+        <div class="seg" role="group" aria-label="Week">
+          <button type="button" class="step" id="prev" aria-label="Earlier week">&#8249;</button>
+          <button type="button" class="step" id="next" aria-label="Later week">&#8250;</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="results" aria-live="polite" aria-busy="true">
+      <div class="empty" role="status"><h3>Loading the board…</h3></div>
+    </div>
+
+    <div class="notes">
+      <p id="explain"></p>
+      <p>To be ranked you need 120 active minutes in the week. Days that look machine-typed are left out. Boards are for fun, not prizes.</p>
+    </div>
+  </section>
+
+  <section class="wrap join" id="join" aria-labelledby="joinTitle">
+    <div class="joinCard dark">
+      <div class="joinIntro">
+        <h2 id="joinTitle">Get on the board</h2>
+        <p>Three steps, about two minutes. Flurry learns your account number at GitHub or Google and nothing else: no email, no name.</p>
+      </div>
+      <ol class="steps">
+        <li class="step">
+          <span class="no">1</span>
+          <h3>Install Flurry</h3>
+          <p>Run the install command above and switch on Input Monitoring when macOS asks.</p>
+        </li>
+        <li class="step">
+          <span class="no">2</span>
+          <h3>Sign in</h3>
+          <p>Use GitHub or Google from the dashboard, or run <code>flurry board signin</code>.</p>
+        </li>
+        <li class="step">
+          <span class="no">3</span>
+          <h3>Pick a handle</h3>
+          <p>That is the only name the board shows. Only totals your Mac has counted are ever sent. Hide your rank or delete it all at any time: <code>flurry board hide on</code>, <code>flurry board delete-me</code>.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
 </main>
+
+<footer>
+  <div class="wrap">
+    <p>Flurry. Ranks need at least 120 active minutes in the week.</p>
+    <ul><li><a href="https://github.com/prnvyellayi/flurry">Source on GitHub</a></li><li><a href="#privacy">What is stored</a></li></ul>
+  </div>
+</footer>
 
 <script>
 (function () {
   var MS_DAY = 86400000;
+  var el = function (id) { return document.getElementById(id); };
+
+  // Decorative flurry: the design's fixed seed, so the page looks the same on every load.
+  (function () {
+    var box = el("dashes"), seed = 7, i;
+    function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    for (i = 0; i < 64; i++) {
+      var x = rnd() * 100, y = rnd() * 100, hot = rnd() > 0.86, d = document.createElement("i");
+      d.style.left = x.toFixed(1) + "%";
+      d.style.top = y.toFixed(1) + "%";
+      d.style.width = Math.round(10 + rnd() * 34) + "px";
+      d.style.background = hot ? "#FF6A3D" : "#6F86B3";
+      d.style.opacity = (0.12 + rnd() * (x > 45 ? 0.4 : 0.14)).toFixed(2);
+      box.appendChild(d);
+    }
+  })();
+
+  // Copy button.
+  (function () {
+    var cmd = el("cmd"), button = el("copy"), status = el("copyStatus"), timer;
+    function flash(label, note) {
+      button.textContent = label;
+      status.textContent = note;
+      clearTimeout(timer);
+      timer = setTimeout(function () { button.textContent = "Copy"; status.textContent = ""; }, 1800);
+    }
+    function select() {
+      var range = document.createRange();
+      range.selectNodeContents(cmd);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      flash("Selected", "The command is selected. Press Command C to copy it.");
+    }
+    button.addEventListener("click", function () {
+      var text = cmd.textContent;
+      try {
+        navigator.clipboard.writeText(text).then(function () { flash("Copied", "Copied to the clipboard."); }, select);
+      } catch (e) { select(); }
+    });
+  })();
+
+  // The board.
   var state = { metric: "speed", mode: "all", monday: mondayOf(new Date()) };
   var thisMonday = state.monday;
   var explain = {
@@ -126,8 +392,7 @@
     accuracy: "Accuracy is the share of keystrokes that did not need correcting, weighted by time typing.",
     consistency: "Consistency is the number of days in the week you met your own daily goal."
   };
-  var heads = { speed: "WPM", accuracy: "Accuracy", consistency: "Goal days" };
-  var el = function (id) { return document.getElementById(id); };
+  var heads = { speed: "Speed", accuracy: "Accuracy", consistency: "Goal days" };
 
   // Monday (UTC) of the ISO week holding `date`.
   function mondayOf(date) {
@@ -142,28 +407,130 @@
     return year + "-W" + (week < 10 ? "0" : "") + week;
   }
   function label(monday) {
-    var f = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
-    var range = f.format(new Date(monday)) + " – " + f.format(new Date(monday + 6 * MS_DAY));
-    return monday === thisMonday ? "This week · " + range : range;
+    var short = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+    var full = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    var range = short.format(new Date(monday)) + " – " + full.format(new Date(monday + 6 * MS_DAY));
+    return monday === thisMonday ? "This week · " + range : "Week of " + range;
   }
-  function shown(metric, value) {
-    if (metric === "accuracy") return (value * 100).toFixed(1) + "%";
-    if (metric === "consistency") return value + (value === 1 ? " day" : " days");
+  function figure(metric, value) {
+    if (metric === "accuracy") return (value * 100).toFixed(1);
+    if (metric === "consistency") return String(value);
     return value.toFixed(1);
+  }
+  function unit(metric, value) {
+    if (metric === "accuracy") return "%";
+    if (metric === "consistency") return value === 1 ? "day" : "days";
+    return "wpm";
   }
   function minutes(value) {
     var m = Math.round(value);
     return m >= 60 ? Math.floor(m / 60) + "h " + (m % 60) + "m" : m + "m";
   }
-  function message(title, detail) {
-    el("table").hidden = true;
-    var box = el("state");
-    box.hidden = false;
+  function ordinal(n) {
+    var r = n % 100;
+    if (r >= 11 && r <= 13) return n + "th";
+    return n + (["th", "st", "nd", "rd"][n % 10] || "th");
+  }
+  // All text goes in with textContent: handles come from other people.
+  function make(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function show(node) {
+    var box = el("results");
     box.textContent = "";
-    var strong = document.createElement("strong");
-    strong.textContent = title;
-    box.appendChild(strong);
-    if (detail) box.appendChild(document.createTextNode(detail));
+    box.appendChild(node);
+    box.setAttribute("aria-busy", "false");
+  }
+  function notice(title, detail, action) {
+    var box = make("div", "empty");
+    box.setAttribute("role", "status");
+    box.innerHTML = '<svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#E1E8F2"/><g transform="skewX(-16) translate(15 0)"><rect x="6" y="30" width="6" height="16" rx="3" fill="#9FB0CC"/><rect x="16" y="22" width="6" height="24" rx="3" fill="#9FB0CC"/><rect x="26" y="12" width="6" height="34" rx="3" fill="#FF6A3D"/><rect x="36" y="26" width="6" height="20" rx="3" fill="#9FB0CC"/><rect x="46" y="18" width="6" height="28" rx="3" fill="#9FB0CC"/></g></svg>';
+    box.appendChild(make("h3", "", title));
+    if (detail) box.appendChild(make("p", "", detail));
+    if (action) box.appendChild(action);
+    show(box);
+  }
+  function podiumCard(row, index) {
+    var card = make("li", "pod p" + (index + 1));
+    var top = make("div", "top");
+    top.appendChild(make("span", "place", ordinal(row.rank)));
+    top.appendChild(make("span", "act", minutes(row.active_minutes) + " active"));
+    var score = make("div", "score");
+    score.appendChild(make("b", "", figure(state.metric, row.value)));
+    score.appendChild(make("span", "", unit(state.metric, row.value)));
+    var body = make("div");
+    body.appendChild(score);
+    body.appendChild(make("div", "who", row.handle));
+    card.appendChild(top);
+    card.appendChild(body);
+    return card;
+  }
+  function tableFor(rows, all) {
+    var values = all.map(function (r) { return r.value; });
+    var hi = Math.max.apply(null, values), lo = 0;
+    if (state.metric === "accuracy") lo = Math.max(0, Math.min.apply(null, values) - 0.05);
+    var card = make("div", "tableCard");
+    var scroller = make("div", "scroller");
+    scroller.tabIndex = 0;
+    scroller.setAttribute("role", "region");
+    scroller.setAttribute("aria-label", "Ranks 4 and below, scrolls sideways on narrow screens");
+    var table = make("table");
+    var head = make("tr");
+    [["Rank", ""], ["Handle", ""], ["Relative to first place", "sr"], [heads[state.metric], "num"], ["Active", "num"]].forEach(function (h) {
+      var th = make("th", h[1] === "num" ? "num" : "");
+      th.scope = "col";
+      if (h[1] === "sr") th.appendChild(make("span", "sr", h[0])); else th.textContent = h[0];
+      head.appendChild(th);
+    });
+    table.appendChild(make("thead")).appendChild(head);
+    var tbody = make("tbody");
+    rows.forEach(function (row) {
+      var tr = make("tr");
+      var rank = make("td", "rank", String(row.rank));
+      var who = make("th", "who", row.handle);
+      who.scope = "row";
+      var barCell = make("td", "bar");
+      barCell.setAttribute("aria-hidden", "true");
+      var track = make("div", "track"), fill = make("i");
+      var ratio = hi > lo ? (row.value - lo) / (hi - lo) : 1;
+      fill.style.width = Math.max(3, Math.round(ratio * 100)) + "%";
+      track.appendChild(fill);
+      barCell.appendChild(track);
+      var val = make("td", "num val", figure(state.metric, row.value) + " ");
+      val.appendChild(make("small", "", unit(state.metric, row.value)));
+      tr.appendChild(rank); tr.appendChild(who); tr.appendChild(barCell); tr.appendChild(val);
+      tr.appendChild(make("td", "num act", minutes(row.active_minutes)));
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    scroller.appendChild(table);
+    card.appendChild(scroller);
+    return card;
+  }
+  function render(rows) {
+    if (!rows.length) {
+      var current = state.monday === thisMonday;
+      var link = make("a", "btn", "See how to get on the board");
+      link.href = "#join";
+      var detail = "Ranks need 120 active minutes in the week" + (state.mode === "all" ? "." : ", in this kind of typing.");
+      return notice(current ? "Nobody is on the board for this week yet." : "Nobody was on the board for that week.",
+                    detail + (current ? " Be the first." : ""), link);
+    }
+    var box = make("div");
+    var podium = make("ol", "podium");
+    podium.setAttribute("aria-label", "Top " + Math.min(3, rows.length));
+    rows.slice(0, 3).forEach(function (row, i) { podium.appendChild(podiumCard(row, i)); });
+    box.appendChild(podium);
+    if (rows.length > 3) {
+      var gap = make("div");
+      gap.style.height = "16px";
+      box.appendChild(gap);
+      box.appendChild(tableFor(rows.slice(3), rows));
+    }
+    show(box);
   }
 
   var request = 0;
@@ -171,34 +538,24 @@
     var mine = ++request;
     el("weekLabel").textContent = label(state.monday);
     el("next").disabled = state.monday >= thisMonday;
-    el("valueHead").textContent = heads[state.metric];
     el("explain").textContent = explain[state.metric];
+    el("results").setAttribute("aria-busy", "true");
     var url = "/v1/public/global?week=" + isoWeek(state.monday) + "&mode=" + state.mode + "&metric=" + state.metric;
     fetch(url).then(function (response) {
       return response.json().then(function (body) { return { ok: response.ok, body: body }; });
     }).then(function (result) {
       if (mine !== request) return;
-      if (!result.ok) return message("The board could not be loaded", result.body.error || "");
-      var rows = result.body.rows;
-      if (!rows.length) return message("Nobody is ranked here yet", "No one has 120 active minutes for this week and kind of typing.");
-      var body = el("rows");
-      body.textContent = "";
-      rows.forEach(function (row) {
-        var tr = document.createElement("tr");
-        [["rank", row.rank], ["", row.handle], ["value num", shown(state.metric, row.value)], ["num mins", minutes(row.active_minutes)]]
-          .forEach(function (cell) {
-            var td = document.createElement("td");
-            if (cell[0]) td.className = cell[0];
-            td.textContent = cell[1];
-            tr.appendChild(td);
-          });
-        body.appendChild(tr);
-      });
-      el("state").hidden = true;
-      el("table").hidden = false;
+      if (!result.ok) return failed(result.body && result.body.error);
+      render(result.body.rows);
     }).catch(function () {
-      if (mine === request) message("The board could not be loaded", "Check your connection and try again.");
+      if (mine === request) failed("Check your connection and try again.");
     });
+  }
+  function failed(detail) {
+    var retry = make("button", "btn alt", "Try again");
+    retry.type = "button";
+    retry.addEventListener("click", load);
+    notice("The board could not be loaded", detail || "", retry);
   }
 
   el("metric").addEventListener("click", function (event) {

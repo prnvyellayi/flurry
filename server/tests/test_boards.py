@@ -745,6 +745,20 @@ class PageAndCaching(OverHTTP):
         self.assertTrue(headers["Content-Type"].startswith("text/html"))
         self.assertIn(b"/v1/public/global", body)
 
+    def test_fonts_are_served_when_the_page_is(self):
+        status, headers, body = self.raw("/fonts/geist.woff2")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "font/woff2")
+        self.assertIn("max-age=31536000", headers["Cache-Control"])
+        self.assertEqual(body[:4], b"wOF2")
+
+    def test_nothing_but_woff2_fonts_is_served(self):
+        for path in ("/fonts/../flurry_boards.py", "/fonts/%2e%2e/flurry_boards.py", "/fonts/OFL-Geist.txt",
+                     "/fonts/missing.woff2", "/fonts/", "/fonts/..%2fflurry_boards.py"):
+            status, headers, body = self.raw(path)
+            self.assertEqual(status, 404, path)
+            self.assertNotIn(b"def make_handler", body, path)
+
     def test_only_the_public_board_may_be_cached(self):
         status, headers, _ = self.raw("/v1/public/global")
         self.assertEqual(status, 200)

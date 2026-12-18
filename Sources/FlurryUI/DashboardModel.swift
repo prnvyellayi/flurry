@@ -156,12 +156,12 @@ public final class DashboardModel: ObservableObject {
 enum ModeStyle {
     static func color(_ id: String) -> Color {
         switch id {
-        case "prose": return .blue
-        case "coding": return .purple
-        case "terminal": return .green
-        case "prompting": return .indigo
-        case "chat": return .orange
-        case "browser": return .teal
+        case "prose": return Color(nsColor: NSColor(hex: 0x3B82F6))
+        case "coding": return Color(nsColor: NSColor(hex: 0xB44BD8))
+        case "terminal": return Color(nsColor: NSColor(hex: 0x3FA75B))
+        case "prompting": return Color(nsColor: NSColor(hex: 0x6D5BE8))
+        case "chat": return Color(nsColor: NSColor(hex: 0xE8863A))
+        case "browser": return Color(nsColor: NSColor(hex: 0x1FA6B8))
         case "other": return .gray
         default: return .pink
         }

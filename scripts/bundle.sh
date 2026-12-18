@@ -17,8 +17,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-VERSION="0.1.2"
-BUILD="3"
+VERSION="0.1.3"
+BUILD="4"
 APP="${FLURRY_APP_DIR:-build}/Flurry.app"
 BUNDLE_ID="${FLURRY_BUNDLE_ID:-app.flurry.Flurry}"
 WIDGET_SNAPSHOT="${FLURRY_WIDGET_SNAPSHOT:-Library/Application Support/Flurry/widget.json}"
@@ -61,6 +61,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
     <key>CFBundleVersion</key><string>$BUILD</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>CFBundleIconFile</key><string>Flurry</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
 </dict>
@@ -70,6 +71,10 @@ PLIST
 # The editor extension ships inside the app so `flurry setup` can install it. Building it needs
 # Node.js; without it the app is still built, and setup says the extension is missing.
 mkdir -p "$APP/Contents/Resources"
+# The icon (made by `flurry-dev iconset` and iconutil; see Resources/README.md) and the display
+# typeface, which the app registers for itself at launch.
+cp Resources/Flurry.icns "$APP/Contents/Resources/Flurry.icns"
+cp Resources/Fonts/BricolageGrotesque-ExtraBold.ttf Resources/Fonts/OFL.txt "$APP/Contents/Resources/"
 if command -v npm >/dev/null 2>&1; then
     (cd editor-extension && { [ -d node_modules ] || npm install --no-audit --no-fund >/dev/null 2>&1; } && npm run package >/dev/null 2>&1)
 fi

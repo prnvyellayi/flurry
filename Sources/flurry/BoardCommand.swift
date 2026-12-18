@@ -15,7 +15,7 @@ func boardCommand() throws -> Int32 {
     }
     if subcommand == "delete-me",
        !confirm("This deletes your handle, your board memberships and every day you sent from the server, and removes boards.json from this Mac.") {
-        print("Nothing was deleted.")
+        print(Term.dim("Nothing was deleted."))
         return 0
     }
     if subcommand == "signin" {
@@ -30,15 +30,15 @@ func signIn(provider named: String?) -> Int32 {
     var provider = named
     if provider == nil {
         guard isatty(0) != 0 else {
-            warn("Say which: flurry board signin github, or flurry board signin google.")
+            warnLoud("Say which: flurry board signin github, or flurry board signin google.")
             return 2
         }
-        print("Sign in with  1) GitHub   2) Google : ", terminator: "")
+        print(Term.step("Sign in with  1) GitHub   2) Google : "), terminator: "")
         switch readLine()?.trimmingCharacters(in: .whitespaces).lowercased() {
         case "1", "github": provider = "github"
         case "2", "google": provider = "google"
         default:
-            print("Nothing was sent.")
+            print(Term.dim("Nothing was sent."))
             return 0
         }
     }
@@ -47,13 +47,13 @@ func signIn(provider named: String?) -> Int32 {
     // Signed in for the first time: the account has no handle yet.
     guard isatty(0) != 0 else { return 0 }
     while BoardsFiles().loadSignIn()?.needsHandle == true {
-        print("Handle (public; 3 to 24 letters, digits, _ or -), or Return to stop: ", terminator: "")
+        print(Term.step("Handle (public; 3 to 24 letters, digits, _ or -), or Return to stop: "), terminator: "")
         guard let handle = readLine()?.trimmingCharacters(in: .whitespaces), !handle.isEmpty else {
-            print("No handle taken. `flurry board handle <name>` finishes within 10 minutes of signing in.")
+            print(Term.caution("No handle taken. `flurry board handle <name>` finishes within 10 minutes of signing in."))
             return 0
         }
         if SyncTool.run(["handle", handle], databaseURL: Store.defaultURL, capture: false).status == 0 { return 0 }
     }
-    warn("The sign-in ran out of time. Start again with `flurry board signin`.")
+    warnLoud("The sign-in ran out of time. Start again with `flurry board signin`.")
     return 1
 }

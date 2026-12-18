@@ -37,9 +37,20 @@ func warn(_ text: String) {
     FileHandle.standardError.write(Data((text + "\n").utf8))
 }
 
+/// A warning that says something did not happen or did not work. The words are the same; on a
+/// terminal the line is marked and bold so it cannot be missed.
+func warnLoud(_ text: String) {
+    warn(Term.loudError(text))
+}
+
+/// A note that is not a failure, faint on a terminal.
+func warnNote(_ text: String) {
+    warn(Term.quietNote(text))
+}
+
 func confirm(_ question: String) -> Bool {
     if assumeYes { return true }
-    print("\(question) Type yes to continue: ", terminator: "")
+    print(Term.styled ? "\(Term.step(question)) \(Term.dim("Type yes to continue:")) " : "\(question) Type yes to continue: ", terminator: "")
     return readLine()?.trimmingCharacters(in: .whitespaces).lowercased() == "yes"
 }
 
@@ -58,7 +69,7 @@ func agentIsAlive(_ state: AgentState?) -> Bool {
 
 func noteIfAgentDown(_ store: Store) throws {
     if !agentIsAlive(try store.loadAgentState()) {
-        warn("Note: the Flurry agent is not running, so this takes effect when it next starts.")
+        warnNote("Note: the Flurry agent is not running, so this takes effect when it next starts.")
     }
 }
 
@@ -90,6 +101,10 @@ func holderName(_ holder: String) -> String {
 
 /// Time at the keyboard, and time capture was blind, for the text summaries.
 func printSessionAndBlind(_ totals: Totals, _ blind: [(holder: String, seconds: Double)]) {
+    if Term.styled {
+        Term.printLines(sessionRows(totals, blind))
+        return
+    }
     if totals.sessionSeconds > 0 {
         print("  Working session \(Format.duration(totals.sessionSeconds)) (keyboard use with no gap over 5 minutes)")
     }
@@ -117,6 +132,10 @@ func pad(_ text: String, _ width: Int) -> String {
 }
 
 func printModes(_ allModes: [String: Totals], _ rules: ModeRules) {
+    if Term.styled {
+        Term.printLines(modeTableLines(allModes, rules))
+        return
+    }
     // A mode with time at the keyboard but nothing typed has no speed or accuracy to print.
     let byMode = allModes.filter { $0.value.hasTyping }
     guard !byMode.isEmpty else { return }
@@ -173,7 +192,7 @@ func resolveApp(_ argument: String) throws -> (bundleID: String, name: String) {
     }
     // Accept a bundle identifier for an app that is not installed here.
     if argument.contains("."), !argument.contains(" "), !argument.contains("/") {
-        warn("Note: no installed app has the bundle identifier \(argument); saving the rule anyway.")
+        warnNote("Note: no installed app has the bundle identifier \(argument); saving the rule anyway.")
         return (argument, argument)
     }
     throw CLIError(message: "No app named \"\(argument)\" found. Use the name as shown in Finder, or its bundle identifier.")
@@ -228,15 +247,19 @@ func status() throws -> Int32 {
     let blind = alive && (state?.tapRunning ?? false) && (state?.secureInputActive ?? false)
     let capturing = alive && (state?.tapRunning ?? false) && !blind
 
+    // What the person should do about it, and whether it is a fault (red) or a state they chose or
+    // can fix with one step (amber). Only the styled output reads these two.
     var reason = ""
-    if state == nil { reason = "the agent has never run" }
-    else if !alive { reason = "the agent is not running" }
-    else if settings.consentedAt == nil { reason = "the privacy rules have not been accepted; run `flurry setup`" }
-    else if state?.permissionGranted == false { reason = "Input Monitoring is not granted in System Settings → Privacy & Security" }
-    else if settings.isPaused() { reason = "paused" + (settings.pauseEnds.map { " until \($0.formatted(date: .omitted, time: .shortened))" } ?? "") }
+    var fault = false
+    var nextStep: String?
+    if state == nil { reason = "the agent has never run"; nextStep = "Run `flurry setup` to start Flurry." }
+    else if !alive { reason = "the agent is not running"; fault = true; nextStep = "Open Flurry from Applications, or run `flurry open`." }
+    else if settings.consentedAt == nil { reason = "the privacy rules have not been accepted; run `flurry setup`"; nextStep = "Run `flurry setup`." }
+    else if state?.permissionGranted == false { reason = "Input Monitoring is not granted in System Settings → Privacy & Security"; nextStep = "Run `flurry setup` to be walked through granting it." }
+    else if settings.isPaused() { reason = "paused" + (settings.pauseEnds.map { " until \($0.formatted(date: .omitted, time: .shortened))" } ?? ""); nextStep = "`flurry resume` starts capture again." }
     else if state?.frontmostExcluded == true { reason = "the frontmost app is excluded" }
     else if blind { reason = "blind while another app holds secure input" }
-    else if !capturing { reason = "the event tap is off" }
+    else if !capturing { reason = "the event tap is off"; fault = true }
 
     var warnings: [String] = []
     if let path = state?.appPath, path.hasSuffix(".app"), !FileManager.default.fileExists(atPath: path) {
@@ -269,6 +292,9 @@ func status() throws -> Int32 {
             "microphone_in_use": (alive ? state?.microphoneInUse : nil) ?? NSNull(),
             "secure_input_holder": (alive && state?.secureInputActive == true ? state?.secureInputHolder ?? "unknown" : nil) ?? NSNull(),
         ] as [String: Any])
+    } else if Term.styled {
+        printStatusStyled(settings: settings, state: state, alive: alive, capturing: capturing, reason: reason, fault: fault,
+                          nextStep: nextStep, warnings: warnings)
     } else {
         print("Capture     \(capturing ? "running" : "OFF: \(reason)")")
         if let state, alive {
@@ -286,6 +312,37 @@ func status() throws -> Int32 {
         for warning in warnings { print("Warning     \(warning)") }
     }
     return capturing ? 0 : 1
+}
+
+func printStatusStyled(settings: UserSettings, state: AgentState?, alive: Bool, capturing: Bool, reason: String, fault: Bool,
+                       nextStep: String?, warnings: [String]) {
+    let width = 13
+    print(Term.title("Flurry status"))
+    print("")
+    if capturing {
+        print(Term.row("Capture", Term.good(Term.bold("✓ running")), width: width))
+    } else if fault {
+        print(Term.row("Capture", Term.bad(Term.bold("✗ OFF: \(reason)")), width: width))
+    } else {
+        print(Term.row("Capture", Term.caution(Term.bold("OFF: \(reason)")), width: width))
+    }
+    if let state, alive {
+        print(Term.row("Mode", state.modeID.map { Term.bold(modeName($0, settings.rules)) } ?? Term.dim("none"), width: width))
+        print(Term.row("Permission", state.permissionGranted ? Term.good("Input Monitoring granted") : Term.caution("Input Monitoring NOT granted"), width: width))
+        print(Term.row("Agent", "pid \(state.pid)  \(Term.dim(state.appPath))", width: width))
+        Term.printLines(Term.wrappedRow("Key events", "\(state.eventsSeen) seen since launch, \(state.eventsSynthetic) dropped as program-generated", width: width))
+        print(Term.row("Login item", state.loginItemStatus ?? Term.dim("unknown"), width: width))
+        print(Term.row("Editor ext.", editorExtensionLine(state.editorExtension), width: width))
+        print(Term.row("Microphone", state.microphoneInUse.map { $0 ? "in use: typing counts as during a call" : "not in use" } ?? Term.dim("unknown: no input device, or this agent does not report it"), width: width))
+    }
+    let breakProblem = breakWarning(settings, state, alive: alive) != nil
+    Term.printLines(Term.wrappedRow("Breaks", settingValue(breakLine(settings, state, alive: alive), problem: breakProblem), width: width))
+    let fatigueProblem = notificationWarning("Fatigue nudges", on: settings.fatigueNudges, state, alive: alive) != nil
+    Term.printLines(Term.wrappedRow("Fatigue", settingValue(notificationLine(on: settings.fatigueNudges, state, alive: alive), problem: fatigueProblem), width: width))
+    let weeklyProblem = notificationWarning("Weekly report notifications", on: settings.weeklyReportNotification, state, alive: alive) != nil
+    Term.printLines(Term.wrappedRow("Weekly note", settingValue(notificationLine(on: settings.weeklyReportNotification, state, alive: alive), problem: weeklyProblem), width: width))
+    for warning in warnings { Term.printLines(Term.wrappedRow("Warning", Term.caution(warning), width: width)) }
+    if let nextStep { print(Term.hint(nextStep)) }
 }
 
 func today() throws {
@@ -316,6 +373,10 @@ func today() throws {
         object.merge(blindJSON(blind)) { _, new in new }
         try addAllMacs(&object, store, range, own: byMode, rules)
         try emit(object)
+        return
+    }
+    if Term.styled {
+        try printTodayStyled(store, range, totals, byMode, rules, blind, goal)
         return
     }
     print("Today · \(range.to)")
@@ -369,7 +430,27 @@ func goalCommand() throws {
         return
     }
     guard let status else {
-        print("No daily goal. Set one with `flurry goal minutes 60` or `flurry goal words 1500`.")
+        if Term.styled {
+            print(Term.title("Daily goal") + "\n")
+            Term.say(Term.step("No daily goal. Set one with `flurry goal minutes 60` or `flurry goal words 1500`."), hanging: 2)
+        } else {
+            print("No daily goal. Set one with `flurry goal minutes 60` or `flurry goal words 1500`.")
+        }
+        return
+    }
+    if Term.styled {
+        print(Term.title("Daily goal"))
+        print("")
+        let width = 10
+        switch status.goal.kind {
+        case .activeMinutes: print(Term.row("Target", "\(status.goal.target) minutes of active typing", width: width))
+        case .words: print(Term.row("Target", "\(status.goal.target) correct words in sentences \(Term.dim("(code does not count)"))", width: width))
+        }
+        print(Term.row("Today", "\(Term.ember(Term.bold(status.progressText)))  \(Term.bar(status.fraction, width: 20))" + (status.isMet ? "  " + Term.good("met") : ""), width: width))
+        let streakText = status.streak == 0 ? "none yet" : "\(status.streak) \(status.streak == 1 ? "day" : "days")"
+        let pending = status.streak > 0 && !status.isMet ? "  " + Term.dim("(through yesterday; today is not met yet)") : ""
+        print(Term.row("Streak", Term.bold(streakText) + pending, width: width))
+        print(Term.hint("`flurry goal minutes <n>`, `flurry goal words <n>` or `flurry goal off` changes it."))
         return
     }
     switch status.goal.kind {
@@ -406,13 +487,22 @@ func breaksCommand() throws {
             "status": (alive ? state?.breakReminderStatus : nil) ?? NSNull(),
             "agent_running": alive, "warning": warning ?? NSNull(),
         ] as [String: Any])
+    } else if Term.styled {
+        print(Term.title("Break reminders"))
+        print("")
+        Term.printLines(Term.wrappedRow("Setting", settingValue(breakLine(settings, state, alive: alive), problem: warning != nil), width: 10))
+        if settings.breakAfterMinutes != nil {
+            print("")
+            printNote("A working session is keyboard use with no gap over 5 minutes; the reminder repeats after each further full stretch.")
+        }
+        print(Term.hint("`flurry breaks <minutes>` (\(allowed.lowerBound) to \(allowed.upperBound)) turns reminders on, `flurry breaks off` turns them off."))
     } else {
         print("Break reminders: \(breakLine(settings, state, alive: alive))")
         if settings.breakAfterMinutes != nil {
             print("A working session is keyboard use with no gap over 5 minutes; the reminder repeats after each further full stretch.")
         }
     }
-    if let warning, !json { warn(warning) }
+    if let warning, !json { warnLoud(warning) }
 }
 
 func reportCommand() throws {
@@ -442,6 +532,27 @@ func reportCommand() throws {
             } ?? NSNull(),
             "tip": report.tip?.text ?? NSNull(),
         ] as [String: Any])
+        return
+    }
+    if Term.styled {
+        print(Term.title("Last week", "\(report.week.from) to \(report.week.to) (Monday to Sunday)"))
+        print("")
+        guard report.hasData else {
+            print("  No typing recorded in that week.")
+            print(Term.hint("`flurry week` shows the last seven days."))
+            return
+        }
+        let lines = ReportText.lines(report)
+        let hot = lines.first(where: { $0.label == "Sentences" })?.label ?? lines.first(where: { $0.label == "Code" })?.label
+        for line in lines {
+            // The figure first, the comparison with the week before faint after it.
+            let parts = line.value.range(of: " (").map { (String(line.value[..<$0.lowerBound]), String(line.value[$0.lowerBound...])) } ?? (line.value, "")
+            let figure = line.label == hot ? Term.ember(Term.bold(parts.0)) : Term.bold(parts.0)
+            Term.printLines(Term.wrappedRow(line.label, figure + Term.dim(parts.1), width: 16))
+        }
+        print(Term.section("Tip"))
+        printNote(report.tip?.text ?? "None this week: accuracy held, no letter pair cost over 30 seconds, and no peak window stands out.", dimmed: false)
+        print(Term.hint("`flurry practice` shows the letter pairs to work on."))
         return
     }
     print("Last week · \(report.week.from) to \(report.week.to) (Monday to Sunday)")
@@ -492,6 +603,45 @@ func week() throws {
         try emit(object)
         return
     }
+    if Term.styled {
+        print(Term.title("Last 7 days", "\(range.from) to \(range.to)"))
+        print("")
+        guard !totals.isEmpty else {
+            print("  No typing recorded in this period.")
+            Term.printLines(sessionRows(totals, blind))
+            try printAllMacs(store, range, own: byMode, rules)
+            print(Term.hint("`flurry today` shows today so far."))
+            return
+        }
+        Term.printLines(headlineRows(totals, byMode, rules))
+        Term.printLines(sessionRows(totals, blind))
+        print(Term.section("By day", "speed in sentences, accuracy and active time over everything"))
+        let busiest = byDay.map(\.totals.activeSeconds).max() ?? 0
+        Term.printLines(Term.table(["Day", "Speed", "Accuracy", "Active", ""], byDay.map { entry in
+            [entry.day, Format.wpm(sentencesByDay[entry.day]?.netWPM) + " wpm", Format.percent(entry.totals.accuracy), Format.duration(entry.totals.activeSeconds),
+             Term.bar(busiest > 0 ? entry.totals.activeSeconds / busiest : 0, width: 16)]
+        }, align: [.left, .right, .right, .right, .left]))
+        Term.printLines(modeTableLines(byMode, rules))
+        print(Term.section("Peak hours for sentences"))
+        if let peak {
+            print("  \(Term.ember(Term.bold("\(Int((peak.uplift * 100).rounded()))% faster"))) between \(Format.hour(peak.startHour)) and \(Format.hour(peak.endHour)) \(Term.dim("(\(Format.wpm(peak.netWPM)) wpm against \(Format.wpm(peak.overallNetWPM)))"))")
+        } else if days < Insights.peakMinimumDays {
+            print("  Needs \(Insights.peakMinimumDays) days of typing sentences; \(days) so far.")
+        } else {
+            print("  No two-hour window stands out.")
+        }
+        print(Term.section("Costliest letter pairs"))
+        if bigrams.isEmpty {
+            print("  None with enough data yet.")
+        } else {
+            Term.printLines(Term.table(["Pair", "Errors", "Uses", "Error rate", "Time lost"], bigrams.map { row in
+                [Term.bold(row.bigram), String(row.stat.errors), String(row.stat.count), Format.percent(row.stat.errorRate), Format.duration(row.stat.costSeconds)]
+            }, align: [.left, .right, .right, .right, .right]))
+        }
+        try printAllMacs(store, range, own: byMode, rules)
+        print(Term.hint("`flurry report` compares last week with the one before."))
+        return
+    }
     print("Last 7 days · \(range.from) to \(range.to)")
     if totals.isEmpty {
         print("  No typing recorded in this period.")
@@ -536,7 +686,8 @@ func pauseCommand() throws {
     if json {
         try emit(["paused": true, "until": settings.pauseEnds.map { ISO8601DateFormatter().string(from: $0) } ?? NSNull()] as [String: Any])
     } else {
-        print(settings.pauseEnds.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))." } ?? "Paused until you run `flurry resume`.")
+        print(Term.ok(settings.pauseEnds.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))." } ?? "Paused until you run `flurry resume`."))
+        if Term.styled, settings.pauseEnds != nil { print(Term.hint("`flurry resume` starts capture sooner.")) }
     }
     try noteIfAgentDown(store)
 }
@@ -545,7 +696,7 @@ func resumeCommand() throws {
     let store = try openStore(mustExist: false)
     try store.updateSettings { $0.resume() }
     Store.notifySettingsChanged()
-    if json { try emit(["paused": false]) } else { print("Resumed.") }
+    if json { try emit(["paused": false]) } else { print(Term.ok("Resumed.")) }
     try noteIfAgentDown(store)
 }
 
@@ -565,6 +716,17 @@ func login() throws {
     let reported = agentIsAlive(state) ? (state?.loginItemStatus ?? "unknown") : "unknown: the agent is not running"
     if json {
         try emit(["wanted": wanted, "status": reported, "last_error": state?.lastError ?? NSNull()] as [String: Any])
+    } else if Term.styled {
+        print(Term.title("Start at login"))
+        print("")
+        print(Term.row("Wanted", wanted ? Term.bold("on") : Term.dim("off"), width: 15))
+        let working = wanted && reported == "enabled"
+        let colour: (String) -> String = working ? Term.good : (wanted ? Term.caution : Term.dim)
+        print(Term.row("macOS reports", colour(reported), width: 15))
+        if wanted, reported != "enabled" {
+            warnLoud("Start at login is NOT working." + (state?.lastError.map { " \($0)" } ?? ""))
+        }
+        print(Term.hint("`flurry login on` or `flurry login off` changes it."))
     } else {
         print("Start at login: \(wanted ? "on" : "off") (macOS reports: \(reported))")
         if wanted, reported != "enabled" {
@@ -593,6 +755,24 @@ func editorCommand() throws {
                  "warnings_appeared": s.warningsAppeared, "warnings_cleared": s.warningsCleared]
             },
         ] as [String: Any])
+        return
+    }
+    if Term.styled {
+        print(Term.title("In your editor", "\(range.from) to \(range.to)"))
+        print("")
+        if ingested.rejected > 0 { warnLoud("Warning: \(ingested.rejected) spool lines were not valid records and were skipped.") }
+        guard !stats.isEmpty else {
+            print("  Nothing from the editor extension in this period.")
+            Term.say("  It is in editor-extension/ in the Flurry repository; see its README to install it.")
+            print(Term.hint("`flurry extension` installs it in Cursor, VS Code, Windsurf or VSCodium."))
+            return
+        }
+        Term.printLines(Term.table(["Language", "Typed", "Not typed", "You typed", "", "Errors +/-", "Warnings +/-"], stats.map { s in
+            [Term.bold(s.language), String(s.typed), String(s.other), Format.percent(s.typedShare, digits: 0), Term.bar(s.typedShare ?? 0, width: 8),
+             "\(s.errorsAppeared) / \(s.errorsCleared)", "\(s.warningsAppeared) / \(s.warningsCleared)"]
+        }, align: [.left, .right, .right, .right, .left, .right, .right]))
+        print("")
+        printNote("Typed: key presses in code files. Not typed: characters that arrived by paste, completion, snippet, formatter or an agent; the editor cannot say which. Errors +/-: errors that appeared and cleared in files while you were typing in them, as net changes between pauses.")
         return
     }
     print("In your editor · \(range.from) to \(range.to)")
@@ -625,6 +805,24 @@ func modes() throws {
             ] as [String: Any])
             return
         }
+        if Term.styled {
+            print(Term.title("Your rules"))
+            print("")
+            if rules.overrides.isEmpty && rules.excluded.isEmpty { print(Term.dim("  none")) }
+            let ruleRows = rules.overrides.sorted(by: { $0.key < $1.key }).map { [$0.key, Term.bold(modeName($0.value, rules))] }
+                + rules.excluded.sorted().map { [$0, Term.caution("excluded")] }
+            if !ruleRows.isEmpty { Term.printLines(Term.table(["App", "Measured as"], ruleRows)) }
+            print(Term.section("Defaults", "bundle identifiers; * matches any ending"))
+            for (mode, patterns) in ModeRules.defaultApps { Term.printLines(Term.wrappedRow(mode.name, patterns.joined(separator: ", "), width: 10)) }
+            Term.printLines(Term.wrappedRow("Excluded", ModeRules.defaultExcluded.joined(separator: ", "), width: 10))
+            print(Term.dim("  Any other app is measured as Other."))
+            if !rules.customModes.isEmpty {
+                print(Term.section("Custom modes"))
+                for mode in rules.customModes { print("  \(Term.bold(mode.name))  \(Term.dim("(\(mode.id), \(mode.wordRule.rawValue) rule)"))") }
+            }
+            print(Term.hint("`flurry modes set <app> <mode>` changes an app's mode; `flurry exclude <app>` stops recording in it."))
+            return
+        }
         print("Your rules")
         if rules.overrides.isEmpty && rules.excluded.isEmpty { print("  none") }
         for (app, mode) in rules.overrides.sorted(by: { $0.key < $1.key }) { print("  \(pad(app, 40)) \(modeName(mode, rules))") }
@@ -645,20 +843,20 @@ func modes() throws {
         }
         try store.updateSettings { $0.rules.assign(bundleID: app.bundleID, to: mode) }
         Store.notifySettingsChanged()
-        if json { try emit(["app": app.bundleID, "mode": mode.id]) } else { print("\(app.name) (\(app.bundleID)) is now measured as \(mode.name).") }
+        if json { try emit(["app": app.bundleID, "mode": mode.id]) } else { print(Term.ok("\(app.name) (\(app.bundleID)) is now measured as \(mode.name).")) }
     case "reset":
         guard arguments.count == 2 else { throw CLIError(message: "Usage: flurry modes reset <app>", code: 2) }
         let app = try resolveApp(arguments[1])
         try store.updateSettings { $0.rules.reset(bundleID: app.bundleID) }
         Store.notifySettingsChanged()
-        if json { try emit(["app": app.bundleID, "reset": true]) } else { print("\(app.name) (\(app.bundleID)) is back on the default rule.") }
+        if json { try emit(["app": app.bundleID, "reset": true]) } else { print(Term.ok("\(app.name) (\(app.bundleID)) is back on the default rule.")) }
     case "add":
         guard arguments.count == 2 else { throw CLIError(message: "Usage: flurry modes add <name> [--token]", code: 2) }
         var added: Mode?
         try store.updateSettings { added = $0.rules.addCustomMode(name: arguments[1], wordRule: tokenRule ? .token : .dictionary) }
         guard let added else { throw CLIError(message: "A mode with that name already exists, or the name has no letters.") }
         Store.notifySettingsChanged()
-        if json { try emit(["id": added.id, "name": added.name, "word_rule": added.wordRule.rawValue]) } else { print("Added mode \(added.name) (\(added.id)). Assign apps with `flurry modes set <app> \(added.id)`.") }
+        if json { try emit(["id": added.id, "name": added.name, "word_rule": added.wordRule.rawValue]) } else { print(Term.ok("Added mode \(added.name) (\(added.id)). Assign apps with `flurry modes set <app> \(added.id)`.")) }
     default:
         throw CLIError(message: "Usage: flurry modes [set <app> <mode> | reset <app> | add <name> [--token]]", code: 2)
     }
@@ -670,6 +868,12 @@ func exclude() throws {
         let rules = try store.loadSettings().rules
         if json {
             try emit(["excluded": rules.excluded.sorted(), "default_excluded": ModeRules.defaultExcluded] as [String: Any])
+        } else if Term.styled {
+            print(Term.title("Excluded apps", "nothing is recorded while one is in front"))
+            print("")
+            Term.printLines(Term.wrappedRow("By you", rules.excluded.isEmpty ? Term.dim("none") : rules.excluded.sorted().joined(separator: ", "), width: 12))
+            Term.printLines(Term.wrappedRow("By default", ModeRules.defaultExcluded.joined(separator: ", "), width: 12))
+            print(Term.hint("`flurry exclude <app>` adds an app."))
         } else {
             print("Excluded by you: " + (rules.excluded.isEmpty ? "none" : rules.excluded.sorted().joined(separator: ", ")))
             print("Excluded by default: " + ModeRules.defaultExcluded.joined(separator: ", "))
@@ -679,7 +883,7 @@ func exclude() throws {
     let app = try resolveApp(argument)
     try store.updateSettings { $0.rules.exclude(bundleID: app.bundleID) }
     Store.notifySettingsChanged()
-    if json { try emit(["app": app.bundleID, "excluded": true]) } else { print("\(app.name) (\(app.bundleID)) is excluded: nothing is recorded while it is in front.") }
+    if json { try emit(["app": app.bundleID, "excluded": true]) } else { print(Term.ok("\(app.name) (\(app.bundleID)) is excluded: nothing is recorded while it is in front.")) }
     try noteIfAgentDown(store)
 }
 
@@ -738,7 +942,7 @@ func storeCommand() throws {
             throw CLIError(message: "Nothing deleted.")
         }
         try store.deleteAllData()
-        if json { try emit(["deleted": true]) } else { print("All stored data deleted.") }
+        if json { try emit(["deleted": true]) } else { print(Term.ok("All stored data deleted.")) }
         return
     }
     let inventory = try store.inventory()
@@ -749,6 +953,22 @@ func storeCommand() throws {
                 ["table": $0.table, "holds": $0.explanation, "rows": $0.rows, "first_day": $0.firstDay ?? NSNull(), "last_day": $0.lastDay ?? NSNull()] as [String: Any]
             },
         ] as [String: Any])
+        return
+    }
+    if Term.styled {
+        let size = ByteCountFormatter.string(fromByteCount: Int64(store.sizeOnDisk), countStyle: .file)
+        print(Term.title("Database", size))
+        print("")
+        Term.printLines(Term.wrappedRow("Path", store.url.path, width: 6))
+        for table in inventory {
+            print("")
+            let span = table.rows == 0 ? Term.dim("empty") : Term.dim("\(table.rows) rows, \(table.firstDay ?? "") to \(table.lastDay ?? "")")
+            print("  \(Term.bold(table.title))  \(span)")
+            printNote(table.explanation, dimmed: false)
+        }
+        print("")
+        Term.say(Term.ok("Those tables, plus your settings, are the whole database. No typed text is stored."), hanging: 2)
+        print(Term.hint("Delete everything with `flurry store --delete-all`."))
         return
     }
     print("Database: \(store.url.path) (\(ByteCountFormatter.string(fromByteCount: Int64(store.sizeOnDisk), countStyle: .file)))\n")
@@ -841,9 +1061,9 @@ func extensionCommand() throws {
         try emit(results.map { ["editor": $0.editor, "installed": $0.installed, "detail": $0.detail] as [String: Any] })
     } else {
         for result in results {
-            print(result.installed ? "Installed the Flurry extension in \(result.editor)." : "FAILED to install in \(result.editor): \(result.detail)")
+            print(result.installed ? Term.ok("Installed the Flurry extension in \(result.editor).") : Term.failed("FAILED to install in \(result.editor): \(result.detail)"))
         }
-        print("Restart the editor, or reload its window, for the extension to start.")
+        print(Term.styled ? Term.hint("Restart the editor, or reload its window, for the extension to start.") : "Restart the editor, or reload its window, for the extension to start.")
     }
     if results.contains(where: { !$0.installed }) { throw CLIError(message: "The extension did not install everywhere.") }
 }
@@ -889,10 +1109,21 @@ func linkCommandCLI() throws {
     if json {
         try emit(["link": result.link, "on_path": result.onPath] as [String: Any])
     } else {
-        print("`flurry` is linked at \(result.link).")
-        if !result.onPath { print("That folder is not on your PATH. Add it, or run the command by its full path.") }
+        print(Term.ok("`flurry` is linked at \(result.link)."))
+        if !result.onPath { print(Term.caution("That folder is not on your PATH. Add it, or run the command by its full path.")) }
     }
 }
+
+/// The numbered headings of `flurry setup`. Printed only on a terminal; piped output keeps its
+/// plain lines, so what scripts read does not move.
+func stage(_ number: Int, _ of: Int, _ title: String) {
+    guard Term.styled else { return }
+    let rule = String(repeating: "─", count: max(2, min(Term.contentWidth, 72) - Term.visibleWidth("\(number)/\(of)  \(title)") - 4))
+    print((number > 1 ? "\n" : "") + Term.ember("\(number)/\(of)") + "  " + Term.bold(title) + " " + Term.dim(rule))
+}
+
+/// A blank line before a plain-text paragraph, which a stage heading already provides on a terminal.
+let setupLead = Term.styled ? "" : "\n"
 
 func setup() throws {
     let store = try openStore(mustExist: false)
@@ -900,17 +1131,30 @@ func setup() throws {
     guard let app = locateApp(state) else {
         throw CLIError(message: "Can't find Flurry.app. Build it with `make app`, or install it, then run setup again.")
     }
+    let stages = 8
 
+    if Term.styled { Term.banner("typing stats from real work") }
+    stage(1, stages, "The privacy rules")
     print("Flurry measures how you type. Before it starts, these are its rules:\n")
-    for (index, rule) in PrivacyRules.rules.enumerated() { print("  \(index + 1). \(rule)") }
+    for (index, rule) in PrivacyRules.rules.enumerated() {
+        if Term.styled {
+            var lines = Term.wrap(rule, indent: 5, hanging: 5)
+            lines[0] = "  \(Term.ember("\(index + 1).")) " + String(lines[0].dropFirst(5))
+            Term.printLines(lines)
+        } else {
+            print("  \(index + 1). \(rule)")
+        }
+    }
     print("")
     guard confirm("Do you agree to Flurry measuring your typing under these rules?") else {
         throw CLIError(message: "Setup stopped. Nothing was changed.")
     }
     try store.updateSettings { if $0.consentedAt == nil { $0.consentedAt = Date() } }
     Store.notifySettingsChanged()
+    if Term.styled { print(Term.ok("Rules accepted.")) }
 
-    print("\nStarting \(app.path) …")
+    stage(2, stages, "Starting the app")
+    print(setupLead + Term.step("Starting \(app.path) …"))
     let configuration = NSWorkspace.OpenConfiguration()
     configuration.activates = false
     let launched = DispatchSemaphore(value: 0)
@@ -934,88 +1178,104 @@ func setup() throws {
     guard try waitFor(15, { _ in true }) else {
         throw CLIError(message: "Flurry was launched but its agent did not report in within 15 seconds.")
     }
+    if Term.styled { print(Term.ok("The Flurry agent is running.")) }
+    stage(3, stages, "Input Monitoring")
     if state?.permissionGranted != true {
-        print("\n\(PrivacyRules.inputMonitoringReason)")
-        print("Opening System Settings → Privacy & Security → Input Monitoring. Turn on Flurry there.")
+        print(setupLead + PrivacyRules.inputMonitoringReason)
+        print(Term.step("Opening System Settings → Privacy & Security → Input Monitoring. Turn on Flurry there."))
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
         print(inputMonitoringSteps)
-        print("Waiting for the permission (up to 5 minutes; Ctrl-C to stop) …")
+        print(Term.step("Waiting for the permission (up to 5 minutes; Ctrl-C to stop) …"))
         guard try waitFor(300, { $0.permissionGranted }) else {
             throw CLIError(message: "Input Monitoring was not granted. Flurry stays in its waiting state; run `flurry setup` again when ready.\n\(inputMonitoringSteps)\nIf you did turn it on, macOS may need Flurry to be quit and reopened.")
         }
     }
-    print("Input Monitoring is granted.")
+    print(Term.ok("Input Monitoring is granted."))
 
+    stage(4, stages, "Confirming capture")
     let before = state?.eventsSeen ?? 0
-    print("Type a few keys in any app to confirm capture works (waiting up to 60 seconds) …")
+    print(Term.step("Type a few keys in any app to confirm capture works (waiting up to 60 seconds) …"))
     if try waitFor(60, { $0.eventsSeen > before && $0.tapRunning }) {
-        print("Capture is working.")
+        print(Term.ok("Capture is working."))
     } else {
-        warn("No key event arrived in 60 seconds. Check `flurry status`: capture is NOT confirmed.")
+        warnLoud("No key event arrived in 60 seconds. Check `flurry status`: capture is NOT confirmed.")
     }
 
+    stage(5, stages, "Start at login")
     try store.updateSettings { $0.launchAtLogin = true }
     Store.notifySettingsChanged()
     if try waitFor(10, { $0.loginItemStatus == "enabled" }) {
-        print("Flurry will start at login.")
+        print(Term.ok("Flurry will start at login."))
     } else {
-        warn("Start at login is NOT confirmed. Login item status: \(state?.loginItemStatus ?? "unknown").")
-    }
-    do {
-        let link = try linkCommand(app: app)
-        print("The `flurry` command is linked at \(link.link)." + (link.onPath ? "" : " That folder is not on your PATH yet."))
-    } catch let error as CLIError {
-        warn("The `flurry` command was NOT linked: \(error.message)")
+        warnLoud("Start at login is NOT confirmed. Login item status: \(state?.loginItemStatus ?? "unknown").")
     }
 
+    stage(6, stages, "The flurry command")
+    do {
+        let link = try linkCommand(app: app)
+        Term.say(Term.ok("The `flurry` command is linked at \(link.link).") + (link.onPath ? "" : Term.caution(" That folder is not on your PATH yet.")), hanging: 2)
+    } catch let error as CLIError {
+        warnLoud("The `flurry` command was NOT linked: \(error.message)")
+    }
+
+    stage(7, stages, "The editor extension")
     let editors = installedEditors()
     if editors.isEmpty {
-        print("No VS Code-based editor found, so the editor extension was not installed.")
+        print(Term.dim("No VS Code-based editor found, so the editor extension was not installed."))
     } else if bundledExtension(app) == nil {
-        warn("This build does not include the editor extension, so it was NOT installed.")
-    } else if confirm("\nInstall the Flurry extension in \(editors.map(\.name).joined(separator: " and "))? It reports the language you type in and error counts, never code.") {
+        warnLoud("This build does not include the editor extension, so it was NOT installed.")
+    } else if confirm(setupLead + "Install the Flurry extension in \(editors.map(\.name).joined(separator: " and "))? It reports the language you type in and error counts, never code.") {
         for result in try installEditorExtension(app: app) {
             if result.installed {
-                print("Installed the extension in \(result.editor). Reload its window for it to start.")
+                print(Term.ok("Installed the extension in \(result.editor). Reload its window for it to start."))
             } else {
-                warn("The extension did NOT install in \(result.editor): \(result.detail)")
+                warnLoud("The extension did NOT install in \(result.editor): \(result.detail)")
             }
         }
     } else {
-        print("Skipped the editor extension. `flurry extension` installs it later.")
+        print(Term.dim("Skipped the editor extension. `flurry extension` installs it later."))
     }
 
+    stage(8, stages, "The leaderboard")
     offerSignIn()
 
-    print("\nDone. Click the Flurry item in the menu bar, or run `flurry today`.")
+    if Term.styled {
+        print("\n" + Term.bold("Done. Flurry is set up."))
+        print("")
+        print(Term.step("Click the Flurry item in the menu bar for today at a glance."))
+        print(Term.step("Run \(Term.bold("flurry today")) for your numbers in the terminal."))
+        print(Term.step("Run \(Term.bold("flurry open")) for the dashboard."))
+    } else {
+        print("\nDone. Click the Flurry item in the menu bar, or run `flurry today`.")
+    }
 }
 
 /// The last step of setup: the global board. Signing in is how a person joins it, so this says
 /// what that sends before anything is opened, and Return skips it.
 func offerSignIn() {
     if (try? BoardsFiles().loadCredentials())?.isRegistered == true {
-        print("\nYou are already signed in to the leaderboard.")
+        print(setupLead + Term.ok("You are already signed in to the leaderboard."))
         return
     }
     guard SyncTool.url != nil, isatty(0) != 0, !assumeYes else {
-        print("\nTo join the global leaderboard later: flurry board signin")
+        print(setupLead + Term.dim("To join the global leaderboard later: flurry board signin"))
         return
     }
     print("""
-
-    Join the global leaderboard? Signing in with GitHub or Google puts you on it under a handle
+    \(setupLead)Join the global leaderboard? Signing in with GitHub or Google puts you on it under a handle
     you pick, and sends your daily totals (speed, accuracy, active minutes, word counts) from then
     on. Never what you type. Flurry learns your account's number there and nothing else: no email,
     no name. `flurry board delete-me` removes it all. Press Return to skip.
     """)
     let status = signIn(provider: nil)
-    if status != 0 { warn("Sign-in did NOT finish (status \(status)). Try again any time: flurry board signin") }
+    if status != 0 { warnLoud("Sign-in did NOT finish (status \(status)). Try again any time: flurry board signin") }
 }
 
 func uninstall() throws {
     let store = try openStore(mustExist: false)
     let state = try store.loadAgentState()
     let app = locateApp(state)
+    if Term.styled { print(Term.title("Uninstall Flurry")); print("") }
     print("This will quit Flurry, turn off its login item, delete all local data at \(store.url.path),")
     print(app.map { "and move \($0.path) to the Trash." } ?? "and leave the app alone, because it could not be found.")
     guard confirm("Uninstall Flurry?") else { throw CLIError(message: "Nothing removed.") }
@@ -1028,7 +1288,7 @@ func uninstall() throws {
         let running = NSRunningApplication(processIdentifier: state.pid)
         running?.terminate()
         for _ in 0..<20 where kill(state.pid, 0) == 0 { Thread.sleep(forTimeInterval: 0.25) }
-        if kill(state.pid, 0) == 0 { warn("The agent (pid \(state.pid)) did not quit; quit it from the menu bar.") }
+        if kill(state.pid, 0) == 0 { warnLoud("The agent (pid \(state.pid)) did not quit; quit it from the menu bar.") }
     }
     for suffix in ["", "-wal", "-shm"] {
         let path = store.url.path + suffix
@@ -1038,12 +1298,12 @@ func uninstall() throws {
     if directory.path == Store.dataDirectory.path, (try? FileManager.default.contentsOfDirectory(atPath: directory.path))?.isEmpty == true {
         try FileManager.default.removeItem(at: directory)
     }
-    print("Local data deleted.")
+    print(Term.ok("Local data deleted."))
     if let app {
         try FileManager.default.trashItem(at: app, resultingItemURL: nil)
-        print("Moved \(app.path) to the Trash.")
+        print(Term.ok("Moved \(app.path) to the Trash."))
     }
-    print("To also clear the Input Monitoring entry: tccutil reset ListenEvent app.flurry.Flurry")
+    print(Term.step("To also clear the Input Monitoring entry: tccutil reset ListenEvent app.flurry.Flurry"))
 }
 
 func openDashboard() throws {
@@ -1103,6 +1363,98 @@ flurry: typing stats from real work. Counts and timings only; never what you typ
 Not built yet: flurry update.
 """
 
+/// The same commands as `usage`, in groups, for a terminal. Each entry is the command as typed
+/// and what it does; a command with no description is a continuation of the one above.
+let helpGroups: [(title: String, entries: [(command: String, text: String)])] = [
+    ("Getting started", [
+        ("flurry setup", "Accept the privacy rules, grant the permission, start at login"),
+        ("flurry status", "Is capture running, current mode, permission state"),
+        ("flurry open", "Open the dashboard"),
+        ("flurry link", "Put the flurry command on your PATH"),
+    ]),
+    ("Your numbers", [
+        ("flurry today", "Today's net WPM, accuracy, active, session and blind time, split by mode"),
+        ("flurry week", "7-day summary with peak hours and the costliest letter pairs"),
+        ("flurry report", "Last complete week against the one before, with one tip"),
+        ("flurry report notify [on|off]", "Post that report as a notification once a week, from Monday 09:00"),
+        ("flurry practice", "Letter pairs to practise, and whether practice shows in real work"),
+        ("flurry card [--out <path>] [--dark]", "Write last week's totals as a PNG to share (default flurry-week.png)"),
+        ("flurry keyboards [--days N]", "Speed and accuracy per keyboard and keyboard layout"),
+        ("flurry coach [--days N]", "Shortcuts that would replace long runs of arrow keys and deletes in code"),
+        ("flurry editor [--days N]", "Per-language typing and error changes from the editor extension"),
+    ]),
+    ("Goals and breaks", [
+        ("flurry goal", "Daily goal, today's progress and streak"),
+        ("flurry goal minutes <n>", "Aim for n minutes of active typing a day; `words <n>` for correct words; `off` to clear"),
+        ("flurry breaks [<min>|off]", "Remind you to take a break after that many minutes at the keyboard (10 to 180)"),
+        ("flurry fatigue [on|off]", "Nudge you to take a break when typing slows and corrections rise in a session"),
+    ]),
+    ("Capture", [
+        ("flurry pause [duration]", "Pause capture, for example: flurry pause 1h"),
+        ("flurry resume", "Resume capture"),
+        ("flurry login [on|off]", "Start Flurry at login; with no argument, show the current state"),
+        ("flurry extension", "Install the editor extension in Cursor, VS Code, Windsurf, VSCodium"),
+    ]),
+    ("Modes and apps", [
+        ("flurry modes", "List app-to-mode rules"),
+        ("flurry modes set <app> <mode>", "Measure an app as a mode"),
+        ("flurry modes reset <app>", "Put an app back on its default rule"),
+        ("flurry modes add <name> [--token]", "Add a custom mode"),
+        ("flurry exclude [app]", "Record nothing in an app; with no app, list exclusions"),
+    ]),
+    ("Export and sync", [
+        ("flurry export [hourly|keys|bigrams] [--csv|--json] [--days N]", "Hourly totals, key stats or letter pairs, as CSV or JSON"),
+        ("flurry export activitywatch [--days N] [--out <path>]", "Hourly totals as an ActivityWatch bucket file"),
+        ("flurry sync", "Sync totals between your Macs through a folder: folder <path>, name <label>, now, off"),
+        ("flurry today|week --all-macs", "Add your other Macs' totals from the sync folder, listed per Mac"),
+    ]),
+    ("Leaderboards", [
+        ("flurry board [server <url>|register <handle>|create <name>|join <code>|leave <code>|preview|push|hide on|off|delete-me]",
+         "Opt-in leaderboards; with no argument, show your rankings"),
+    ]),
+    ("Housekeeping", [
+        ("flurry store", "Show exactly what is stored; --delete-all removes it"),
+        ("flurry uninstall", "Remove the app, its login item and all local data"),
+    ]),
+]
+
+/// The usage text for a terminal: groups under headings, commands in bold with their descriptions
+/// in a second column, every line within the terminal's width.
+func styledUsageLines() -> [String] {
+    let column = 38
+    func styleCommand(_ text: String) -> String {
+        text.hasPrefix("flurry ") ? Term.dim("flurry ") + Term.bold(String(text.dropFirst(7))) : Term.bold(text)
+    }
+    var lines: [String] = []
+    lines.append("  " + Term.dim("Counts and timings only; never what you type."))
+    for group in helpGroups {
+        lines.append("")
+        lines.append(Term.ember(Term.bold(group.title)))
+        for entry in group.entries {
+            if entry.command.count < column, Term.contentWidth - 2 - column >= 34 {
+                let described = Term.wrap(entry.text, indent: 0, hanging: 0, width: max(24, Term.contentWidth - 2 - column))
+                lines.append("  " + Term.pad(styleCommand(entry.command), column) + described[0])
+                for more in described.dropFirst() { lines.append("  " + String(repeating: " ", count: column) + more) }
+            } else {
+                // Too long for the column: the command wraps on its own lines, the text sits under it.
+                let wrapped = Term.wrap(entry.command, indent: 2, hanging: 6)
+                for (index, line) in wrapped.enumerated() {
+                    let lead = String(line.prefix(while: { $0 == " " }))
+                    lines.append(lead + (index == 0 ? styleCommand(String(line.dropFirst(lead.count))) : Term.bold(String(line.dropFirst(lead.count)))))
+                }
+                lines += Term.wrap(entry.text, indent: 6, hanging: 6)
+            }
+        }
+    }
+    lines.append("")
+    lines += Term.wrap("Every command accepts --json. Add --yes to skip confirmation prompts.", indent: 2).map {
+        $0.replacingOccurrences(of: "--json", with: Term.bold("--json")).replacingOccurrences(of: "--yes", with: Term.bold("--yes"))
+    }
+    lines.append("")
+    lines.append(Term.dim("Not built yet: flurry update."))
+    return lines
+}
+
 let tokenRule = flag("--token")
 let command = arguments.isEmpty ? "help" : arguments.removeFirst()
 
@@ -1132,22 +1484,35 @@ do {
     case "export": try export()
     case "store": try storeCommand()
     case "setup": try setup()
+    // Prints the banner alone: a way to see which logo this terminal gets.
+    case "logo": Term.banner("typing stats from real work")
     case "uninstall": try uninstall()
     case "open": try openDashboard()
     case "board": exit(try boardCommand())
     case "update":
         throw CLIError(message: "`flurry update` is not built yet: there is no published release or Homebrew cask to update from.", code: 3)
     case "help", "--help", "-h":
-        print(usage)
+        if Term.styled {
+            Term.banner("typing stats from real work")
+            Term.printLines(styledUsageLines())
+        } else {
+            print(usage)
+        }
     default:
-        warn("Unknown command \"\(command)\".\n")
-        warn(usage)
+        if Term.styled, Term.stderrStyled {
+            Term.banner("typing stats from real work")
+            warnLoud("Unknown command \"\(command)\".\n")
+            styledUsageLines().forEach(warn)
+        } else {
+            warn(Term.loudError("Unknown command \"\(command)\".\n"))
+            warn(usage)
+        }
         exit(2)
     }
 } catch let error as CLIError {
-    warn("flurry: \(error.message)")
+    warnLoud("flurry: \(error.message)")
     exit(error.code)
 } catch {
-    warn("flurry: \(error)")
+    warnLoud("flurry: \(error)")
     exit(1)
 }

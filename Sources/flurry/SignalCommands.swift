@@ -29,6 +29,23 @@ func keyboardsCommand() throws {
         ] as [String: Any])
         return
     }
+    if Term.styled {
+        print(Term.title("By keyboard and layout", "\(range.from) to \(range.to)"))
+        print("")
+        guard !rows.isEmpty else {
+            print("  Nothing recorded per keyboard in this period. Typing from before keyboards were detected is not split.")
+            return
+        }
+        let total = rows.reduce(0) { $0 + $1.totals.activeSeconds }
+        Term.printLines(Term.table(["Keyboard", "Layout", "Active", "Speed", "Accuracy", Term.roomForBars ? "Share of active time" : "Share"], rows.map { row in
+            let share = total > 0 ? row.totals.activeSeconds / total : 0
+            return [Term.bold(row.keyboard), row.layoutName, Format.duration(row.totals.activeSeconds), Format.wpm(row.totals.netWPM) + " wpm",
+                    Format.percent(row.totals.accuracy), "\(Term.bar(share, width: 12)) \(Term.dim(Format.percent(share, digits: 0)))"]
+        }, align: [.left, .left, .right, .right, .right, .left]))
+        print("")
+        printNote("Speed is correct words per active minute, over everything typed, code included. With two keyboards attached, keys are told apart by keyboard type; see the README for the limits.")
+        return
+    }
     print("By keyboard and layout · \(range.from) to \(range.to)")
     guard !rows.isEmpty else {
         print("  Nothing recorded per keyboard in this period. Typing from before keyboards were detected is not split.")
@@ -58,6 +75,22 @@ func coachCommand() throws {
             "delete_runs": totals.deleteRuns, "delete_run_keys": totals.deleteRunKeys,
             "tips": lines,
         ] as [String: Any])
+        return
+    }
+    if Term.styled {
+        print(Term.title("Shortcut coach", "\(range.from) to \(range.to)"))
+        print("")
+        if lines.isEmpty {
+            print("  Nothing to suggest: no run of \(KeyRunCounter.minimumLength) or more arrow keys or deletes in coding and terminal apps in this period.")
+            return
+        }
+        for line in lines {
+            var wrapped = Term.wrap(line, indent: 4, hanging: 4)
+            wrapped[0] = "  " + Term.step(String(wrapped[0].dropFirst(4)))
+            Term.printLines(wrapped)
+        }
+        print("")
+        printNote("A long run is \(KeyRunCounter.minimumLength) or more presses in a row, each under a second after the one before, in coding and terminal apps. A held key counts once for each repeat.")
         return
     }
     print("Shortcut coach · \(range.from) to \(range.to)")
@@ -112,6 +145,15 @@ func fatigueCommand() throws {
             "status": (alive ? state?.breakReminderStatus : nil) ?? NSNull(),
             "agent_running": alive, "warning": warning ?? NSNull(),
         ] as [String: Any])
+    } else if Term.styled {
+        print(Term.title("Fatigue nudges"))
+        print("")
+        Term.printLines(Term.wrappedRow("Setting", settingValue(notificationLine(on: settings.fatigueNudges, state, alive: alive), problem: warning != nil), width: 10))
+        if settings.fatigueNudges {
+            print("")
+            printNote("One notification per working session, when the last two of at least four ten-minute windows are 15% slower than the first two and have 1.5 points more backspaces. Windows need 200 characters.")
+        }
+        print(Term.hint("`flurry fatigue on` or `flurry fatigue off` changes it."))
     } else {
         print("Fatigue nudges: \(notificationLine(on: settings.fatigueNudges, state, alive: alive))")
         if settings.fatigueNudges {
@@ -119,7 +161,7 @@ func fatigueCommand() throws {
             print("15% slower than the first two and have 1.5 points more backspaces. Windows need 200 characters.")
         }
     }
-    if let warning, !json { warn(warning) }
+    if let warning, !json { warnLoud(warning) }
 }
 
 /// `flurry report notify [on|off]`: the weekly report as a notification.
@@ -139,6 +181,16 @@ func reportNotifyCommand() throws {
             "last_notified_week": try store.weeklyReportNotifiedWeek() ?? NSNull(),
             "agent_running": alive, "warning": warning ?? NSNull(),
         ] as [String: Any])
+    } else if Term.styled {
+        print(Term.title("Weekly report notification"))
+        print("")
+        Term.printLines(Term.wrappedRow("Setting", settingValue(notificationLine(on: on, state, alive: alive), problem: warning != nil), width: 10))
+        if on {
+            print("")
+            printNote("Posted once a week, the first time Flurry is running on or after Monday 09:00. Clicking it opens the dashboard.")
+            if let week = try store.weeklyReportNotifiedWeek() { print(Term.dim("  Last posted in the week of \(week).")) }
+        }
+        print(Term.hint("`flurry report notify on` or `flurry report notify off` changes it."))
     } else {
         print("Weekly report notification: \(notificationLine(on: on, state, alive: alive))")
         if on {
@@ -146,5 +198,5 @@ func reportNotifyCommand() throws {
             if let week = try store.weeklyReportNotifiedWeek() { print("Last posted in the week of \(week).") }
         }
     }
-    if let warning, !json { warn(warning) }
+    if let warning, !json { warnLoud(warning) }
 }

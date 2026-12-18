@@ -51,7 +51,7 @@ public struct MenuBarPanelView: View {
     @ObservedObject var model: PanelModel
     let actions: PanelActions
 
-    public static let width: CGFloat = 320
+    public static let width: CGFloat = 340
 
     public init(model: PanelModel, actions: PanelActions) {
         self.model = model
@@ -65,22 +65,20 @@ public struct MenuBarPanelView: View {
 
             if let prompt = Self.setupPrompt(s.status) {
                 // Nothing can be measured yet, so say what to do instead of showing empty numbers.
-                Text(prompt).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(prompt).font(.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
                 Button(action: actions.setUp) {
                     Text("Set up Flurry").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(InverseButtonStyle())
             }
 
             if !s.today.isEmpty {
-            HStack(alignment: .center, spacing: 16) {
+            HStack(alignment: .bottom, spacing: 12) {
                 hero(s)
-                Divider().frame(height: 54)
-                VStack(alignment: .leading, spacing: 8) {
-                    sideStat(Format.percent(s.today.accuracy), label: "accuracy", symbol: "scope")
+                VStack(alignment: .trailing, spacing: 5) {
+                    sideStat(Format.percent(s.today.accuracy), label: "accurate")
                         .help("Share of typed characters you did not delete.")
-                    sideStat(Format.duration(s.today.activeSeconds), label: "typing time", symbol: "clock")
+                    sideStat(Format.duration(s.today.activeSeconds), label: "typing")
                         .help("Time actually spent typing today. Pauses longer than a few seconds are left out.")
                 }
             }
@@ -90,7 +88,7 @@ public struct MenuBarPanelView: View {
             if s.today.isEmpty {
                 if Self.setupPrompt(s.status) == nil {
                 Text(Self.emptyMessage(s.status))
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
@@ -113,18 +111,19 @@ public struct MenuBarPanelView: View {
 
             if s.blindSeconds > 0 {
                 Label("\(Format.duration(s.blindSeconds)) today could not be measured: a password field or secure input hid your keys.", systemImage: "eye.slash")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(s.notes, id: \.self) { note in
                 Label(note, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    .font(.caption).foregroundStyle(Brand.emberText).fixedSize(horizontal: false, vertical: true)
             }
 
-            Divider()
             controls(s.status)
         }
-        .padding(16)
+        .padding(18)
         .frame(width: Self.width)
+        .foregroundStyle(Brand.text)
+        .background(Brand.panel)
     }
 
     /// What to tell someone who has not finished setting up, or nil once capture can run.
@@ -156,20 +155,22 @@ public struct MenuBarPanelView: View {
         let codeOnly = s.live == nil && split.sentences.isEmpty && !split.code.isEmpty
         let isLive = s.live != nil
         let value = codeOnly ? Format.linesPerMinute(split.code.linesPerMinute) : Format.wpm(s.live?.netWPM ?? split.sentences.netWPM)
-        let caption = isLive ? "right now" : (codeOnly ? "today, lines of code" : "today, in sentences")
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value)
-                    .font(.system(size: 46, weight: .bold, design: .rounded)).monospacedDigit()
-                    .contentTransition(.numericText())
-                Text(codeOnly ? "lines/min" : "wpm").font(.title3.weight(.medium)).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 5) {
-                if isLive {
-                    Circle().fill(.green).frame(width: 6, height: 6)
+        let caption = isLive ? "right now" : (codeOnly ? "today, in code" : "today, in sentences")
+        return HStack(alignment: .lastTextBaseline, spacing: 8) {
+            Text(value)
+                .font(Brand.display(72)).kerning(-2.5)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
+            VStack(alignment: .leading, spacing: 1) {
+                Text(codeOnly ? "lines/min" : "wpm")
+                HStack(spacing: 5) {
+                    if isLive {
+                        Circle().fill(Brand.good).frame(width: 6, height: 6)
+                    }
+                    Text(caption).foregroundStyle(isLive ? Brand.text : Brand.muted)
                 }
-                Text(caption).font(.caption).foregroundStyle(isLive ? .primary : .secondary)
             }
+            .font(.callout).foregroundStyle(Brand.muted)
         }
         .help(codeOnly
             ? "Return presses per minute of typing in code."
@@ -177,44 +178,49 @@ public struct MenuBarPanelView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func sideStat(_ value: String, label: String, symbol: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol).font(.callout).foregroundStyle(.secondary).frame(width: 16)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(value).font(.system(size: 16, weight: .semibold, design: .rounded)).monospacedDigit()
-                Text(label).font(.caption2).foregroundStyle(.secondary)
-            }
+    private func sideStat(_ value: String, label: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(value).font(Brand.figures(13, weight: .semibold))
+            Text(label).font(.caption).foregroundStyle(Brand.muted)
         }
+        .fixedSize()
     }
 
     /// One compact line for the daily goal, over a thin bar of today's progress.
     private func goalLine(_ goal: GoalStatus) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 5) {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
                 Image(systemName: goal.isMet ? "checkmark.circle.fill" : "target")
-                    .foregroundStyle(goal.isMet ? Color.green : Color.secondary)
+                    .foregroundStyle(goal.isMet ? Brand.good : Brand.muted)
                 Text(goal.line).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
             }
-            .font(.caption)
-            GoalBar(fraction: goal.fraction, met: goal.isMet).frame(height: 3)
+            .font(.callout)
+            GoalBar(fraction: goal.fraction, met: goal.isMet).frame(height: 5)
         }
+        .padding(12)
+        .background(Brand.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .help(goal.goal.kind == .activeMinutes
             ? "Minutes of active typing today against your daily goal. The streak counts days in a row the goal was met."
             : "Correct words in sentences today against your daily goal; code does not count. The streak counts days in a row the goal was met.")
     }
 
     private func sectionLabel(_ text: String) -> some View {
-        Text(text.uppercased()).font(.system(size: 10, weight: .semibold)).kerning(0.5).foregroundStyle(.tertiary)
+        Text(text).font(.caption).foregroundStyle(Brand.muted)
     }
 
     // MARK: - Pieces
 
     private func statusRow(_ status: PanelSnapshot.Status) -> some View {
         let (color, text) = Self.describe(status)
-        return HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 9, height: 9)
-            Text(text).font(.subheadline.weight(.medium)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        return HStack(spacing: 0) {
+            HStack(spacing: 7) {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text(text).font(.callout.weight(.semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Brand.chip, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             Spacer(minLength: 0)
         }
     }
@@ -237,48 +243,50 @@ public struct MenuBarPanelView: View {
         let hours = byHour.filter { $0.value.activeSeconds >= 1 }.keys
         let first = min(hours.min() ?? 9, 9)
         let last = max(hours.max() ?? 18, 18)
+        let peak = byHour.max { $0.value.activeSeconds < $1.value.activeSeconds }?.key
         return Chart(first...last, id: \.self) { hour in
-            BarMark(x: .value("Hour", hour), y: .value("Minutes", (byHour[hour]?.activeSeconds ?? 0) / 60), width: .fixed(13))
-                .foregroundStyle(Color.accentColor.gradient)
+            BarMark(x: .value("Hour", hour), y: .value("Minutes", (byHour[hour]?.activeSeconds ?? 0) / 60), width: .fixed(14))
+                .foregroundStyle(hour == peak ? Brand.ember : Brand.bar)
                 .cornerRadius(3)
         }
         .chartXScale(domain: (Double(first) - 0.6)...(Double(last) + 0.6))
         .chartXAxis {
             // The last hour is left unlabelled: its label would run off the edge.
             AxisMarks(values: Array(stride(from: first, to: last, by: 3))) { value in
-                AxisValueLabel { Text(String(format: "%02d", value.as(Int.self) ?? 0)) }
+                AxisValueLabel { Text(String(format: "%02d", value.as(Int.self) ?? 0)).font(Brand.figures(10)).foregroundStyle(Brand.muted) }
             }
         }
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 2)) { _ in
-                AxisGridLine().foregroundStyle(.quaternary)
-                AxisValueLabel()
+                AxisGridLine().foregroundStyle(Brand.line)
+                AxisValueLabel().font(Brand.figures(10)).foregroundStyle(Brand.muted)
             }
         }
-        .frame(height: 70)
+        .frame(height: 74)
     }
 
     private func modeRows(_ rows: [(mode: Mode, totals: Totals)]) -> some View {
         let longest = max(rows.map(\.totals.activeSeconds).max() ?? 1, 1)
-        return Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+        return Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
             ForEach(rows.prefix(4), id: \.mode.id) { row in
                 GridRow {
-                    Text(row.mode.name)
+                    Text(row.mode.name).font(.callout)
                     GeometryReader { geometry in
-                        Capsule()
-                            .fill(ModeStyle.color(row.mode.id).opacity(0.8))
-                            .frame(width: max(4, geometry.size.width * row.totals.activeSeconds / longest))
-                            .frame(maxHeight: .infinity, alignment: .center)
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Brand.track)
+                            Capsule()
+                                .fill(ModeStyle.color(row.mode.id))
+                                .frame(width: max(4, geometry.size.width * row.totals.activeSeconds / longest))
+                        }
                     }
                     .frame(height: 6)
-                    Text(Format.duration(row.totals.activeSeconds)).foregroundStyle(.secondary)
+                    Text(Format.duration(row.totals.activeSeconds)).font(Brand.figures(11)).foregroundStyle(Brand.muted)
                         .gridColumnAlignment(.trailing)
-                    Text(Format.speed(row.totals, rule: row.mode.wordRule)).gridColumnAlignment(.trailing)
+                    Text(Format.speed(row.totals, rule: row.mode.wordRule)).font(Brand.figures(11, weight: .semibold))
+                        .gridColumnAlignment(.trailing)
                 }
             }
         }
-        .font(.callout)
-        .monospacedDigit()
     }
 
     @ViewBuilder private func controls(_ status: PanelSnapshot.Status) -> some View {
@@ -287,25 +295,25 @@ public struct MenuBarPanelView: View {
             case .notSetUp, .needsPermission:
                 EmptyView()
             case .paused:
-                Button("Resume", action: actions.resume)
+                Button("Resume", action: actions.resume).buttonStyle(QuietButtonStyle())
             default:
-                Button("Pause", action: actions.pause)
-                Button("1 hour", action: actions.pauseForAnHour)
+                Button("Pause", action: actions.pause).buttonStyle(QuietButtonStyle())
+                Button("1 hour", action: actions.pauseForAnHour).buttonStyle(QuietButtonStyle())
+                    .help("Pause for one hour")
             }
             Spacer(minLength: 0)
-            Button("Dashboard", action: actions.openDashboard)
+            Button("Dashboard", action: actions.openDashboard).buttonStyle(InverseButtonStyle())
             Menu {
                 Button("What We Store…", action: actions.openStore)
                 Divider()
                 Button("Quit Flurry", action: actions.quit)
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: "ellipsis.circle").foregroundStyle(Brand.muted)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
         }
-        .controlSize(.small)
     }
 }
 
@@ -317,8 +325,8 @@ struct GoalBar: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.gray.opacity(0.25))
-                Capsule().fill(met ? Color.green : Color.accentColor)
+                Capsule().fill(Brand.line)
+                Capsule().fill(met ? Brand.good : Brand.ember)
                     .frame(width: max(0, geometry.size.width * min(1, max(0, fraction))))
             }
         }

@@ -128,7 +128,7 @@ public struct BoardsView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Boards").font(.title2.weight(.semibold))
+                Text("Boards").pageTitle()
                 Spacer()
                 if let cache = model.cache {
                     Text("Updated \(Self.time.string(from: cache.fetchedAt))").font(.caption).foregroundStyle(.secondary)
@@ -329,7 +329,7 @@ struct SignInControls: View {
                         .frame(maxWidth: 220)
                         .onSubmit(take)
                     Button("Join the global board", action: take)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(InverseButtonStyle())
                         .disabled(model.busy != nil || !Boards.isValidHandle(handle))
                 }
                 Text("Public: 3 to 24 letters, digits, _ or -.").font(.caption).foregroundStyle(.secondary)
@@ -337,9 +337,9 @@ struct SignInControls: View {
         } else {
             HStack(spacing: 10) {
                 Button("Sign in with GitHub") { model.signIn("github") }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(InverseButtonStyle())
                 Button("Sign in with Google") { model.signIn("google") }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(InverseButtonStyle())
             }
             .disabled(model.busy != nil)
         }
@@ -358,20 +358,22 @@ struct SignInBanner: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Label("Join the global leaderboard", systemImage: "trophy")
-                    .font(.headline)
-                Spacer()
+            HStack(alignment: .center, spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Join the global board").font(.headline)
+                    Text("Only daily totals are sent, under a handle you pick: never what you type, and no email or name.")
+                        .font(.callout)
+                        .foregroundStyle(Brand.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                if !model.needsHandle { SignInControls(model: model) }
                 Button("Not now") { dismissed = true }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Brand.muted)
                     .disabled(model.busy != nil)
             }
-            Text("Sign in to be ranked on weekly speed, accuracy and consistency. Only daily totals are sent, under a handle you pick: never what you type, and no email or name.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            SignInControls(model: model)
+            if model.needsHandle { SignInControls(model: model) }
             if let busy = model.busy {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
@@ -385,10 +387,12 @@ struct SignInBanner: View {
                     .textSelection(.enabled)
             }
         }
-        .padding(14)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.10))
-        .overlay(alignment: .bottom) { Divider() }
+        .foregroundStyle(Brand.text)
+        .background(Brand.surface)
+        .overlay(alignment: .bottom) { Rectangle().fill(Brand.line).frame(height: 1) }
     }
 }
 
@@ -406,7 +410,7 @@ private struct RankRow: View {
             if isYou {
                 Text("You").font(.caption2.weight(.semibold))
                     .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Color.accentColor.opacity(0.25), in: Capsule())
+                    .background(Brand.emberWash, in: Capsule())
             }
             Spacer()
             Text("\(Int(minutes.rounded())) min").font(.caption).monospacedDigit().foregroundStyle(.secondary)
@@ -414,7 +418,7 @@ private struct RankRow: View {
         }
         .padding(.vertical, 5)
         .padding(.horizontal, 8)
-        .background(isYou ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .background(isYou ? Brand.chip : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 
@@ -427,7 +431,7 @@ private struct CommandLine_: View {
             .textSelection(.enabled)
             .padding(.vertical, 4)
             .padding(.horizontal, 8)
-            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 5))
+            .background(Brand.chip, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
 

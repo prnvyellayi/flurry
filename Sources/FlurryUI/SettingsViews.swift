@@ -49,7 +49,7 @@ struct AppsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Apps & modes").font(.title2.weight(.semibold))
+            Text("Apps & modes").pageTitle()
 
             Card(title: "Capture") {
                 HStack {
@@ -164,7 +164,7 @@ struct StoreView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("What we store").font(.title2.weight(.semibold))
+            Text("What we store").pageTitle()
 
             Card(title: "The rules") {
                 PrivacyRulesList()
@@ -272,9 +272,9 @@ public struct OnboardingView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
-                Image(systemName: "keyboard").font(.system(size: 30)).foregroundStyle(Color.accentColor)
+                FlurryMark(size: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Before Flurry measures anything").font(.title2.weight(.semibold))
+                    Text("Before Flurry measures anything").font(Brand.display(24)).kerning(-0.6)
                     Text("It counts how you type. It never keeps what you type.").foregroundStyle(.secondary)
                 }
             }

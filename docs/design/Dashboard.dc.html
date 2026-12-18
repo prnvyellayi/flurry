@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flurry dashboard, Overview</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B1220;font-family:-apple-system,'SF Pro Text',Geist,system-ui,sans-serif;color:#F4F7FB}
+button{font:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #FF6A3D;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 1040px; box-sizing: border-box; display: grid; grid-template-columns: 228px 1fr; background: #0B1220; color: #F4F7FB; font-size: 14px">
+
+  <!-- sidebar -->
+  <div style="background: #0E1627; border-right: 1px solid #1E2A44; padding: 20px 14px; display: flex; flex-direction: column; justify-content: space-between">
+    <div style="display: flex; flex-direction: column; gap: 22px">
+      <div style="display: flex; align-items: center; gap: 6px; padding: 0 6px">
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 9px; padding: 0 6px">
+        <svg width="28" height="28" viewBox="0 0 64 64" role="img" aria-label="Flurry"><rect width="64" height="64" rx="15" fill="#F4F7FB"/><g transform="skewX(-16) translate(15 0)"><rect x="6" y="30" width="6" height="16" rx="3" fill="#0B1220"/><rect x="16" y="22" width="6" height="24" rx="3" fill="#0B1220"/><rect x="26" y="12" width="6" height="34" rx="3" fill="#FF6A3D"/><rect x="36" y="26" width="6" height="20" rx="3" fill="#0B1220"/><rect x="46" y="18" width="6" height="28" rx="3" fill="#0B1220"/></g></svg>
+        <span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 21px; letter-spacing: -0.02em">flurry</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <sc-for list="{{ nav }}" as="n" hint-placeholder-count="7">
+          <button style="display: flex; align-items: center; gap: 10px; border: 0; text-align: left; padding: 0 10px; min-height: 36px; border-radius: 8px; font-size: 14px; font-weight: {{ n.weight }}; background: {{ n.bg }}; color: {{ n.fg }}">
+            <span style="width: 6px; height: 6px; border-radius: 50%; background: {{ n.dot }}"></span>{{ n.label }}
+          </button>
+        </sc-for>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 12px; background: #131C30; border: 1px solid #24304A; border-radius: 12px">
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: #3FCB7E"></span>Capturing</div>
+      <div style="font-size: 12px; line-height: 1.4; color: #9FB0CC">Coding in Cursor. Counts only: no text is kept.</div>
+      <button style="border: 1px solid #2A3854; background: transparent; color: #F4F7FB; border-radius: 8px; min-height: 32px; font-size: 13px">Pause <span style="color: #9FB0CC">⌃⌥⌘P</span></button>
+    </div>
+  </div>
+
+  <!-- content -->
+  <div style="padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; min-width: 0">
+
+    <div style="display: flex; align-items: center; gap: 16px; padding: 12px 16px; background: #131C30; border: 1px solid #24304A; border-radius: 14px">
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+        <div style="font-weight: 600">Join the global board</div>
+        <div style="font-size: 13px; color: #9FB0CC">Only daily totals are sent, under a handle you pick. No email, no name.</div>
+      </div>
+      <button style="border: 0; background: #F4F7FB; color: #0B1220; border-radius: 9px; padding: 0 14px; min-height: 36px; font-weight: 600; font-size: 13px">Sign in with GitHub</button>
+      <button style="border: 0; background: #F4F7FB; color: #0B1220; border-radius: 9px; padding: 0 14px; min-height: 36px; font-weight: 600; font-size: 13px">Sign in with Google</button>
+      <button style="border: 0; background: transparent; color: #9FB0CC; min-height: 36px; font-size: 13px">Not now</button>
+    </div>
+
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 4px">
+      <h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 34px; letter-spacing: -0.03em">Overview</h1>
+      <div style="display: flex; align-items: center; gap: 10px">
+        <button style="border: 1px solid #2A3854; background: #131C30; color: #F4F7FB; border-radius: 9px; padding: 0 12px; min-height: 34px; font-size: 13px">All modes ▾</button>
+        <div style="display: flex; padding: 3px; background: #131C30; border: 1px solid #24304A; border-radius: 10px; gap: 2px">
+          <button style="border: 0; background: transparent; color: #9FB0CC; border-radius: 7px; padding: 0 12px; min-height: 28px; font-size: 13px">Today</button>
+          <button aria-pressed="true" style="border: 0; background: #F4F7FB; color: #0B1220; border-radius: 7px; padding: 0 12px; min-height: 28px; font-size: 13px; font-weight: 600">7 days</button>
+          <button style="border: 0; background: transparent; color: #9FB0CC; border-radius: 7px; padding: 0 12px; min-height: 28px; font-size: 13px">30 days</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- hero row -->
+    <div style="display: grid; grid-template-columns: 1.7fr 1fr; gap: 16px">
+      <div style="background: #131C30; border: 1px solid #24304A; border-radius: 18px; padding: 22px 24px; display: flex; gap: 24px; align-items: stretch">
+        <div style="display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-width: 210px">
+          <div style="font-size: 13px; color: #9FB0CC">Speed in sentences</div>
+          <div style="display: flex; align-items: baseline; gap: 8px">
+            <div style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 104px; line-height: 0.82; letter-spacing: -0.045em">71</div>
+            <div style="font-size: 18px; color: #9FB0CC">wpm</div>
+          </div>
+          <div style="font-size: 12px; line-height: 1.4; color: #9FB0CC">Correct words per active minute.<br>Same as the week before.</div>
+        </div>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px">
+          <svg viewBox="0 0 420 120" preserveAspectRatio="none" style="width: 100%; height: 120px" role="img" aria-label="Net speed by day: 73, 70, 71, 69, 70, 71 and 74 words per minute">
+            <line x1="0" y1="30" x2="420" y2="30" stroke="#24304A" stroke-width="1"/><line x1="0" y1="75" x2="420" y2="75" stroke="#24304A" stroke-width="1"/>
+            <polygon points="10,48 77,66 143,60 210,72 277,66 343,60 410,42 410,120 10,120" fill="#FF6A3D" opacity="0.14"/>
+            <polyline points="10,48 77,66 143,60 210,72 277,66 343,60 410,42" fill="none" stroke="#FF6A3D" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+            <circle cx="410" cy="42" r="6" fill="#FF6A3D" stroke="#131C30" stroke-width="3"/>
+          </svg>
+          <div style="display: flex; justify-content: space-between; font-family: 'Geist Mono', monospace; font-size: 11px; color: #9FB0CC"><span>Tue 8</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span><span>Mon 14 · 74</span></div>
+        </div>
+      </div>
+
+      <div style="background: #131C30; border: 1px solid #24304A; border-radius: 18px; padding: 22px 24px; display: flex; align-items: center; gap: 20px">
+        <svg width="118" height="118" viewBox="0 0 120 120" role="img" aria-label="Daily goal: 30 of 30 minutes"><circle cx="60" cy="60" r="50" fill="none" stroke="#24304A" stroke-width="12"/><circle cx="60" cy="60" r="50" fill="none" stroke="#3FCB7E" stroke-width="12" stroke-linecap="round"/><text x="60" y="58" text-anchor="middle" font-family="Bricolage Grotesque, sans-serif" font-weight="800" font-size="34" fill="#F4F7FB">30</text><text x="60" y="78" text-anchor="middle" font-size="12" fill="#9FB0CC">of 30 min</text></svg>
+        <div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+          <div style="font-size: 13px; color: #9FB0CC">Daily goal</div>
+          <div style="font-size: 20px; font-weight: 600; color: #3FCB7E">Met today</div>
+          <div style="display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; padding: 5px 10px; background: #2A1A12; border-radius: 999px; font-size: 13px; font-weight: 600; color: #FF8A63">24-day streak</div>
+          <button style="align-self: flex-start; border: 0; background: transparent; color: #9FB0CC; padding: 0; min-height: 24px; font-size: 12px; text-decoration: underline">Change goal</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- tiles -->
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+      <sc-for list="{{ tiles }}" as="t" hint-placeholder-count="4">
+        <div style="background: #131C30; border: 1px solid #24304A; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+          <div style="font-size: 13px; color: #9FB0CC">{{ t.label }}</div>
+          <div style="display: flex; align-items: baseline; gap: 6px"><div style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 40px; line-height: 1; letter-spacing: -0.03em">{{ t.value }}</div><div style="font-size: 13px; color: #9FB0CC">{{ t.unit }}</div></div>
+          <div style="font-size: 12px; color: #9FB0CC">{{ t.note }}</div>
+        </div>
+      </sc-for>
+    </div>
+
+    <!-- charts -->
+    <div style="display: grid; grid-template-columns: 1fr 1.25fr; gap: 16px">
+      <div style="background: #131C30; border: 1px solid #24304A; border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline"><div style="font-weight: 600">Active minutes by hour</div><div style="font-size: 12px; color: #9FB0CC">peak 72 min at 10:00</div></div>
+        <div style="display: flex; align-items: flex-end; gap: 4px; height: 150px; border-bottom: 1px solid #24304A">
+          <sc-for list="{{ hours }}" as="h" hint-placeholder-count="24">
+            <div style="flex: 1; height: {{ h.h }}; background: {{ h.c }}; border-radius: 3px 3px 0 0"></div>
+          </sc-for>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-family: 'Geist Mono', monospace; font-size: 11px; color: #9FB0CC"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+      </div>
+
+      <div style="background: #131C30; border: 1px solid #24304A; border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+        <div style="font-weight: 600">By mode</div>
+        <div style="display: flex; flex-direction: column; gap: 11px">
+          <sc-for list="{{ modes }}" as="m" hint-placeholder-count="6">
+            <div style="display: flex; align-items: center; gap: 12px; font-size: 13px">
+              <div style="display: flex; align-items: center; gap: 8px; width: 96px"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{ m.c }}"></span>{{ m.name }}</div>
+              <div style="width: 58px; font-family: 'Geist Mono', monospace; font-size: 12px; color: #9FB0CC">{{ m.t }}</div>
+              <div style="flex: 1; height: 8px; background: #0B1220; border-radius: 4px"><div style="width: {{ m.w }}; height: 8px; background: {{ m.c }}; border-radius: 4px"></div></div>
+              <div style="width: 106px; text-align: right; font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 600">{{ m.v }}</div>
+              <div style="width: 48px; text-align: right; font-family: 'Geist Mono', monospace; font-size: 12px; color: #9FB0CC">{{ m.a }}</div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+
+    <!-- coach -->
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+      <div style="background: #131C30; border: 1px solid #24304A; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 12px; font-weight: 600; color: #FF8A63">Peak hours</div>
+        <div style="font-size: 14px; line-height: 1.45">You type sentences 19% faster between 11:00 and 13:00: 84 wpm against your usual 71.</div>
+      </div>
+      <div style="background: #131C30; border: 1px solid #24304A; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 12px; font-weight: 600; color: #FF8A63">Costliest pair</div>
+        <div style="font-size: 14px; line-height: 1.45">Slips on “th” cost you 55s last week. Type that pair slowly a few times a day.</div>
+      </div>
+      <div style="background: #131C30; border: 1px solid #24304A; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 12px; font-weight: 600; color: #FF8A63">Shortcut coach</div>
+        <div style="font-size: 14px; line-height: 1.45">205 long arrow runs. ⌥← and ⌥→ jump a word, ⌘← and ⌘→ a line.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const nav = ['Overview', 'Keyboard', 'Letter pairs', 'Practice', 'Apps & modes', 'Boards', 'What we store'].map((label, i) => ({
+      label, weight: i === 0 ? 600 : 400, bg: i === 0 ? '#1B2742' : 'transparent', fg: i === 0 ? '#F4F7FB' : '#C3CFE2', dot: i === 0 ? '#FF6A3D' : '#3A4A6B'
+    }));
+    const tiles = [
+      { label: 'Speed in code', value: '8.1', unit: 'lines/min', note: 'Return presses per active minute' },
+      { label: 'Accuracy', value: '95.7', unit: '%', note: '4,305 of 99,002 characters deleted' },
+      { label: 'Active typing', value: '4h 37m', unit: '', note: 'Pauses over 3 s are left out' },
+      { label: 'Correction cost', value: '3m', unit: 'per hour', note: 'Backspacing and retyping' }
+    ];
+    const hv = [0, 0, 0, 0, 0, 0, 0, 0, 0, 26, 50, 72, 0, 17, 47, 10, 32, 24, 0, 0, 0, 0, 0, 0];
+    const hours = hv.map((v) => ({ h: Math.max(Math.round((v / 72) * 100), 2) + '%', c: v === 72 ? '#FF6A3D' : v ? '#6F86B3' : '#24304A' }));
+    const modes = [
+      { name: 'Coding', t: '1h 26m', w: '100%', c: '#B44BD8', v: '7.9 lines/min', a: '94.5%' },
+      { name: 'Prose', t: '1h 16m', w: '88%', c: '#3B82F6', v: '79 wpm', a: '96.6%' },
+      { name: 'Chat', t: '49m', w: '57%', c: '#E8863A', v: '69 wpm', a: '96.5%' },
+      { name: 'Prompting', t: '43m', w: '50%', c: '#6D5BE8', v: '64 wpm', a: '94.6%' },
+      { name: 'Browser', t: '16m', w: '19%', c: '#1FA6B8', v: '63 wpm', a: '96.7%' },
+      { name: 'Terminal', t: '4m', w: '5%', c: '#3FA75B', v: '11.8 lines/min', a: '94.7%' }
+    ];
+    return { nav, tiles, hours, modes };
+  }
+}
+</script>
+</body>
+</html>

@@ -23,7 +23,11 @@ func cardCommand() throws {
             "shows": ["active_seconds", "sentence_net_wpm", "code_lines_per_minute", "accuracy", "share_of_active_time_by_mode", "dates"],
         ] as [String: Any])
     } else {
-        print("Wrote \(url.path): \(card.week.from) to \(card.week.to).")
-        print("It shows active time, speed in sentences and code, accuracy and the split by mode. No keys, letter pairs, app names or hours.")
+        Term.say(Term.ok("Wrote \(url.path): \(card.week.from) to \(card.week.to)."), hanging: 2)
+        if Term.styled {
+            printNote("It shows active time, speed in sentences and code, accuracy and the split by mode. No keys, letter pairs, app names or hours.")
+        } else {
+            print("It shows active time, speed in sentences and code, accuracy and the split by mode. No keys, letter pairs, app names or hours.")
+        }
     }
 }

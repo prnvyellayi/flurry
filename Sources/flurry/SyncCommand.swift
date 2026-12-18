@@ -22,10 +22,10 @@ private func resultJSON(_ result: FolderSync.Result) -> [String: Any] {
 }
 
 private func printResult(_ result: FolderSync.Result) {
-    print("Wrote this Mac's \(result.written) hourly rows.")
-    if result.read.isEmpty { print("No other Mac's file was read.") }
-    for mac in result.read { print("Read \(mac.label): \(mac.rows) hourly rows\(mac.lastDay.map { ", up to \($0)" } ?? "").") }
-    for refusal in result.refused { warn("REFUSED \(refusal)") }
+    print(Term.ok("Wrote this Mac's \(result.written) hourly rows."))
+    if result.read.isEmpty { print(Term.dim("No other Mac's file was read.")) }
+    for mac in result.read { print(Term.ok("Read \(mac.label): \(mac.rows) hourly rows\(mac.lastDay.map { ", up to \($0)" } ?? "").")) }
+    for refusal in result.refused { warnLoud("REFUSED \(refusal)") }
 }
 
 func syncCommand() throws {
@@ -42,6 +42,25 @@ func syncCommand() throws {
                 "last_error": state.lastError ?? NSNull(), "refused": state.lastRefused,
                 "other_macs": macs.map { ["machine": $0.machine, "label": $0.label, "rows": $0.rows, "last_day": $0.lastDay ?? NSNull()] as [String: Any] },
             ] as [String: Any])
+        } else if Term.styled {
+            print(Term.title("Sync"))
+            print("")
+            guard let folder = state.folder else {
+                Term.say(Term.step("Sync is off. Choose a folder with `flurry sync folder <path>`."), hanging: 2)
+                return
+            }
+            let width = 13
+            Term.printLines(Term.wrappedRow("Sync folder", folder, width: width))
+            print(Term.row("This Mac", "\(Term.bold(state.label))  \(Term.dim("(\(SyncFile.fileName(machine: state.machineID)))"))", width: width))
+            print(Term.row("Last sync", state.lastSuccess.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? Term.caution("never"), width: width))
+            if macs.isEmpty { print(Term.row("Other Macs", Term.dim("none read yet"), width: width)) }
+            for (index, mac) in macs.enumerated() {
+                print(Term.row(index == 0 ? "Other Macs" : "", "\(Term.bold(mac.label)): \(mac.rows) hourly rows\(mac.lastDay.map { ", up to \($0)" } ?? "")", width: width))
+            }
+            print(Term.hint("The agent syncs every 15 minutes while it runs. See all Macs with `flurry today --all-macs`."))
+            if let error = state.lastError { warnLoud("The last sync FAILED: \(error)") }
+            for refusal in state.lastRefused { warnLoud("REFUSED \(refusal)") }
+            return
         } else {
             guard let folder = state.folder else {
                 print("Sync is off. Choose a folder with `flurry sync folder <path>`.")
@@ -68,7 +87,7 @@ func syncCommand() throws {
             object["folder"] = path
             try emit(object)
         } else {
-            print("Syncing through \(path).")
+            Term.say(Term.step("Syncing through \(path)."), hanging: 2)
             printResult(result)
         }
     case "name":
@@ -77,7 +96,7 @@ func syncCommand() throws {
         }
         let state = try store.updateSyncState { $0.label = label }
         if json { try emit(["label": label]) } else {
-            print("This Mac is now \"\(label)\"." + (state.folder == nil ? "" : " Other Macs see the name after the next sync."))
+            Term.say(Term.ok("This Mac is now \"\(label)\"." + (state.folder == nil ? "" : " Other Macs see the name after the next sync.")), hanging: 2)
         }
     case "now":
         guard arguments.count == 1 else { throw CLIError(message: syncUsage, code: 2) }
@@ -91,8 +110,8 @@ func syncCommand() throws {
         if json {
             try emit(["on": false, "own_file_left_in_folder": left ?? NSNull()] as [String: Any])
         } else {
-            print("Sync is off. Everything read from other Macs was deleted from this Mac.")
-            if let left { print("This Mac's file is still in the folder, so your other Macs keep counting it. Delete it to stop that: \(left)") }
+            Term.say(Term.ok("Sync is off. Everything read from other Macs was deleted from this Mac."), hanging: 2)
+            if let left { Term.say(Term.caution("This Mac's file is still in the folder, so your other Macs keep counting it. Delete it to stop that: \(left)")) }
         }
     default:
         throw CLIError(message: syncUsage, code: 2)
@@ -139,6 +158,30 @@ func addAllMacs(_ object: inout [String: Any], _ store: Store, _ range: DayRange
 func printAllMacs(_ store: Store, _ range: DayRange, own byMode: [String: Totals], _ rules: ModeRules) throws {
     guard allMacs else { return }
     let rows = try macRows(store, range, own: byMode)
+    if Term.styled {
+        print(Term.section("All Macs"))
+        if try store.syncState().folder == nil {
+            Term.say("  Sync is off, so only this Mac is known. Choose a folder with `flurry sync folder <path>`.")
+        } else if rows.count == 1 {
+            Term.say("  No other Mac has been read from the sync folder yet.")
+        }
+        var combined: [String: Totals] = [:]
+        func cells(_ totals: Totals, _ byMode: [String: Totals]) -> [String] {
+            guard !totals.isEmpty else { return ["no typing in this period", "", "", ""] }
+            let split = splitByRule(byMode, rules)
+            return [split.sentences.isEmpty ? Term.dim("–") : Format.wpm(split.sentences.netWPM) + " wpm",
+                    split.code.isEmpty ? Term.dim("–") : Format.linesPerMinute(split.code.linesPerMinute) + " lines/min",
+                    Format.percent(totals.accuracy), Format.duration(totals.activeSeconds)]
+        }
+        var tableRows: [[String]] = []
+        for row in rows {
+            combined.merge(row.byMode, uniquingKeysWith: +)
+            tableRows.append([Term.bold(row.label) + (row.thisMac ? Term.dim(" (this Mac)") : "")] + cells(sum(row.byMode), row.byMode))
+        }
+        tableRows.append([Term.bold("Total")] + cells(sum(combined), combined))
+        Term.printLines(Term.table(["Mac", "Sentences", "Code", "Accuracy", "Active"], tableRows, align: [.left, .right, .right, .right, .right]))
+        return
+    }
     print("\nAll Macs")
     if try store.syncState().folder == nil {
         print("  Sync is off, so only this Mac is known. Choose a folder with `flurry sync folder <path>`.")

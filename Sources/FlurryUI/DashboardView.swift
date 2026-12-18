@@ -45,7 +45,7 @@ public struct DashboardView: View {
     public var body: some View {
         HStack(spacing: 0) {
             sidebar
-            Divider()
+            Rectangle().fill(Brand.line).frame(width: 1)
             VStack(alignment: .leading, spacing: 0) {
                 if let error = model.errorMessage {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -60,35 +60,45 @@ public struct DashboardView: View {
                 }
                 ScrollView {
                     content
-                        .padding(24)
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 24)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            .background(Brand.ground)
         }
-        .frame(minWidth: 860, minHeight: 600)
+        .foregroundStyle(Brand.text)
+        .frame(minWidth: 980, minHeight: 600)
     }
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
+            FlurryLockup(height: 26).padding(.horizontal, 8).padding(.top, 6).padding(.bottom, 16)
             ForEach(DashboardSection.allCases) { item in
+                let selected = section == item
                 Button {
                     section = item
                 } label: {
-                    Label(item.rawValue, systemImage: item.symbol)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 6)
-                        .padding(.horizontal, 10)
-                        .background(section == item ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                        .contentShape(Rectangle())
+                    HStack(spacing: 9) {
+                        Image(systemName: item.symbol).frame(width: 18)
+                            .foregroundStyle(selected ? Brand.emberText : Brand.muted)
+                        Text(item.rawValue).fontWeight(selected ? .semibold : .regular)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 7)
+                    .padding(.horizontal, 10)
+                    .background(selected ? Brand.chip : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
             Spacer()
             CaptureStatusBadge(agent: model.agent)
         }
         .padding(12)
-        .frame(width: 190)
-        .background(.quaternary.opacity(0.35))
+        .frame(width: 200)
+        .background(Brand.sidebar)
     }
 
     @ViewBuilder private var content: some View {
@@ -114,14 +124,22 @@ struct CaptureStatusBadge: View {
         if !agent.permissionGranted { return ("Waiting for permission", .orange) }
         if agent.paused { return ("Paused", .orange) }
         if agent.lastError != nil { return ("Error: see flurry status", .red) }
-        return ("Capturing", .green)
+        return ("Capturing", Brand.good)
     }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Circle().fill(status.color).frame(width: 8, height: 8)
-            Text(status.text).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 7) {
+                Circle().fill(status.color).frame(width: 8, height: 8)
+                Text(status.text).font(.callout.weight(.semibold))
+            }
+            Text("Counts and timings only. No text is kept.").font(.caption).foregroundStyle(Brand.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Brand.line))
     }
 }
 
@@ -134,7 +152,7 @@ struct SectionHeader: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.title2.weight(.semibold))
+            Text(title).pageTitle()
             Spacer()
             if showsModeFilter {
                 Picker("Mode", selection: $model.modeFilter) {
@@ -162,22 +180,22 @@ struct StatTile: View {
     var prominent = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label).font(.caption).foregroundStyle(Brand.muted)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(value)
-                    .font(.system(size: prominent ? 40 : 26, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                Text(unit).font(.callout).foregroundStyle(.secondary)
+                    .font(Brand.display(prominent ? 36 : 26)).kerning(prominent ? -1 : -0.6)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text(unit).font(.callout).foregroundStyle(Brand.muted).lineLimit(1)
             }
             if !note.isEmpty {
-                Text(note).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
+                Text(note).font(.caption2).foregroundStyle(Brand.muted).lineLimit(2)
             }
         }
-        .padding(14)
+        .padding(15)
         // Fills the row's height, so tiles whose notes wrap do not stand taller than their neighbours.
-        .frame(maxWidth: .infinity, minHeight: prominent ? 104 : 84, maxHeight: .infinity, alignment: .topLeading)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+        .frame(maxWidth: .infinity, minHeight: prominent ? 104 : 88, maxHeight: .infinity, alignment: .topLeading)
+        .cardSurface()
     }
 }
 
@@ -190,16 +208,31 @@ struct Card<Content: View>: View {
             Text(title).font(.headline)
             content
         }
-        .padding(16)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+        .cardSurface()
+    }
+}
+
+extension View {
+    /// What every card stands on: the surface colour, a hairline edge, a soft corner.
+    func cardSurface(radius: CGFloat = 16) -> some View {
+        background(Brand.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Brand.line))
+    }
+}
+
+extension Text {
+    /// The name of a section, at the top of its page.
+    func pageTitle() -> some View {
+        font(Brand.display(30)).kerning(-0.9).foregroundStyle(Brand.text)
     }
 }
 
 struct EmptyNote: View {
     let text: String
     var body: some View {
-        Text(text).font(.callout).foregroundStyle(.secondary).padding(.vertical, 8)
+        Text(text).font(.callout).foregroundStyle(Brand.muted).padding(.vertical, 8)
     }
 }
 
@@ -232,33 +265,48 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: 16) {
             SectionHeader(title: "Overview", model: model)
 
-            GoalCard(model: model)
-
             if let blindNote, t.isEmpty {
-                Label(blindNote, systemImage: "eye.slash").font(.callout).foregroundStyle(.secondary)
+                Label(blindNote, systemImage: "eye.slash").font(.callout).foregroundStyle(Brand.muted)
             }
             if t.isEmpty {
+                GoalCard(model: model)
                 EmptyNote(text: "No typing recorded for this period.")
             } else {
                 // Sentences are scored in words and code in lines; a mode filter picks one of them.
                 let filtered = model.filteredRule
                 let split = model.byMode.splitByRule()
-                HStack(spacing: 12) {
-                    if filtered != .token {
-                        StatTile(label: "Speed in sentences", value: Format.wpm((filtered == nil ? split.sentences : t).netWPM), unit: "wpm",
-                                 note: "Correct words per active minute; a word you fixed counts", prominent: true)
-                    }
-                    if filtered == .token || (filtered == nil && !split.code.isEmpty) {
-                        StatTile(label: "Speed in code", value: Format.linesPerMinute((filtered == nil ? split.code : t).linesPerMinute), unit: "lines/min",
+                // The number the page leads with: sentences, unless only code was typed or asked for.
+                let leadInLines = filtered == .token || (filtered == nil && split.sentences.isEmpty && !split.code.isEmpty)
+                HStack(alignment: .top, spacing: 14) {
+                    SpeedHero(
+                        label: leadInLines ? "Speed in code" : "Speed in sentences",
+                        value: leadInLines ? Format.linesPerMinute((filtered == nil ? split.code : t).linesPerMinute)
+                                           : Format.wpm((filtered == nil ? split.sentences : t).netWPM),
+                        unit: leadInLines ? "lines/min" : "wpm",
+                        note: leadInLines ? "Return presses per active minute." : "Correct words per active minute. A word you fixed counts.",
+                        // The days are scored in lines only under a code filter.
+                        days: (filtered == .token) == leadInLines ? model.speedByDay.map { entry in
+                            (day: entry.day, speed: (leadInLines ? entry.totals.linesPerMinute : entry.totals.netWPM) ?? 0)
+                        } : []
+                    )
+                    .layoutPriority(1)
+                    GoalCard(model: model).frame(width: 256)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 14) {
+                    if !leadInLines, filtered == nil, !split.code.isEmpty {
+                        StatTile(label: "Speed in code", value: Format.linesPerMinute(split.code.linesPerMinute), unit: "lines/min",
                                  note: "Return presses per active minute", prominent: true)
                     }
                     StatTile(label: "Accuracy", value: Format.percent(t.accuracy),
                              note: "\(t.deleted) of \(t.chars) characters deleted", prominent: true)
                     StatTile(label: "Active typing", value: Format.duration(t.activeSeconds),
                              note: "Pauses over \(String(format: "%g", model.settings.gapThreshold)) s are left out", prominent: true)
+                    StatTile(label: "Correction cost", value: t.correctionSecondsPerHour.map { Format.duration($0) } ?? "–",
+                             unit: "per hour", note: "Backspacing and retyping", prominent: true)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 12) {
+                HStack(spacing: 14) {
                     StatTile(label: "Gross speed", value: Format.wpm(t.grossWPM), unit: "wpm",
                              note: "All keystrokes ÷ 5, code included")
                     // Bursts of code have no meaningful words per minute.
@@ -266,8 +314,6 @@ struct OverviewView: View {
                         StatTile(label: "Median burst in sentences", value: Format.wpm(model.medianBurstWPM), unit: "wpm",
                                  note: "Net speed of a typical burst of sentences")
                     }
-                    StatTile(label: "Correction cost", value: t.correctionSecondsPerHour.map { Format.duration($0) } ?? "–",
-                             unit: "per hour", note: "Backspacing and retyping")
                     StatTile(label: "Rhythm spread", value: rhythmLabel,
                              note: "Lower is steadier")
                     StatTile(label: "Working session", value: t.sessionSeconds > 0 ? Format.duration(t.sessionSeconds) : "–",
@@ -275,7 +321,7 @@ struct OverviewView: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 if let blindNote {
-                    Label(blindNote, systemImage: "eye.slash").font(.callout).foregroundStyle(.secondary)
+                    Label(blindNote, systemImage: "eye.slash").font(.callout).foregroundStyle(Brand.muted)
                 }
                 CallNoteLine(totals: t)
 
@@ -292,38 +338,25 @@ struct OverviewView: View {
                 }
 
                 Card(title: "Active minutes by hour of day") {
+                    let peakHour = model.byHour.max { $0.value.activeSeconds < $1.value.activeSeconds }?.key
                     Chart(0..<24, id: \.self) { hour in
                         BarMark(
                             x: .value("Hour", hour),
                             y: .value("Minutes", (model.byHour[hour]?.activeSeconds ?? 0) / 60),
                             width: .fixed(16)
                         )
-                        .foregroundStyle(Color.accentColor)
-                        .cornerRadius(2)
+                        .foregroundStyle(hour == peakHour ? Brand.ember : Brand.bar)
+                        .cornerRadius(3)
                     }
                     .chartXScale(domain: -0.5...23.5)
                     .chartXAxis { AxisMarks(values: Array(stride(from: 0, through: 21, by: 3))) { value in
-                        AxisValueLabel { Text(Format.hour(value.as(Int.self) ?? 0)) }
-                        AxisGridLine()
+                        AxisValueLabel { Text(Format.hour(value.as(Int.self) ?? 0)).foregroundStyle(Brand.muted) }
+                    } }
+                    .chartYAxis { AxisMarks { _ in
+                        AxisGridLine().foregroundStyle(Brand.line)
+                        AxisValueLabel().foregroundStyle(Brand.muted)
                     } }
                     .frame(height: 150)
-                }
-
-                if model.speedByDay.count > 1 {
-                    // Code is scored in lines per minute, sentences in net words per minute.
-                    let inLines = filtered == .token
-                    let unit = inLines ? "Lines per minute" : "Net WPM"
-                    Card(title: inLines ? "Lines per minute by day" : "Net speed in sentences by day") {
-                        Chart(model.speedByDay, id: \.day) { entry in
-                            let speed = (inLines ? entry.totals.linesPerMinute : entry.totals.netWPM) ?? 0
-                            LineMark(x: .value("Day", String(entry.day.suffix(5))), y: .value(unit, speed))
-                                .foregroundStyle(Color.accentColor)
-                            PointMark(x: .value("Day", String(entry.day.suffix(5))), y: .value(unit, speed))
-                                .foregroundStyle(Color.accentColor)
-                        }
-                        .chartXAxis { AxisMarks(preset: .aligned, values: .automatic(desiredCount: 8)) }
-                        .frame(height: 150)
-                    }
                 }
 
                 if model.modeFilter == nil {
@@ -344,6 +377,7 @@ struct GoalCard: View {
     @ObservedObject var model: DashboardModel
 
     private static let offTag = "off"
+    @State private var editing = false
 
     /// The target a kind starts at when the person picks it, and the size of one stepper click.
     private static func defaults(_ kind: DailyGoal.Kind) -> (target: Int, step: Int) {
@@ -371,24 +405,42 @@ struct GoalCard: View {
     }
 
     var body: some View {
-        Card(title: "Daily goal") {
+        VStack(alignment: .leading, spacing: 12) {
             if let status = model.goal {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(status.progress)").font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit()
-                    Text("of \(status.goal.target) \(status.goal.kind == .activeMinutes ? "minutes of active typing" : "correct words in sentences") today")
-                        .foregroundStyle(.secondary)
-                    if status.isMet {
-                        Label("Met", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                HStack(spacing: 16) {
+                    GoalRing(status: status).frame(width: 96, height: 96)
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("Daily goal").font(.caption).foregroundStyle(Brand.muted)
+                        Text(status.isMet ? "Met today" : "\(max(status.goal.target - status.progress, 0)) to go")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(status.isMet ? Brand.good : Brand.text)
+                        Text(status.streak > 0 ? status.streakText : "No streak yet")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(status.streak > 0 ? Brand.emberText : Brand.muted)
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(status.streak > 0 ? Brand.emberWash : Brand.chip, in: Capsule())
                     }
-                    Spacer()
-                    Label(status.streak > 0 ? status.streakText : "No streak yet", systemImage: "flame")
-                        .foregroundStyle(status.streak > 0 ? Color.orange : Color.secondary)
                 }
-                GoalBar(fraction: status.fraction, met: status.isMet).frame(height: 6)
             } else {
-                EmptyNote(text: "No daily goal. Pick one below to track progress and a streak.")
+                Text("Daily goal").font(.headline)
+                Text("No daily goal. Set one to track progress and a streak.")
+                    .font(.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 12) {
+            Spacer(minLength: 0)
+            Button(model.settings.dailyGoal == nil ? "Set a goal" : "Change goal") { editing = true }
+                .buttonStyle(QuietButtonStyle())
+                .popover(isPresented: $editing, arrowEdge: .bottom) { editor.padding(16).frame(width: 340) }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .cardSurface()
+    }
+
+    /// The controls that set or clear the goal, shown from the card's button.
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Daily goal").font(.headline)
+            VStack(alignment: .leading, spacing: 12) {
                 Picker("Goal", selection: kindBinding) {
                     Text("Off").tag(Self.offTag)
                     Text("Active minutes").tag(DailyGoal.Kind.activeMinutes.rawValue)
@@ -396,20 +448,100 @@ struct GoalCard: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 280)
                 if let goal = model.settings.dailyGoal {
                     Stepper(value: targetBinding(goal), in: DailyGoal.targetRange(goal.kind), step: Self.defaults(goal.kind).step) {
                         Text("\(goal.target) \(goal.kind == .activeMinutes ? "minutes" : "words") a day").monospacedDigit()
                     }
                     .fixedSize()
                 }
-                Spacer()
             }
             if model.settings.dailyGoal != nil {
                 Text("The streak counts days in a row on which the goal as it is now was met. While today's goal is not met yet, it runs through yesterday. Words are correct words in sentences; code does not count.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+/// Today's progress toward the goal as a ring, with the count in the middle.
+struct GoalRing: View {
+    let status: GoalStatus
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Brand.line, lineWidth: 11)
+            Circle().trim(from: 0, to: min(1, max(0, status.fraction)))
+                .stroke(status.isMet ? Brand.good : Brand.ember, style: StrokeStyle(lineWidth: 11, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: 0) {
+                Text("\(status.progress)").font(Brand.display(28)).kerning(-0.8).lineLimit(1).minimumScaleFactor(0.5)
+                Text("of \(status.goal.target) \(status.goal.kind == .activeMinutes ? "min" : "words")")
+                    .font(.caption2).foregroundStyle(Brand.muted).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Daily goal: \(status.progress) of \(status.goal.target)")
+    }
+}
+
+/// The number the Overview leads with, and how it moved day by day.
+struct SpeedHero: View {
+    let label: String
+    let value: String
+    let unit: String
+    let note: String
+    /// Oldest first. Fewer than two days draws no line.
+    let days: [(day: String, speed: Double)]
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 20) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(label).font(.callout).foregroundStyle(Brand.muted)
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Text(value).font(Brand.display(88)).kerning(-3.5).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(unit).font(.title3).foregroundStyle(Brand.muted)
+                }
+                Text(note).font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(width: 200, alignment: .leading)
+            if days.count > 1 {
+                let low = days.map(\.speed).min() ?? 0
+                let high = days.map(\.speed).max() ?? 1
+                let pad = max((high - low) * 0.6, high * 0.08, 1)
+                Chart(days, id: \.day) { entry in
+                    let x = String(entry.day.suffix(5))
+                    AreaMark(x: .value("Day", x), yStart: .value("Floor", max(low - pad, 0)), yEnd: .value(unit, entry.speed))
+                        .foregroundStyle(Brand.ember.opacity(0.14))
+                    LineMark(x: .value("Day", x), y: .value(unit, entry.speed))
+                        .foregroundStyle(Brand.ember)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    if entry.day == days.last?.day {
+                        PointMark(x: .value("Day", x), y: .value(unit, entry.speed))
+                            .foregroundStyle(Brand.ember).symbolSize(70)
+                            .annotation(position: .top, spacing: 4) {
+                                Text(String(format: entry.speed < 20 ? "%.1f" : "%.0f", entry.speed))
+                                    .font(Brand.figures(11, weight: .semibold)).foregroundStyle(Brand.text)
+                            }
+                    }
+                }
+                .chartYScale(domain: max(low - pad, 0)...(high + pad))
+                .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) { _ in
+                    AxisGridLine().foregroundStyle(Brand.line)
+                    AxisValueLabel().font(Brand.figures(10)).foregroundStyle(Brand.muted)
+                } }
+                // Only the ends are named: seven dates do not fit under a line this short.
+                .chartXAxis { AxisMarks(preset: .aligned, values: [String(days[0].day.suffix(5)), String(days[days.count - 1].day.suffix(5))]) { _ in
+                    AxisValueLabel().font(Brand.figures(10)).foregroundStyle(Brand.muted)
+                } }
+                .frame(minWidth: 150, maxWidth: .infinity, minHeight: 130, maxHeight: 150)
+                .accessibilityLabel("\(label) by day")
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .cardSurface(radius: 18)
     }
 }
 
@@ -435,6 +567,8 @@ struct LastWeekCard: View {
                 }
                 if let tip = report.tip {
                     Label(tip.text, systemImage: "lightbulb")
+                        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Brand.chip, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .padding(.top, 4).fixedSize(horizontal: false, vertical: true)
                 }
                 if let shareCard { ShareCardButton(card: shareCard).padding(.top, 4) }

@@ -21,7 +21,7 @@ func exportActivityWatchCommand() throws {
     if json {
         try emit(["path": url.path, "bucket": ActivityWatchExport.bucketID, "events": rows.count, "from": range.from, "to": range.to] as [String: Any])
     } else {
-        print("Wrote \(url.path): \(rows.count) events in bucket \(ActivityWatchExport.bucketID), \(range.from) to \(range.to).")
-        print("Import it in ActivityWatch with: curl -X POST -H 'Content-Type: application/json' --data-binary @\(url.lastPathComponent) http://localhost:5600/api/0/import")
+        Term.say(Term.ok("Wrote \(url.path): \(rows.count) events in bucket \(ActivityWatchExport.bucketID), \(range.from) to \(range.to)."), hanging: 2)
+        Term.say(Term.step("Import it in ActivityWatch with: curl -X POST -H 'Content-Type: application/json' --data-binary @\(url.lastPathComponent) http://localhost:5600/api/0/import"), hanging: 2)
     }
 }

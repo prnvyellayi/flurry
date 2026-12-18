@@ -62,13 +62,21 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         }
         let (dot, text) = title()
         let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        let string = NSMutableAttributedString(string: "● ", attributes: [.foregroundColor: dot, .font: font])
-        string.append(NSAttributedString(string: text, attributes: [.font: font]))
+        let string = NSAttributedString(string: " " + text, attributes: [.font: font])
         if item.button?.attributedTitle != string {
             item.button?.attributedTitle = string
         }
+        // The mark's bars stand where the dot stood, in the mode's colour. Grey states use the
+        // menu bar's own colour, so they read on any wallpaper.
+        if dot != glyphColor {
+            glyphColor = dot
+            item.button?.image = Brand.menuBarGlyph(dot == .systemGray ? nil : dot)
+            item.button?.imagePosition = .imageLeading
+        }
         if popover.isShown { refreshPanelLive() }
     }
+
+    private var glyphColor: NSColor?
 
     private func title() -> (NSColor, String) {
         let state = capture.state
@@ -85,12 +93,12 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
     static func color(_ modeID: String) -> NSColor {
         switch modeID {
-        case "prose": return .systemBlue
-        case "coding": return .systemPurple
-        case "terminal": return .systemGreen
-        case "prompting": return .systemIndigo
-        case "chat": return .systemOrange
-        case "browser": return .systemTeal
+        case "prose": return NSColor(srgbRed: 0x3B / 255, green: 0x82 / 255, blue: 0xF6 / 255, alpha: 1)
+        case "coding": return NSColor(srgbRed: 0xB4 / 255, green: 0x4B / 255, blue: 0xD8 / 255, alpha: 1)
+        case "terminal": return NSColor(srgbRed: 0x3F / 255, green: 0xA7 / 255, blue: 0x5B / 255, alpha: 1)
+        case "prompting": return NSColor(srgbRed: 0x6D / 255, green: 0x5B / 255, blue: 0xE8 / 255, alpha: 1)
+        case "chat": return NSColor(srgbRed: 0xE8 / 255, green: 0x86 / 255, blue: 0x3A / 255, alpha: 1)
+        case "browser": return NSColor(srgbRed: 0x1F / 255, green: 0xA6 / 255, blue: 0xB8 / 255, alpha: 1)
         case "other": return .systemGray
         default: return .systemPink
         }
