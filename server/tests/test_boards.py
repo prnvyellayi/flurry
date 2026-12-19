@@ -942,6 +942,39 @@ class PageAndCaching(OverHTTP):
         self.assertEqual(self.raw("/stats/")[0], 404)
         self.assertEqual(self.raw("/stats.html/x")[0], 404)
 
+    def test_the_privacy_guide_and_permission_pages_are_served(self):
+        pages = {"/privacy": b"The rules", "/guide": b"Setup in three steps", "/help/permission": b"Turning on Input Monitoring"}
+        for path, heading in pages.items():
+            status, headers, body = self.raw(path)
+            self.assertEqual(status, 200, path)
+            self.assertTrue(headers["Content-Type"].startswith("text/html"), path)
+            self.assertIn(heading, body, path)
+            self.assertIn(b'rel="icon"', body, path)
+            self.assertNotIn(b"http://", body.replace(b"http://www.w3.org", b""), path)
+            self.assertNotIn(b"<script", body, path)
+            self.assertEqual(self.raw(path + "/")[0], 404, path)
+        self.assertEqual(self.raw("/help")[0], 404)
+        self.assertEqual(self.raw("/help/other")[0], 404)
+        self.assertEqual(self.raw("/privacy.html")[0], 404)
+
+    def test_every_page_has_the_same_navigation(self):
+        for path in ("/", "/stats", "/privacy", "/guide", "/help/permission"):
+            body = self.raw(path)[2]
+            for link in (b'href="/stats"', b'href="/guide"', b'href="/privacy"', b"github.com/prnvyellayi/flurry"):
+                self.assertIn(link, body, path)
+            self.assertNotIn(b"skewX", body, path)           # the old five bars are gone
+
+    def test_the_favicon_is_served_as_svg(self):
+        status, headers, body = self.raw("/favicon.svg")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "image/svg+xml")
+        self.assertIn(b"<svg", body)
+
+    def test_environment_files_are_never_served(self):
+        for path in ("/.env.local", "/.env", "/../.env.local", "/%2e%2e/.env.local", "/fonts/../.env.local"):
+            status, _, body = self.raw(path)
+            self.assertEqual(status, 404, path)
+
     def test_fonts_are_served_when_the_page_is(self):
         status, headers, body = self.raw("/fonts/geist.woff2")
         self.assertEqual(status, 200)

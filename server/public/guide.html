@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flurry · Guide</title>
+<meta name="description" content="Install Flurry, set it up in three steps, and every command grouped by what it does.">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  @font-face { font-family: "Bricolage Grotesque"; src: url(/fonts/bricolage.woff2) format("woff2"); font-weight: 500 800; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Geist"; src: url(/fonts/geist.woff2) format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Geist Mono"; src: url(/fonts/geist-mono.woff2) format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
+
+  :root {
+    color-scheme: light;
+    --navy: #0B1220; --navy-2: #131C30; --navy-3: #1B2742; --navy-line: #2A3854;
+    --paper: #F4F7FB; --white: #FFFFFF; --mist: #E1E8F2; --mist-2: #E6ECF5; --mist-3: #EDF1F7; --rule: #D5DDEA;
+    --orange: #FF6A3D; --orange-ink: #B93A15;
+    --ink-2: #3A475E; --ink-3: #51607A;
+    --on-navy: #C3CFE2; --on-navy-2: #9FB0CC;
+    --display: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+    --sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --gutter: clamp(16px, 4vw, 32px);
+    --focus: var(--orange-ink);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--navy); font-family: var(--sans); font-size: 16px; line-height: 1.5; overflow-x: hidden; }
+  a { color: inherit; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  h1, h2, h3, p, ol, ul, dl, dd, pre { margin: 0; }
+  ol, ul { padding: 0; list-style: none; }
+  a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .dark { --focus: var(--orange); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding-inline: var(--gutter); position: relative; }
+  code, .mono { font-family: var(--mono); }
+
+  .hero { background: var(--navy); color: var(--paper); }
+  .nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand span { font-family: var(--display); font-weight: 800; font-size: 24px; letter-spacing: -0.02em; }
+  .nav ul { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; font-size: 15px; color: var(--on-navy); }
+  .nav ul a { display: inline-block; padding: 6px 0; }
+  .nav ul a[aria-current="page"] { color: #fff; font-weight: 500; box-shadow: inset 0 -2px 0 var(--orange); }
+
+  .doc { padding-block: 48px 40px; display: flex; flex-direction: column; gap: 44px; max-width: 760px; }
+  .kicker { font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
+  h1.title { font-family: var(--display); font-weight: 800; font-size: clamp(38px, 8vw, 52px); line-height: 1; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+  .intro { display: flex; flex-direction: column; gap: 14px; }
+  .lede { font-size: 19px; line-height: 1.5; color: var(--ink-2); max-width: 60ch; }
+  section.part { display: flex; flex-direction: column; gap: 14px; border-top: 3px solid var(--navy); padding-top: 18px; }
+  section.part.hot { border-top-color: var(--orange); }
+  h2 { font-family: var(--display); font-weight: 700; font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; }
+  h3 { font-size: 16px; font-weight: 600; }
+  main p, main li, main dd { line-height: 1.6; color: var(--ink-2); }
+  main p a, main li a, main dd a { color: var(--orange-ink); text-decoration: underline; }
+  main p, main li, main dd, main dt { overflow-wrap: anywhere; }
+  ul.points { display: flex; flex-direction: column; gap: 10px; padding-left: 20px; list-style: disc; }
+  ul.points li::marker { color: var(--orange-ink); }
+  ol.steps { display: flex; flex-direction: column; gap: 14px; counter-reset: s; }
+  ol.steps li { display: grid; grid-template-columns: 36px 1fr; gap: 14px; align-items: start; counter-increment: s; }
+  ol.steps li::before { content: counter(s); width: 36px; height: 36px; border-radius: 50%; background: var(--navy); color: var(--paper); font-family: var(--mono); font-weight: 600; display: grid; place-items: center; }
+  ol.steps li > div { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; min-width: 0; }
+  ol.steps strong { color: var(--navy); font-weight: 600; }
+  code { background: var(--mist); color: var(--navy); border-radius: 6px; padding: 1px 6px; font-size: 0.9em; overflow-wrap: anywhere; }
+  .cmd { background: var(--navy-2); border: 1px solid var(--navy-line); border-radius: 12px; padding: 14px 16px; font-family: var(--mono); font-size: 14px; color: var(--paper); overflow-x: auto; max-width: 100%; white-space: pre; }
+  .cmd .prompt { color: var(--on-navy-2); user-select: none; }
+  .note { background: var(--white); border: 1px solid var(--rule); border-left: 4px solid var(--orange); border-radius: 12px; padding: 14px 16px; }
+  .note p { color: var(--ink-2); }
+  dl.cmds { display: flex; flex-direction: column; }
+  dl.cmds > div { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 4px 20px; padding: 11px 0; border-bottom: 1px solid var(--rule); }
+  dl.cmds > div:last-child { border-bottom: 0; }
+  dl.cmds dt { font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--navy); }
+  dl.cmds dd { font-size: 15px; }
+  .more { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 12px; background: var(--navy); color: var(--paper); font-weight: 600; font-size: 15px; }
+  .btn:hover { background: var(--navy-3); text-decoration: none; }
+  .btn.alt { background: var(--mist); color: var(--navy); }
+  .btn.alt:hover { background: var(--rule); }
+
+  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding-block: 12px 56px; font-size: 14px; color: var(--ink-3); }
+  footer ul { display: flex; gap: 20px; }
+  footer a { text-decoration: underline; }
+
+  @media (max-width: 560px) {
+    dl.cmds > div { grid-template-columns: minmax(0, 1fr); }
+    .lede { font-size: 17px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+
+<header class="hero dark">
+  <div class="wrap">
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="/">
+        <svg width="34" height="34" viewBox="0 0 120 120" role="img" aria-label="Flurry logo"><rect x="9" y="20" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="9" y="12" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="9" y="72" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="9" y="64" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="63" y="72" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="63" y="64" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="63" y="20" width="48" height="44" rx="11" fill="#B93A15"/><rect x="63" y="4" width="48" height="44" rx="11" fill="#FF6A3D"/></svg>
+        <span>flurry</span>
+      </a>
+      <ul>
+        <li><a href="/">Global board</a></li>
+        <li><a href="/stats">Stats</a></li>
+        <li><a href="/guide" aria-current="page">Guide</a></li>
+        <li><a href="/privacy">Privacy</a></li>
+        <li><a href="https://github.com/prnvyellayi/flurry">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap doc">
+    <div class="intro">
+      <p class="kicker">Guide</p>
+      <h1 class="title">Using Flurry</h1>
+      <p class="lede">Install it, run setup once, then everything is a short command in Terminal. Flurry needs macOS 14 or later.</p>
+    </div>
+
+    <section class="part" aria-labelledby="install">
+      <h2 id="install">Install</h2>
+      <p>Paste this into Terminal. It installs Flurry to /Applications and runs <code>flurry setup</code>.</p>
+      <div class="cmd"><span class="prompt">$ </span>curl -fsSL https://flurry-boards.vercel.app/install.sh | sh</div>
+    </section>
+
+    <section class="part hot" aria-labelledby="setup">
+      <h2 id="setup">Setup in three steps</h2>
+      <ol class="steps">
+        <li><div><strong>Accept the rules</strong><span>Flurry counts keys and timings and never what you type. <a href="/privacy">The rules in full</a>.</span></div></li>
+        <li><div><strong>Sign in to join the board</strong><span>Pick GitHub or Google, then a handle. Only daily totals are sent.</span></div></li>
+        <li><div><strong>Turn on Input Monitoring</strong><span>System Settings opens. Turn on Flurry in the list. <a href="/help/permission">Step by step</a>.</span></div></li>
+      </ol>
+      <p>Setup then confirms capture works, starts Flurry at login and puts the <code>flurry</code> command on your PATH. To repair a broken install, run <code>flurry setup</code> again.</p>
+    </section>
+
+    <section class="part" aria-labelledby="keys">
+      <h2 id="keys">Good to know</h2>
+      <ul class="points">
+        <li><code>--full</code> on <code>flurry today</code> and <code>flurry week</code> shows every figure, not the short view.</li>
+        <li>Every command accepts <code>--json</code>. Add <code>--yes</code> to skip confirmation prompts.</li>
+        <li><code>flurry help all</code> lists every command; <code>flurry help</code> shows the short list.</li>
+        <li><code>&#8963;&#8997;&#8984;K</code> (control, option, command, K) opens the menu bar panel from anywhere, which helps when the menu bar is too full to show Flurry.</li>
+        <li><code>&#8963;&#8997;&#8984;P</code> pauses and resumes measuring from anywhere.</li>
+      </ul>
+    </section>
+
+    <section class="part" aria-labelledby="look">
+      <h2 id="look">Look</h2>
+      <dl class="cmds">
+      <div><dt>flurry today</dt><dd>Today's net WPM, accuracy, active time, session and blind time, split by mode.</dd></div>
+      <div><dt>flurry week</dt><dd>7-day summary with peak hours and the costliest letter pairs.</dd></div>
+      <div><dt>flurry report</dt><dd>Last complete week against the one before, with one tip.</dd></div>
+      <div><dt>flurry report notify [on|off]</dt><dd>Post that report as a notification once a week, from Monday 09:00.</dd></div>
+      <div><dt>flurry practice</dt><dd>Letter pairs to practise, and whether practice shows in real work.</dd></div>
+      <div><dt>flurry keyboards [--days N]</dt><dd>Speed and accuracy per keyboard and keyboard layout.</dd></div>
+      <div><dt>flurry coach [--days N]</dt><dd>Shortcuts that would replace long runs of arrow keys and deletes in code.</dd></div>
+      <div><dt>flurry card [--out path] [--dark]</dt><dd>Write last week's totals as a PNG to share (default flurry-week.png).</dd></div>
+      <div><dt>flurry open</dt><dd>Open the dashboard.</dd></div>
+    </dl>
+    </section>
+
+    <section class="part" aria-labelledby="control">
+      <h2 id="control">Control</h2>
+      <dl class="cmds">
+      <div><dt>flurry status</dt><dd>Is capture running, current mode, permission state.</dd></div>
+      <div><dt>flurry pause [duration]</dt><dd>Pause capture, for example <code>flurry pause 1h</code>.</dd></div>
+      <div><dt>flurry resume</dt><dd>Resume capture.</dd></div>
+      <div><dt>flurry goal</dt><dd>Daily goal, today's progress and streak. <code>goal minutes n</code> sets minutes of active typing a day, <code>words n</code> correct words, <code>off</code> clears it.</dd></div>
+      <div><dt>flurry breaks [min|off]</dt><dd>Remind you to take a break after that many minutes at the keyboard (10 to 180).</dd></div>
+      <div><dt>flurry fatigue [on|off]</dt><dd>Nudge you to take a break when typing slows and corrections rise in a session.</dd></div>
+      <div><dt>flurry modes</dt><dd>List app-to-mode rules. <code>modes set app mode</code> measures an app as a mode, <code>modes reset app</code> puts it back, <code>modes add name</code> adds a custom mode.</dd></div>
+      <div><dt>flurry exclude [app]</dt><dd>Record nothing in an app; with no app, list exclusions.</dd></div>
+      <div><dt>flurry setup</dt><dd>Accept the privacy rules, grant the permission, start at login. Run it again to repair.</dd></div>
+    </dl>
+    </section>
+
+    <section class="part" aria-labelledby="board">
+      <h2 id="board">Board</h2>
+      <dl class="cmds">
+      <div><dt>flurry board</dt><dd>With no argument, show your rankings.</dd></div>
+      <div><dt>flurry board signin [github|google]</dt><dd>Sign in through your browser; a new account then picks a handle.</dd></div>
+      <div><dt>flurry board register handle</dt><dd>Take a handle on a board server.</dd></div>
+      <div><dt>flurry board create name</dt><dd>Create a board for friends.</dd></div>
+      <div><dt>flurry board join code</dt><dd>Join a board with its code.</dd></div>
+      <div><dt>flurry board leave code</dt><dd>Leave a board.</dd></div>
+      <div><dt>flurry board preview</dt><dd>Print exactly what would be sent.</dd></div>
+      <div><dt>flurry board push</dt><dd>Send your daily totals now (the last few days).</dd></div>
+      <div><dt>flurry board hide on|off</dt><dd>Hide your rank, or show it again.</dd></div>
+      <div><dt>flurry board delete-me</dt><dd>Remove everything you sent from the server.</dd></div>
+      <div><dt>flurry board server url</dt><dd>Choose the board server.</dd></div>
+    </dl>
+    </section>
+
+    <section class="part" aria-labelledby="editor">
+      <h2 id="editor">Editor</h2>
+      <dl class="cmds">
+      <div><dt>flurry extension</dt><dd>Install the editor extension in Cursor, VS Code, Windsurf or VSCodium.</dd></div>
+      <div><dt>flurry editor [--days N]</dt><dd>Per-language typing and error changes from the editor extension.</dd></div>
+    </dl>
+    </section>
+
+    <section class="part" aria-labelledby="data">
+      <h2 id="data">Data</h2>
+      <dl class="cmds">
+      <div><dt>flurry export [hourly|keys|bigrams]</dt><dd>Hourly totals, key stats or letter pairs. Add <code>--csv</code> or <code>--json</code>, and <code>--days N</code>.</dd></div>
+      <div><dt>flurry export activitywatch</dt><dd>Hourly totals as an ActivityWatch bucket file. Add <code>--out path</code>.</dd></div>
+      <div><dt>flurry sync</dt><dd>Sync totals between your Macs through a folder: <code>folder path</code>, <code>name label</code>, <code>now</code>, <code>off</code>.</dd></div>
+      <div><dt>flurry today|week --all-macs</dt><dd>Add your other Macs' totals from the sync folder, listed per Mac.</dd></div>
+      <div><dt>flurry store</dt><dd>Show exactly what is stored. <code>--delete-all</code> removes it.</dd></div>
+    </dl>
+    </section>
+
+    <section class="part" aria-labelledby="housekeeping">
+      <h2 id="housekeeping">Housekeeping</h2>
+      <dl class="cmds">
+      <div><dt>flurry link</dt><dd>Put the flurry command on your PATH.</dd></div>
+      <div><dt>flurry login [on|off]</dt><dd>Start Flurry at login; with no argument, show the current state.</dd></div>
+      <div><dt>flurry uninstall</dt><dd>Remove the app, its login item and all local data.</dd></div>
+    </dl>
+    </section>
+
+    <div class="more">
+      <a class="btn" href="/privacy">The privacy rules</a>
+      <a class="btn alt" href="/help/permission">Turning on Input Monitoring</a>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Flurry. Counts and timings only; never what you type.</p>
+    <ul><li><a href="https://github.com/prnvyellayi/flurry">Source on GitHub</a></li><li><a href="/privacy">The privacy rules</a></li></ul>
+  </div>
+</footer>
+
+</body>
+</html>

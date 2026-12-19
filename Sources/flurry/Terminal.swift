@@ -1,4 +1,5 @@
 import Darwin
+import FlurryCLI
 import FlurryCore
 import Foundation
 
@@ -11,24 +12,28 @@ enum Term {
     static let styled = isTerminal && environment["NO_COLOR"] == nil && environment["TERM"] != "dumb"
     static let trueColor = ["truecolor", "24bit"].contains(environment["COLORTERM"] ?? "")
 
-    private static func wrap(_ code: String, _ text: String) -> String {
-        styled ? "\u{1B}[\(code)m\(text)\u{1B}[0m" : text
-    }
+    /// The same facts as a value the screens in FlurryCLI take.
+    static let style = Style(styled: styled, trueColor: trueColor, columns: 0)
+    /// The style with the terminal's real width, which is only known after `columns` is read.
+    static var screenStyle: Style { Style(styled: styled, trueColor: trueColor, columns: columns) }
 
-    static func bold(_ text: String) -> String { wrap("1", text) }
-    static func dim(_ text: String) -> String { wrap("2", text) }
+    static func bold(_ text: String) -> String { style.bold(text) }
+    static func dim(_ text: String) -> String { style.dim(text) }
+    static func underline(_ text: String) -> String { style.underline(text) }
     /// The brand's orange: exact where the terminal has 24-bit colour, the nearest of 256 elsewhere.
-    static func ember(_ text: String) -> String { wrap(trueColor ? "38;2;255;106;61" : "38;5;209", text) }
-    static func good(_ text: String) -> String { wrap("32", text) }
-    static func bad(_ text: String) -> String { wrap("31", text) }
-    static func caution(_ text: String) -> String { wrap("33", text) }
+    static func ember(_ text: String) -> String { style.ember(text) }
+    static func good(_ text: String) -> String { style.good(text) }
+    static func bad(_ text: String) -> String { style.bad(text) }
+    static func caution(_ text: String) -> String { style.caution(text) }
+    /// A page of the site: bare and underlined in ember on a terminal, the full address when plain.
+    static func link(_ path: String, base: String = Boards.publicAddress) -> String { style.link(path, base: base) }
 
     /// A line that says a step worked.
-    static func ok(_ text: String) -> String { styled ? fit("\(good("✓")) \(text)", hanging: 2) : text }
+    static func ok(_ text: String) -> String { styled ? fit("  \(good("✓")) \(text)", hanging: 2) : text }
     /// A line that says something did not happen. The words carry it; the mark only helps the eye.
-    static func failed(_ text: String) -> String { styled ? fit("\(bad("✗")) \(text)", hanging: 2) : text }
+    static func failed(_ text: String) -> String { styled ? fit("  \(bad("✗")) \(text)", hanging: 2) : text }
     /// A line that says what is happening or what to do next.
-    static func step(_ text: String) -> String { styled ? fit("\(ember("›")) \(text)", hanging: 2) : text }
+    static func step(_ text: String) -> String { styled ? fit("  \(ember("›")) \(text)", hanging: 2) : text }
     /// A title over a block of output.
     static func heading(_ text: String) -> String { styled ? bold(text) : text }
     /// A label and its value, the labels in one column.
@@ -96,18 +101,18 @@ enum Term {
     /// A title with its detail beside it, such as `Today  2026-12-18`.
     static func title(_ text: String, _ detail: String = "") -> String {
         guard styled else { return detail.isEmpty ? text : "\(text) · \(detail)" }
-        return detail.isEmpty ? bold(text) : "\(bold(text))  \(dim(detail))"
+        return "  " + (detail.isEmpty ? bold(text) : "\(bold(text))  \(dim(detail))")
     }
 
     /// A smaller title inside a block, set off by a blank line above it.
     static func section(_ text: String, _ detail: String = "") -> String {
         guard styled else { return text }
-        if detail.isEmpty { return "\n" + bold(text) }
+        if detail.isEmpty { return "\n  " + bold(text) }
         // A detail that does not fit beside the title goes under it.
-        if text.count + 2 + detail.count > contentWidth {
-            return "\n" + bold(text) + "\n" + wrap(detail, indent: 2).map { dim($0) }.joined(separator: "\n")
+        if text.count + 2 + detail.count > contentWidth - 2 {
+            return "\n  " + bold(text) + "\n" + wrap(detail, indent: 2).map { dim($0) }.joined(separator: "\n")
         }
-        return "\n" + bold(text) + "  " + dim(detail)
+        return "\n  " + bold(text) + "  " + dim(detail)
     }
 
     /// A faint line saying what to run next.
@@ -199,7 +204,7 @@ enum Term {
         guard stderrStyled else { return text }
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         let marked = lines.enumerated().map { index, line in
-            index == 0 ? "\u{1B}[31m\u{2717}\u{1B}[0m \u{1B}[1m\(line)\u{1B}[0m" : line
+            index == 0 ? "  \u{1B}[31m\u{2717}\u{1B}[0m \u{1B}[1;31m\(line)\u{1B}[0m" : (line.isEmpty ? line : "    " + line)
         }.joined(separator: "\n")
         return fit(marked, hanging: 2)
     }
@@ -268,15 +273,13 @@ enum Term {
         return (9, 18)
     }
 
-    /// The five bars of the mark as block characters, the fast one in orange. One line tall, so it
-    /// works in every terminal.
-    static var textMark: String {
-        styled ? "▃▅" + ember("█") + "▄▆" : ""
-    }
+    /// The one-line mark: a snow square and an ember one. A small accent, not a faithful logo.
+    static var textMark: String { style.textMark }
 
-    /// The top of setup and of the help text: the logo with the name and a line beside it. A real
-    /// picture where the terminal can draw one (Kitty graphics or Sixel), block characters where
-    /// it cannot, and nothing but the words where the output is not a terminal.
+    /// The logo as a picture where the terminal can draw one (Kitty graphics or Sixel) with the name and
+    /// a line beside it; the character art of the welcome screen where it cannot; and nothing but the
+    /// words where the output is not a terminal. `flurry logo` prints it, so a terminal's picture
+    /// can be tried. The welcome screen and setup use the character art, not the picture.
     static func banner(_ tagline: String) {
         let rows = 3
         let lines = ["", bold("flurry"), dim(tagline)]
@@ -289,22 +292,16 @@ enum Term {
             if picture == .kitty, let png = LogoRaster.png(size: 192, style: .ember) {
                 image = TerminalImage.kitty(png: png, columns: columns, rows: rows)
             } else if picture == .sixel {
-                // Two shades between the colours keep the edges of the bars smooth.
-                let a = LogoRaster.night, b = LogoRaster.emberColor
-                func mix(_ t: Int) -> (r: UInt8, g: UInt8, b: UInt8) {
-                    (UInt8((Int(a.r) * (3 - t) + Int(b.r) * t) / 3), UInt8((Int(a.g) * (3 - t) + Int(b.g) * t) / 3),
-                     UInt8((Int(a.b) * (3 - t) + Int(b.b) * t) / 3))
-                }
                 let sixel = TerminalImage.sixel(rgba: LogoRaster.rgba(size: pixels, style: .ember), width: pixels, height: pixels,
-                                                palette: [a, mix(1), mix(2), b])
+                                                palette: LogoRaster.palette)
                 image = sixel.isEmpty ? nil : sixel
             }
         }
         guard let image else {
-            if picture == .none || textMark.isEmpty {
-                print("flurry: \(tagline)")
+            if styled {
+                Term.printLines(Welcome.screen(screenStyle, block: nil))
             } else {
-                print("\n  \(textMark)  \(bold("flurry"))\n  \(dim(tagline))\n")
+                print("flurry: \(tagline)")
             }
             return
         }
@@ -317,4 +314,14 @@ enum Term {
         }
         print(out)
     }
+
+    /// The version of the app this tool belongs to, from its Info.plist: the one beside the running
+    /// program (`Flurry.app/Contents/MacOS/flurry`, also through a symlink). Nil from a build that is
+    /// not inside the app. `FLURRY_VERSION` overrides it, for tests and screenshots.
+    static let version: String? = {
+        if let forced = environment["FLURRY_VERSION"], !forced.isEmpty { return forced }
+        guard let executable = Bundle.main.executableURL?.resolvingSymlinksInPath() else { return nil }
+        let app = executable.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return app.pathExtension == "app" ? Bundle(url: app)?.infoDictionary?["CFBundleShortVersionString"] as? String : nil
+    }()
 }

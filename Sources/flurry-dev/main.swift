@@ -490,13 +490,13 @@ do {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for (name, pixels) in [("16x16", 16), ("16x16@2x", 32), ("32x32", 32), ("32x32@2x", 64), ("128x128", 128),
                                ("128x128@2x", 256), ("256x256", 256), ("256x256@2x", 512), ("512x512", 512), ("512x512@2x", 1024)] {
-            // macOS icons leave a margin: the keycap is 824 of 1024 across.
+            // macOS icons leave a margin: the navy tile is 824 of 1024 across, the key cluster about 62% of it.
             guard let png = LogoRaster.png(size: pixels, style: .night, inset: 100.0 / 1024) else { throw CocoaError(.fileWriteUnknown) }
             try png.write(to: folder.appendingPathComponent("icon_\(name).png"))
         }
         // The menu-bar glyph too, enlarged, to look at.
         let glyph = Brand.menuBarGlyph(NSColor(srgbRed: 0xB4 / 255, green: 0x4B / 255, blue: 0xD8 / 255, alpha: 1))
-        let big = NSImage(size: NSSize(width: 180, height: 140), flipped: false) { rect in glyph.draw(in: rect); return true }
+        let big = NSImage(size: NSSize(width: 160, height: 176), flipped: false) { rect in glyph.draw(in: rect); return true }
         if let tiff = big.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
             try png.write(to: folder.deletingLastPathComponent().appendingPathComponent("menu-bar-glyph.png"))
         }

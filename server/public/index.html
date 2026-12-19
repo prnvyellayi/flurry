@@ -6,6 +6,7 @@
 <title>Flurry · Global board</title>
 <meta name="description" content="The Flurry global typing board: weekly speed, accuracy and consistency of people who chose to share them. Flurry counts keys and timings and never keeps what you typed.">
 <meta name="color-scheme" content="light">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
   @font-face { font-family: "Bricolage Grotesque"; src: url(fonts/bricolage.woff2) format("woff2"); font-weight: 500 800; font-style: normal; font-display: swap; }
   @font-face { font-family: "Geist"; src: url(fonts/geist.woff2) format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
@@ -98,6 +99,7 @@
   .fact.hot { border-top-color: var(--orange); }
   .fact h2 { font-family: var(--display); font-weight: 700; font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; }
   .fact p { line-height: 1.55; color: var(--ink-2); }
+  .fact p a.more { color: var(--orange-ink); text-decoration: underline; font-weight: 500; }
 
   /* board */
   .about { margin-top: 56px; }
@@ -192,7 +194,7 @@
   <div class="wrap">
     <nav class="nav" aria-label="Main">
       <a class="brand" href="/">
-        <svg width="34" height="34" viewBox="0 0 64 64" role="img" aria-label="Flurry logo"><rect width="64" height="64" rx="15" fill="#F4F7FB"/><g transform="skewX(-16) translate(15 0)"><rect x="6" y="30" width="6" height="16" rx="3" fill="#0B1220"/><rect x="16" y="22" width="6" height="24" rx="3" fill="#0B1220"/><rect x="26" y="12" width="6" height="34" rx="3" fill="#FF6A3D"/><rect x="36" y="26" width="6" height="20" rx="3" fill="#0B1220"/><rect x="46" y="18" width="6" height="28" rx="3" fill="#0B1220"/></g></svg>
+        <svg width="34" height="34" viewBox="0 0 120 120" role="img" aria-label="Flurry logo"><rect x="9" y="20" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="9" y="12" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="9" y="72" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="9" y="64" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="63" y="72" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="63" y="64" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="63" y="20" width="48" height="44" rx="11" fill="#B93A15"/><rect x="63" y="4" width="48" height="44" rx="11" fill="#FF6A3D"/></svg>
         <span>flurry</span>
       </a>
       <ul>
@@ -200,7 +202,8 @@
         <li><a href="/stats">Stats</a></li>
         <li><a href="/#about">Install</a></li>
         <li><a href="/#join">Get on the board</a></li>
-        <li><a href="/#privacy">Privacy</a></li>
+        <li><a href="/guide">Guide</a></li>
+        <li><a href="/privacy">Privacy</a></li>
         <li><a href="https://github.com/prnvyellayi/flurry">GitHub</a></li>
       </ul>
     </nav>
@@ -268,7 +271,7 @@
 
       <figure class="mock">
         <div class="menuItem">
-          <svg width="16" height="14" viewBox="0 0 46 34" aria-hidden="true"><g transform="skewX(-16) translate(8 0)" fill="#F4F7FB"><rect x="0" y="18" width="6" height="16" rx="3"/><rect x="10" y="10" width="6" height="24" rx="3"/><rect x="20" y="0" width="6" height="34" rx="3"/><rect x="30" y="14" width="6" height="20" rx="3"/></g></svg>
+          <svg width="16" height="16" viewBox="0 0 120 120" aria-hidden="true"><rect x="9" y="20" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="9" y="12" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="9" y="72" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="9" y="64" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="63" y="72" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="63" y="64" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="63" y="20" width="48" height="44" rx="11" fill="#B93A15"/><rect x="63" y="4" width="48" height="44" rx="11" fill="#FF6A3D"/></svg>
           75
         </div>
         <div class="panel">
@@ -314,7 +317,7 @@
     </div>
     <div class="fact hot">
       <h2>Only totals reach the board</h2>
-      <p>Setup signs you in and puts you on the board. Only daily totals are sent, under a handle you pick. The board lists your handle and figure, and the Stats page may name you as an award winner. You can hide your rank, which keeps you off both, or delete everything you sent at any time.</p>
+      <p>Setup signs you in and puts you on the board. Only daily totals are sent, under a handle you pick. The board lists your handle and figure, and the Stats page may name you as an award winner. You can hide your rank, which keeps you off both, or delete everything you sent at any time. <a class="more" href="/privacy">The rules in full</a>.</p>
     </div>
   </section>
 
@@ -349,7 +352,7 @@
 <footer>
   <div class="wrap">
     <p>Flurry. Ranks need at least 5 active minutes in the week.</p>
-    <ul><li><a href="https://github.com/prnvyellayi/flurry">Source on GitHub</a></li><li><a href="#privacy">What is stored</a></li></ul>
+    <ul><li><a href="https://github.com/prnvyellayi/flurry">Source on GitHub</a></li><li><a href="/privacy">The privacy rules</a></li></ul>
   </div>
 </footer>
 
@@ -461,7 +464,7 @@
   function notice(title, detail, action) {
     var box = make("div", "empty");
     box.setAttribute("role", "status");
-    box.innerHTML = '<svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#E1E8F2"/><g transform="skewX(-16) translate(15 0)"><rect x="6" y="30" width="6" height="16" rx="3" fill="#9FB0CC"/><rect x="16" y="22" width="6" height="24" rx="3" fill="#9FB0CC"/><rect x="26" y="12" width="6" height="34" rx="3" fill="#FF6A3D"/><rect x="36" y="26" width="6" height="20" rx="3" fill="#9FB0CC"/><rect x="46" y="18" width="6" height="28" rx="3" fill="#9FB0CC"/></g></svg>';
+    box.innerHTML = '<svg width="56" height="56" viewBox="0 0 120 120" aria-hidden="true"><rect x="9" y="20" width="48" height="44" rx="11" fill="#9FB0CC" opacity=".32"/><rect x="9" y="12" width="48" height="44" rx="11" fill="#9FB0CC"/><rect x="9" y="72" width="48" height="44" rx="11" fill="#9FB0CC" opacity=".32"/><rect x="9" y="64" width="48" height="44" rx="11" fill="#9FB0CC"/><rect x="63" y="72" width="48" height="44" rx="11" fill="#9FB0CC" opacity=".32"/><rect x="63" y="64" width="48" height="44" rx="11" fill="#9FB0CC"/><rect x="63" y="20" width="48" height="44" rx="11" fill="#B93A15"/><rect x="63" y="4" width="48" height="44" rx="11" fill="#FF6A3D"/></svg>';
     box.appendChild(make("h3", "", title));
     if (detail) box.appendChild(make("p", "", detail));
     if (action) box.appendChild(action);

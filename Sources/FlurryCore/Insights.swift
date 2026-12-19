@@ -30,6 +30,14 @@ public enum Insights {
         public var endHour: Int
         public var netWPM: Double
         public var overallNetWPM: Double
+
+        public init(startHour: Int, endHour: Int, netWPM: Double, overallNetWPM: Double) {
+            self.startHour = startHour
+            self.endHour = endHour
+            self.netWPM = netWPM
+            self.overallNetWPM = overallNetWPM
+        }
+
         /// How much faster the window is than the overall figure, as a fraction (0.18 is 18%).
         public var uplift: Double { overallNetWPM > 0 ? netWPM / overallNetWPM - 1 : 0 }
     }

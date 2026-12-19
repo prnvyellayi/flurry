@@ -5,19 +5,31 @@ final class TerminalImageTests: XCTestCase {
     func testTheMarkIsDrawnAtTheSizeAsked() {
         let pixels = LogoRaster.rgba(size: 48, style: .ember)
         XCTAssertEqual(pixels.count, 48 * 48 * 4)
-        // The corner is outside the rounded keycap; the middle of the top edge is inside it.
+        func colour(_ x: Int, _ y: Int) -> [UInt8] { let o = (y * 48 + x) * 4; return [pixels[o], pixels[o + 1], pixels[o + 2], pixels[o + 3]] }
+        // The corner is outside the rounded tile; the middle of the top edge is inside it, in navy.
         XCTAssertEqual(pixels[3], 0)
-        let topMiddle = (1 * 48 + 24) * 4
-        XCTAssertEqual(pixels[topMiddle + 3], 255)
-        XCTAssertEqual([pixels[topMiddle], pixels[topMiddle + 1], pixels[topMiddle + 2]], [0xFF, 0x6A, 0x3D])
-        // The tall bar crosses the centre, in the night colour.
-        let centre = (24 * 48 + 24) * 4
-        XCTAssertEqual([pixels[centre], pixels[centre + 1], pixels[centre + 2]], [0x0B, 0x12, 0x20])
+        XCTAssertEqual(colour(24, 1), [0x0B, 0x12, 0x20, 255])
+        // The middle of the top-left key's top is snow; the lifted top-right key is ember.
+        XCTAssertEqual(colour(15, 16), [0xF4, 0xF7, 0xFB, 255])
+        XCTAssertEqual(colour(32, 13), [0xFF, 0x6A, 0x3D, 255])
+        // The ember key's base shows below its top, in the darker orange.
+        XCTAssertEqual(colour(32, 21), [0xB9, 0x3A, 0x15, 255])
+    }
+
+    func testTheKeysFollowTheSpecGeometry() {
+        XCTAssertEqual(LogoRaster.keys.count, 4)
+        XCTAssertEqual(LogoRaster.keys.filter(\.isEmber).count, 1)
+        XCTAssertEqual(LogoRaster.keys.last?.isEmber, true)
+        for key in LogoRaster.keys {
+            // Each top sits on its base, 8 units up, or 16 for the lifted key.
+            XCTAssertEqual(key.base.minY - key.top.minY, key.isEmber ? 16 : 8)
+            XCTAssertEqual(key.base.size, key.top.size)
+        }
     }
 
     func testTheIconLeavesItsMargin() {
         let pixels = LogoRaster.rgba(size: 64, style: .night, inset: 100.0 / 1024)
-        // Halfway down the left edge is margin; a little further in is keycap.
+        // Halfway down the left edge is margin; a little further in is tile.
         XCTAssertEqual(pixels[(32 * 64 + 2) * 4 + 3], 0)
         XCTAssertEqual(pixels[(32 * 64 + 10) * 4 + 3], 255)
     }
@@ -95,7 +107,7 @@ final class TerminalImageTests: XCTestCase {
     func testSixelPaintsEveryOpaquePixelInItsNearestColourAndLeavesTheRestAlone() {
         let size = 20
         let rgba = LogoRaster.rgba(size: size, style: .ember)
-        let palette = [LogoRaster.night, LogoRaster.emberColor]
+        let palette = LogoRaster.palette
         let out = TerminalImage.sixel(rgba: rgba, width: size, height: size, palette: palette)
         XCTAssertTrue(out.hasPrefix("\u{1B}P0;1;0q\"1;1;20;20#0;2;"))
         XCTAssertTrue(out.hasSuffix("\u{1B}\\"))
@@ -113,7 +125,8 @@ final class TerminalImageTests: XCTestCase {
                     let dr = Int(rgba[o]) - Int(c.r), dg = Int(rgba[o + 1]) - Int(c.g), db = Int(rgba[o + 2]) - Int(c.b)
                     return dr * dr + dg * dg + db * db
                 }
-                XCTAssertEqual(decoded.pixels[[x, y]], distance(palette[0]) <= distance(palette[1]) ? 0 : 1, "(\(x), \(y))")
+                let nearest = palette.indices.min { distance(palette[$0]) < distance(palette[$1]) }
+                XCTAssertEqual(decoded.pixels[[x, y]], nearest, "(\(x), \(y))")
             }
         }
     }

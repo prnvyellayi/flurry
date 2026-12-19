@@ -1,5 +1,6 @@
 import AppKit
 import CoreText
+import FlurryCore
 import SwiftUI
 
 /// Flurry's look: the colours, the display typeface and the mark. Every screen draws from here,
@@ -78,18 +79,22 @@ public enum Brand {
         displayName.flatMap { NSFont(name: $0, size: size) } ?? .systemFont(ofSize: size, weight: .heavy)
     }
 
-    /// Four leaning bars, the menu-bar form of the logo. Nil draws a template image, which macOS
-    /// colours like the rest of the menu bar.
+    /// The key cluster, the menu-bar form of the logo: four keys, the top-right one lifted. Nil draws a
+    /// template image, which macOS colours like the rest of the menu bar. One colour: the tops solid,
+    /// the bases at 40% alpha.
     public static func menuBarGlyph(_ color: NSColor?) -> NSImage {
-        let bars: [(x: CGFloat, height: CGFloat)] = [(1, 6), (4.9, 9), (8.8, 13), (12.7, 8)]
-        let image = NSImage(size: NSSize(width: 18, height: 14), flipped: false) { _ in
-            (color ?? .black).setFill()
-            for bar in bars {
-                let path = NSBezierPath(roundedRect: NSRect(x: bar.x, y: 0.5, width: 2.4, height: bar.height), xRadius: 1.2, yRadius: 1.2)
-                // Lean forward 16 degrees about the baseline.
-                path.transform(using: AffineTransform(m11: 1, m12: 0, m21: tan(16 * .pi / 180), m22: 1, tX: 0, tY: 0))
-                path.fill()
+        let height: CGFloat = 16
+        let unit = height / 112
+        let image = NSImage(size: NSSize(width: 102 * unit, height: height), flipped: true) { _ in
+            let ink = color ?? .black
+            func fill(_ rect: CGRect, _ colour: NSColor) {
+                // The mark's own 120-unit square, trimmed to the keys: x from 9, y from 4.
+                let placed = NSRect(x: (rect.minX - 9) * unit, y: (rect.minY - 4) * unit, width: rect.width * unit, height: rect.height * unit)
+                colour.setFill()
+                NSBezierPath(roundedRect: placed, xRadius: LogoRaster.keyRadius * unit, yRadius: LogoRaster.keyRadius * unit).fill()
             }
+            for key in LogoRaster.keys { fill(key.base, ink.withAlphaComponent(0.4)) }
+            for key in LogoRaster.keys { fill(key.top, ink) }
             return true
         }
         image.isTemplate = color == nil
@@ -110,35 +115,38 @@ extension NSColor {
     }
 }
 
-/// The bars of the mark: keystrokes in a burst, leaning forward. Drawn in a 64-unit square, the
-/// same numbers as the logo in docs/design.
-public struct FlurryBars: Shape {
-    /// x, top and height of each bar before the lean, in the 64-unit square.
-    static let bars: [(x: CGFloat, y: CGFloat, height: CGFloat)] = [(21, 30, 16), (31, 22, 24), (41, 12, 34), (51, 26, 20), (61, 18, 28)]
-    /// Which bars to draw: all of them, or only the tall one, or all but it.
-    public enum Part: Sendable { case all, fast, rest }
+/// The key cluster: four keycaps in a grid, the top-right one lifted. Drawn in the 120-unit square of
+/// the logo (`LogoRaster.keys`), scaled to fit the rect.
+public struct FlurryKeys: Shape {
+    /// Which keys to draw: the ember one's top or base, or the other three's.
+    public enum Part: Sendable { case tops, bases, emberTop, emberBase }
     let part: Part
 
-    public init(_ part: Part = .all) { self.part = part }
+    public init(_ part: Part) { self.part = part }
 
     public func path(in rect: CGRect) -> Path {
-        let unit = min(rect.width, rect.height) / 64
+        let unit = min(rect.width, rect.height) / LogoRaster.markSide
+        let left = rect.midX - LogoRaster.markSide * unit / 2
+        let top = rect.midY - LogoRaster.markSide * unit / 2
         var path = Path()
-        for (index, bar) in Self.bars.enumerated() {
-            if part == .fast, index != 2 { continue }
-            if part == .rest, index == 2 { continue }
-            path.addRoundedRect(in: CGRect(x: bar.x, y: bar.y, width: 6, height: bar.height), cornerSize: CGSize(width: 3, height: 3))
+        for key in LogoRaster.keys {
+            let wanted: CGRect?
+            switch part {
+            case .tops: wanted = key.isEmber ? nil : key.top
+            case .bases: wanted = key.isEmber ? nil : key.base
+            case .emberTop: wanted = key.isEmber ? key.top : nil
+            case .emberBase: wanted = key.isEmber ? key.base : nil
+            }
+            guard let wanted else { continue }
+            let placed = CGRect(x: left + wanted.minX * unit, y: top + wanted.minY * unit, width: wanted.width * unit, height: wanted.height * unit)
+            path.addRoundedRect(in: placed, cornerSize: CGSize(width: LogoRaster.keyRadius * unit, height: LogoRaster.keyRadius * unit))
         }
-        // The lean: 16 degrees, as `skewX(-16)` in the design.
-        let lean = CGAffineTransform(a: 1, b: 0, c: -tan(16 * .pi / 180), d: 1, tx: 0, ty: 0)
-        let placed = lean.concatenating(CGAffineTransform(scaleX: unit, y: unit))
-            .concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY))
-        return path.applying(placed)
+        return path
     }
 }
 
-/// The mark: the bars on a keycap. `onDark` puts a light keycap on a dark ground, as in the sidebar
-/// of a dark window; the app icon is the dark keycap.
+/// The mark: the key cluster, drawn straight on the ground. `light` is for a light ground (navy keys),
+/// `dark` for a dark one (snow keys); the default follows the window.
 public struct FlurryMark: View {
     public enum Style { case light, dark, followsAppearance }
     let size: CGFloat
@@ -151,14 +159,13 @@ public struct FlurryMark: View {
     }
 
     public var body: some View {
-        // A keycap that stands out from the window: dark on light, light on dark.
-        let darkCap = style == .dark || (style == .followsAppearance && scheme == .light)
-        let cap = Color(nsColor: NSColor(hex: darkCap ? 0x0B1220 : 0xF4F7FB))
-        let ink = Color(nsColor: NSColor(hex: darkCap ? 0xF4F7FB : 0x0B1220))
+        let onDark = style == .dark || (style == .followsAppearance && scheme == .dark)
+        let ink = Color(nsColor: NSColor(hex: onDark ? 0xF4F7FB : 0x0B1220))
         ZStack {
-            RoundedRectangle(cornerRadius: size * 15 / 64, style: .continuous).fill(cap)
-            FlurryBars(.rest).fill(ink)
-            FlurryBars(.fast).fill(Brand.ember)
+            FlurryKeys(.bases).fill(ink.opacity(0.32))
+            FlurryKeys(.tops).fill(ink)
+            FlurryKeys(.emberBase).fill(Color(nsColor: NSColor(hex: 0xB93A15)))
+            FlurryKeys(.emberTop).fill(Brand.ember)
         }
         .frame(width: size, height: size)
         .accessibilityLabel("Flurry")

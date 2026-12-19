@@ -1265,7 +1265,15 @@ def parse_json(body):
 PUBLIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public")
 PAGE_PATH = os.path.join(PUBLIC_DIR, "index.html")
 # The pages served from a path of their own, by that path.
-PAGES = {"/": PAGE_PATH, "/stats": os.path.join(PUBLIC_DIR, "stats.html"), "/stats.html": os.path.join(PUBLIC_DIR, "stats.html")}
+PAGES = {
+    "/": PAGE_PATH,
+    "/stats": os.path.join(PUBLIC_DIR, "stats.html"), "/stats.html": os.path.join(PUBLIC_DIR, "stats.html"),
+    "/privacy": os.path.join(PUBLIC_DIR, "privacy.html"),
+    "/guide": os.path.join(PUBLIC_DIR, "guide.html"),
+    "/help/permission": os.path.join(PUBLIC_DIR, "help-permission.html"),
+}
+# Files served as they are, by path. The favicon is the app icon.
+ASSETS = {"/favicon.svg": (os.path.join(PUBLIC_DIR, "favicon.svg"), "image/svg+xml")}
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "fonts")
 # Only plain lowercase names: no slashes, dots or traversal can match.
 FONT_PATH = re.compile(r"^/fonts/([a-z0-9-]+\.woff2)$")
@@ -1322,6 +1330,10 @@ def make_handler(service, serve_page=True):
             if page_path:
                 with open(page_path, "rb") as page:
                     return self.send(200, page.read(), "text/html; charset=utf-8", "no-cache")
+            asset = ASSETS.get(urlsplit(self.path).path) if serve_page and self.command == "GET" else None
+            if asset:
+                with open(asset[0], "rb") as data:
+                    return self.send(200, data.read(), asset[1], "public, max-age=86400")
             font = FONT_PATH.match(urlsplit(self.path).path) if serve_page and self.command == "GET" else None
             if font and os.path.isfile(os.path.join(FONT_DIR, font.group(1))):
                 with open(os.path.join(FONT_DIR, font.group(1)), "rb") as data:

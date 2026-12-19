@@ -1,8 +1,31 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/stats", "destination": "/stats.html" },
-    { "source": "/v1/:path*", "destination": "/api/index?flurry_path=:path*" }
+    {
+      "source": "/privacy",
+      "destination": "/privacy.html"
+    },
+    {
+      "source": "/guide",
+      "destination": "/guide.html"
+    },
+    {
+      "source": "/help/permission",
+      "destination": "/help-permission.html"
+    },
+    {
+      "source": "/stats",
+      "destination": "/stats.html"
+    },
+    {
+      "source": "/v1/:path*",
+      "destination": "/api/index?flurry_path=:path*"
+    }
   ],
-  "functions": { "api/index.py": { "maxDuration": 15, "includeFiles": "flurry_boards.py" } }
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 15,
+      "includeFiles": "flurry_boards.py"
+    }
+  }
 }

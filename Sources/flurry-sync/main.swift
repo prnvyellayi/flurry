@@ -326,8 +326,19 @@ func ranks() throws {
                 for metric in Boards.metrics {
                     let answer = try client.send("GET", "/v1/boards/\(code)?week=\(period)&mode=\(mode)&metric=\(metric)")
                     let data = try JSONSerialization.data(withJSONObject: answer)
-                    guard let view = try? decoder.decode(BoardsCache.View.self, from: data) else {
+                    guard var view = try? decoder.decode(BoardsCache.View.self, from: data) else {
                         throw SyncError(message: "The server's answer for board \(code) was not a ranking.")
+                    }
+                    // Who is on the global board and not ranked yet is on its public page only. One extra
+                    // unsigned read of the same week, for `flurry board` to list them.
+                    if code == Boards.globalBoard, period == week, mode == "all", metric == "speed" {
+                        let page = try? client.send("GET", "/v1/public/\(code)?week=\(period)&mode=\(mode)&metric=\(metric)", signed: false)
+                        if let page, let list = page["waiting"], let waiting = try? JSONSerialization.data(withJSONObject: list),
+                           let decoded = try? decoder.decode([BoardsCache.Waiting].self, from: waiting) {
+                            view.waiting = decoded
+                        } else {
+                            warn("The list of people not ranked yet could not be read; `flurry board` leaves it out.")
+                        }
                     }
                     views.append(view)
                 }

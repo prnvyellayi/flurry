@@ -1,4 +1,5 @@
 import AppKit
+import FlurryCLI
 import FlurryCore
 import FlurryStore
 
@@ -8,6 +9,10 @@ import FlurryStore
 struct CLIError: Error {
     var message: String
     var code: Int32 = 1
+    /// The one command that fixes it, where the code knows one. Shown on a terminal as `Fix`.
+    var fix: String?
+    /// An example of what to type instead, shown as `Try`.
+    var example: String?
 }
 
 var arguments = Array(CommandLine.arguments.dropFirst())
@@ -27,6 +32,8 @@ func option(_ name: String) -> String? {
 
 let json = flag("--json")
 let assumeYes = flag("--yes")
+/// `today` and `week` print a short summary on a terminal; this asks for everything they show.
+let showFull = flag("--full")
 
 func emit(_ object: Any) throws {
     let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
@@ -57,7 +64,7 @@ func confirm(_ question: String) -> Bool {
 /// Opens the store. Read-only commands stop here if Flurry has never run, instead of printing zeros.
 func openStore(mustExist: Bool) throws -> Store {
     if mustExist, !FileManager.default.fileExists(atPath: Store.defaultURL.path) {
-        throw CLIError(message: "No data yet: Flurry has not run on this Mac. Run `flurry setup`.")
+        throw CLIError(message: "No data yet: Flurry has not run on this Mac. Run `flurry setup`.", fix: "flurry setup")
     }
     return try Store()
 }
@@ -247,19 +254,16 @@ func status() throws -> Int32 {
     let blind = alive && (state?.tapRunning ?? false) && (state?.secureInputActive ?? false)
     let capturing = alive && (state?.tapRunning ?? false) && !blind
 
-    // What the person should do about it, and whether it is a fault (red) or a state they chose or
-    // can fix with one step (amber). Only the styled output reads these two.
+    // Why capture is off, for the plain text and the JSON. The terminal screen works out its own wording.
     var reason = ""
-    var fault = false
-    var nextStep: String?
-    if state == nil { reason = "the agent has never run"; nextStep = "Run `flurry setup` to start Flurry." }
-    else if !alive { reason = "the agent is not running"; fault = true; nextStep = "Open Flurry from Applications, or run `flurry open`." }
-    else if settings.consentedAt == nil { reason = "the privacy rules have not been accepted; run `flurry setup`"; nextStep = "Run `flurry setup`." }
-    else if state?.permissionGranted == false { reason = "Input Monitoring is not granted in System Settings → Privacy & Security"; nextStep = "Run `flurry setup` to be walked through granting it." }
-    else if settings.isPaused() { reason = "paused" + (settings.pauseEnds.map { " until \($0.formatted(date: .omitted, time: .shortened))" } ?? ""); nextStep = "`flurry resume` starts capture again." }
+    if state == nil { reason = "the agent has never run" }
+    else if !alive { reason = "the agent is not running" }
+    else if settings.consentedAt == nil { reason = "the privacy rules have not been accepted; run `flurry setup`" }
+    else if state?.permissionGranted == false { reason = "Input Monitoring is not granted in System Settings → Privacy & Security" }
+    else if settings.isPaused() { reason = "paused" + (settings.pauseEnds.map { " until \($0.formatted(date: .omitted, time: .shortened))" } ?? "") }
     else if state?.frontmostExcluded == true { reason = "the frontmost app is excluded" }
     else if blind { reason = "blind while another app holds secure input" }
-    else if !capturing { reason = "the event tap is off"; fault = true }
+    else if !capturing { reason = "the event tap is off" }
 
     var warnings: [String] = []
     if let path = state?.appPath, path.hasSuffix(".app"), !FileManager.default.fileExists(atPath: path) {
@@ -293,8 +297,7 @@ func status() throws -> Int32 {
             "secure_input_holder": (alive && state?.secureInputActive == true ? state?.secureInputHolder ?? "unknown" : nil) ?? NSNull(),
         ] as [String: Any])
     } else if Term.styled {
-        printStatusStyled(settings: settings, state: state, alive: alive, capturing: capturing, reason: reason, fault: fault,
-                          nextStep: nextStep, warnings: warnings)
+        printStatusStyled(settings: settings, state: state, alive: alive, capturing: capturing, blind: blind, warnings: warnings)
     } else {
         print("Capture     \(capturing ? "running" : "OFF: \(reason)")")
         if let state, alive {
@@ -314,35 +317,92 @@ func status() throws -> Int32 {
     return capturing ? 0 : 1
 }
 
-func printStatusStyled(settings: UserSettings, state: AgentState?, alive: Bool, capturing: Bool, reason: String, fault: Bool,
-                       nextStep: String?, warnings: [String]) {
-    let width = 13
-    print(Term.title("Flurry status"))
-    print("")
-    if capturing {
-        print(Term.row("Capture", Term.good(Term.bold("✓ running")), width: width))
-    } else if fault {
-        print(Term.row("Capture", Term.bad(Term.bold("✗ OFF: \(reason)")), width: width))
+/// `3m ago`, `2h ago`, `5d ago`.
+func ageText(_ date: Date, now: Date = Date()) -> String {
+    let seconds = Int(now.timeIntervalSince(date))
+    if seconds < 90 { return "just now" }
+    if seconds < 3600 { return "\(seconds / 60)m ago" }
+    if seconds < 86400 { return "\(seconds / 3600)h ago" }
+    return "\(seconds / 86400)d ago"
+}
+
+/// What `flurry status` shows on a terminal: the state in one line, then the facts or the fix.
+func printStatusStyled(settings: UserSettings, state: AgentState?, alive: Bool, capturing: Bool, blind: Bool, warnings: [String]) {
+    var reminderNames: [String] = []
+    if let minutes = settings.breakAfterMinutes { reminderNames.append("breaks \(minutes)m") }
+    if settings.fatigueNudges { reminderNames.append("fatigue") }
+    if settings.weeklyReportNotification { reminderNames.append("weekly") }
+    let reminderProblem = breakWarning(settings, state, alive: alive) != nil
+        || notificationWarning("Fatigue nudges", on: settings.fatigueNudges, state, alive: alive) != nil
+        || notificationWarning("Weekly report notifications", on: settings.weeklyReportNotification, state, alive: alive) != nil
+
+    let files = BoardsFiles()
+    var board = "not signed in"
+    if let credentials = try? files.loadCredentials(), credentials.isRegistered, let handle = credentials.handle {
+        board = handle
+        // The time of the last read of the rankings: the agent sends and reads together, and keeps no time of its own for the send.
+        if let fetched = files.loadCache()?.fetchedAt { board += " · synced \(ageText(fetched))" }
+    }
+    let permission: String
+    if let state {
+        permission = alive ? (state.permissionGranted ? "granted" : "NOT granted")
+            : (state.permissionGranted ? "granted when it last ran" : "NOT granted when it last ran")
     } else {
-        print(Term.row("Capture", Term.caution(Term.bold("OFF: \(reason)")), width: width))
+        permission = "not asked yet"
     }
-    if let state, alive {
-        print(Term.row("Mode", state.modeID.map { Term.bold(modeName($0, settings.rules)) } ?? Term.dim("none"), width: width))
-        print(Term.row("Permission", state.permissionGranted ? Term.good("Input Monitoring granted") : Term.caution("Input Monitoring NOT granted"), width: width))
-        print(Term.row("Agent", "pid \(state.pid)  \(Term.dim(state.appPath))", width: width))
-        Term.printLines(Term.wrappedRow("Key events", "\(state.eventsSeen) seen since launch, \(state.eventsSynthetic) dropped as program-generated", width: width))
-        print(Term.row("Login item", state.loginItemStatus ?? Term.dim("unknown"), width: width))
-        print(Term.row("Editor ext.", editorExtensionLine(state.editorExtension), width: width))
-        print(Term.row("Microphone", state.microphoneInUse.map { $0 ? "in use: typing counts as during a call" : "not in use" } ?? Term.dim("unknown: no input device, or this agent does not report it"), width: width))
+
+    // The per-reminder warnings become one line: with the app not running the `Also` line says it, and
+    // with it running they usually share a cause.
+    let reminderWarnings = [breakWarning(settings, state, alive: alive),
+                            notificationWarning("Fatigue nudges", on: settings.fatigueNudges, state, alive: alive),
+                            notificationWarning("Weekly report notifications", on: settings.weeklyReportNotification, state, alive: alive)].compactMap { $0 }
+    var notes = warnings.filter { !reminderWarnings.contains($0) }
+    if alive, reminderWarnings.count == 1 {
+        notes.append(reminderWarnings[0])
+    } else if alive, !reminderWarnings.isEmpty {
+        notes.append("Reminders are NOT arriving: \(state?.breakReminderStatus ?? "the agent does not say why").")
     }
-    let breakProblem = breakWarning(settings, state, alive: alive) != nil
-    Term.printLines(Term.wrappedRow("Breaks", settingValue(breakLine(settings, state, alive: alive), problem: breakProblem), width: width))
-    let fatigueProblem = notificationWarning("Fatigue nudges", on: settings.fatigueNudges, state, alive: alive) != nil
-    Term.printLines(Term.wrappedRow("Fatigue", settingValue(notificationLine(on: settings.fatigueNudges, state, alive: alive), problem: fatigueProblem), width: width))
-    let weeklyProblem = notificationWarning("Weekly report notifications", on: settings.weeklyReportNotification, state, alive: alive) != nil
-    Term.printLines(Term.wrappedRow("Weekly note", settingValue(notificationLine(on: settings.weeklyReportNotification, state, alive: alive), problem: weeklyProblem), width: width))
-    for warning in warnings { Term.printLines(Term.wrappedRow("Warning", Term.caution(warning), width: width)) }
-    if let nextStep { print(Term.hint(nextStep)) }
+    if alive, settings.launchAtLogin, let login = state?.loginItemStatus, login != "enabled" {
+        notes.append("Start at login is NOT working: macOS reports \(login).")
+    }
+    var screen = StatusScreen(kind: .stopped, detail: "", permission: permission, board: board,
+                              reminders: reminderNames.isEmpty ? "off" : reminderNames.joined(separator: " · "),
+                              remindersProblem: reminderProblem, version: Term.version, notes: notes)
+    if state == nil {
+        screen.detail = "the app has never run"
+        screen.fix = "flurry setup"
+    } else if !alive {
+        screen.detail = "the app is not running"
+        screen.fix = "flurry open"
+        if !reminderNames.isEmpty {
+            let count = reminderNames.count
+            screen.also = "\(count) reminder\(count == 1 ? "" : "s") can't arrive until it runs"
+        }
+    } else if settings.consentedAt == nil {
+        screen.detail = "the privacy rules have not been accepted"
+        screen.fix = "flurry setup"
+    } else if state?.permissionGranted == false {
+        screen.detail = "Input Monitoring is not turned on"
+        screen.fix = "flurry setup"
+        screen.help = Term.link("/help/permission")
+    } else if settings.isPaused() {
+        screen.kind = .waiting
+        screen.waitingTitle = "Paused"
+        screen.detail = settings.pauseEnds.map { "until \($0.formatted(date: .omitted, time: .shortened))" } ?? "until you resume"
+        screen.fix = "flurry resume"
+    } else if state?.frontmostExcluded == true {
+        screen.kind = .waiting
+        screen.detail = "the frontmost app is excluded"
+    } else if blind {
+        screen.kind = .waiting
+        screen.detail = "another app holds secure input"
+    } else if !capturing {
+        screen.detail = "the event tap is off"
+    } else {
+        screen.kind = .measuring
+        screen.detail = state?.modeID.map { modeName($0, settings.rules) } ?? "Ready"
+    }
+    Term.printLines(screen.lines(Term.screenStyle))
 }
 
 func today() throws {
@@ -376,7 +436,11 @@ func today() throws {
         return
     }
     if Term.styled {
-        try printTodayStyled(store, range, totals, byMode, rules, blind, goal)
+        if showFull || allMacs {
+            try printTodayStyled(store, range, totals, byMode, rules, blind, goal)
+        } else {
+            Term.printLines(CompactSummary.today(style: Term.screenStyle, date: Date(), totals: totals, byMode: byMode, rules: rules, goal: goal))
+        }
         return
     }
     print("Today · \(range.to)")
@@ -415,7 +479,8 @@ func goalCommand() throws {
             let kind: DailyGoal.Kind = choice == "minutes" ? .activeMinutes : .words
             let allowed = DailyGoal.targetRange(kind)
             guard arguments.count == 2, let target = Int(arguments[1]), allowed.contains(target) else {
-                throw CLIError(message: "\(usage)\nThe target is a whole number from \(allowed.lowerBound) to \(allowed.upperBound).", code: 2)
+                throw CLIError(message: "\(usage)\nThe target is a whole number from \(allowed.lowerBound) to \(allowed.upperBound).", code: 2,
+                               example: "flurry goal minutes 60")
             }
             goal = DailyGoal(kind: kind, target: target)
         default:
@@ -469,7 +534,7 @@ func breaksCommand() throws {
         guard arguments.count == 1 else { throw CLIError(message: usage, code: 2) }
         var minutes: Int?
         if choice != "off" {
-            guard let value = Int(choice), allowed.contains(value) else { throw CLIError(message: usage, code: 2) }
+            guard let value = Int(choice), allowed.contains(value) else { throw CLIError(message: usage, code: 2, example: "flurry breaks 50") }
             minutes = value
         }
         try store.updateSettings { $0.breakAfterMinutes = minutes }
@@ -603,6 +668,13 @@ func week() throws {
         try emit(object)
         return
     }
+    if Term.styled, !showFull, !allMacs {
+        let days = byDay.map { CompactSummary.Day(day: $0.day, totals: $0.totals, speed: sentencesByDay[$0.day]?.netWPM) }
+        let pairs = bigrams.map { CompactSummary.Pair(bigram: $0.bigram, errorRate: $0.stat.errorRate ?? 0) }
+        Term.printLines(CompactSummary.week(style: Term.screenStyle, from: range.from, to: range.to, totals: totals, byMode: byMode,
+                                            days: days, peak: peak, pairs: pairs, rules: rules))
+        return
+    }
     if Term.styled {
         print(Term.title("Last 7 days", "\(range.from) to \(range.to)"))
         print("")
@@ -676,7 +748,7 @@ func pauseCommand() throws {
     var duration: TimeInterval?
     if let text = arguments.first {
         guard let parsed = Format.parseDuration(text) else {
-            throw CLIError(message: "Can't read \"\(text)\" as a duration. Examples: 30m, 1h, 2h30m.", code: 2)
+            throw CLIError(message: "Can't read \"\(text)\" as a duration. Examples: 30m, 1h, 2h30m.", code: 2, example: "flurry pause 1h")
         }
         duration = parsed
     }
@@ -1114,216 +1186,6 @@ func linkCommandCLI() throws {
     }
 }
 
-/// The numbered headings of `flurry setup`. Printed only on a terminal; piped output keeps its
-/// plain lines, so what scripts read does not move.
-func stage(_ number: Int, _ of: Int, _ title: String) {
-    guard Term.styled else { return }
-    let rule = String(repeating: "─", count: max(2, min(Term.contentWidth, 72) - Term.visibleWidth("\(number)/\(of)  \(title)") - 4))
-    print((number > 1 ? "\n" : "") + Term.ember("\(number)/\(of)") + "  " + Term.bold(title) + " " + Term.dim(rule))
-}
-
-/// A blank line before a plain-text paragraph, which a stage heading already provides on a terminal.
-let setupLead = Term.styled ? "" : "\n"
-
-func setup() throws {
-    let store = try openStore(mustExist: false)
-    var state = try store.loadAgentState()
-    guard let app = locateApp(state) else {
-        throw CLIError(message: "Can't find Flurry.app. Build it with `make app`, or install it, then run setup again.")
-    }
-    let stages = 8
-
-    if Term.styled { Term.banner("typing stats from real work") }
-    stage(1, stages, "The privacy rules")
-    print("Flurry measures how you type. Before it starts, these are its rules:\n")
-    for (index, rule) in PrivacyRules.rules.enumerated() {
-        if Term.styled {
-            var lines = Term.wrap(rule, indent: 5, hanging: 5)
-            lines[0] = "  \(Term.ember("\(index + 1).")) " + String(lines[0].dropFirst(5))
-            Term.printLines(lines)
-        } else {
-            print("  \(index + 1). \(rule)")
-        }
-    }
-    print("")
-    guard confirm("Do you agree to Flurry measuring your typing under these rules?") else {
-        throw CLIError(message: "Setup stopped. Nothing was changed.")
-    }
-    if Term.styled { print(Term.ok("Rules accepted.")) }
-
-    // Signing in comes before anything is switched on: a setup that stops here has changed nothing.
-    stage(2, stages, "Sign in to the leaderboard")
-    try requireSignIn()
-
-    try store.updateSettings { if $0.consentedAt == nil { $0.consentedAt = Date() } }
-    Store.notifySettingsChanged()
-
-    stage(3, stages, "Starting the app")
-    print(setupLead + Term.step("Starting \(app.path) …"))
-    let configuration = NSWorkspace.OpenConfiguration()
-    configuration.activates = false
-    let launched = DispatchSemaphore(value: 0)
-    var launchError: Error?
-    NSWorkspace.shared.openApplication(at: app, configuration: configuration) { _, error in
-        launchError = error
-        launched.signal()
-    }
-    launched.wait()
-    if let launchError { throw CLIError(message: "Could not start Flurry: \(launchError.localizedDescription)") }
-
-    func waitFor(_ seconds: Int, _ condition: (AgentState) -> Bool) throws -> Bool {
-        for _ in 0..<seconds * 2 {
-            state = try store.loadAgentState()
-            if let state, agentIsAlive(state), condition(state) { return true }
-            Thread.sleep(forTimeInterval: 0.5)
-        }
-        return false
-    }
-
-    guard try waitFor(15, { _ in true }) else {
-        throw CLIError(message: "Flurry was launched but its agent did not report in within 15 seconds.")
-    }
-    if Term.styled { print(Term.ok("The Flurry agent is running.")) }
-    stage(4, stages, "Input Monitoring")
-    if state?.permissionGranted != true {
-        print(setupLead + PrivacyRules.inputMonitoringReason)
-        print(Term.step("Opening System Settings → Privacy & Security → Input Monitoring. Turn on Flurry there."))
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
-        print(inputMonitoringSteps)
-        print(Term.step("Waiting for the permission (up to 5 minutes; Ctrl-C to stop) …"))
-        guard try waitFor(300, { $0.permissionGranted }) else {
-            throw CLIError(message: "Input Monitoring was not granted. Flurry stays in its waiting state; run `flurry setup` again when ready.\n\(inputMonitoringSteps)\nIf you did turn it on, macOS may need Flurry to be quit and reopened.")
-        }
-    }
-    print(Term.ok("Input Monitoring is granted."))
-
-    stage(5, stages, "Confirming capture")
-    let before = state?.eventsSeen ?? 0
-    print(Term.step("Type a few keys in any app to confirm capture works (waiting up to 60 seconds) …"))
-    if try waitFor(60, { $0.eventsSeen > before && $0.tapRunning }) {
-        print(Term.ok("Capture is working."))
-    } else {
-        warnLoud("No key event arrived in 60 seconds. Check `flurry status`: capture is NOT confirmed.")
-    }
-
-    stage(6, stages, "Start at login")
-    try store.updateSettings { $0.launchAtLogin = true }
-    Store.notifySettingsChanged()
-    if try waitFor(10, { $0.loginItemStatus == "enabled" }) {
-        print(Term.ok("Flurry will start at login."))
-    } else {
-        warnLoud("Start at login is NOT confirmed. Login item status: \(state?.loginItemStatus ?? "unknown").")
-    }
-
-    stage(7, stages, "The flurry command")
-    do {
-        let link = try linkCommand(app: app)
-        Term.say(Term.ok("The `flurry` command is linked at \(link.link).") + (link.onPath ? "" : Term.caution(" That folder is not on your PATH yet.")), hanging: 2)
-    } catch let error as CLIError {
-        warnLoud("The `flurry` command was NOT linked: \(error.message)")
-    }
-
-    stage(8, stages, "The editor extension")
-    let editors = installedEditors()
-    if editors.isEmpty {
-        print(Term.dim("No VS Code-based editor found, so the editor extension was not installed."))
-    } else if bundledExtension(app) == nil {
-        warnLoud("This build does not include the editor extension, so it was NOT installed.")
-    } else if confirm(setupLead + "Install the Flurry extension in \(editors.map(\.name).joined(separator: " and "))? It reports the language you type in and error counts, never code.") {
-        for result in try installEditorExtension(app: app) {
-            if result.installed {
-                print(Term.ok("Installed the extension in \(result.editor). Reload its window for it to start."))
-            } else {
-                warnLoud("The extension did NOT install in \(result.editor): \(result.detail)")
-            }
-        }
-    } else {
-        print(Term.dim("Skipped the editor extension. `flurry extension` installs it later."))
-    }
-
-    setupSummary()
-}
-
-/// How setup ends: where the board is, whether this person is on it, and the commands worth
-/// knowing. `flurry setup summary` prints it again.
-func setupSummary() {
-    // The board this Mac sends to: the public one, unless `flurry board server` named another.
-    let credentials = try? BoardsFiles().loadCredentials()
-    let board = credentials.flatMap { $0.server.isEmpty ? nil : $0.server } ?? Boards.publicAddress
-    let signedInAs = credentials?.isRegistered == true ? credentials?.handle : nil
-    let commands: [(String, String)] = [
-        ("flurry today", "today's speed, accuracy and time, by mode"),
-        ("flurry week", "the last seven days, peak hours, costliest letter pairs"),
-        ("flurry status", "is capture running, and why not if it isn't"),
-        ("flurry open", "the dashboard"),
-        ("flurry board", "your rank on the global board"),
-        ("flurry board hide on", "stay signed in, off the ranked lists"),
-        ("flurry pause 1h", "stop measuring for a while; `flurry resume` starts again"),
-        ("flurry help", "everything else"),
-    ]
-    if Term.styled {
-        print("\n" + Term.bold("Done. Flurry is set up."))
-        print("")
-        print(Term.step("Click the Flurry item in the menu bar for today at a glance."))
-        print(Term.step("The global board: \(Term.ember(board))"))
-        if let signedInAs {
-            print("  " + Term.dim("You are on it as \(signedInAs). A rank shows once you have \(Boards.minimumActiveMinutes) active minutes in the week."))
-        } else {
-            print("  " + Term.caution("You are not signed in, so you are not on it yet: flurry board signin"))
-        }
-        print("")
-        print(Term.bold("Commands"))
-        for (command, what) in commands {
-            print("  " + Term.bold(command.padding(toLength: 22, withPad: " ", startingAt: 0)) + Term.dim(what))
-        }
-    } else {
-        print("\nDone. Click the Flurry item in the menu bar, or run `flurry today`.")
-        print("The global board: \(board)")
-        print(signedInAs.map { "You are on it as \($0). A rank shows once you have \(Boards.minimumActiveMinutes) active minutes in the week." }
-              ?? "You are not signed in, so you are not on it yet: flurry board signin")
-        print("\nCommands:")
-        for (command, what) in commands { print("  \(command.padding(toLength: 22, withPad: " ", startingAt: 0))\(what)") }
-    }
-}
-
-/// The second step of setup: the global board. Everyone who installs from the terminal signs in
-/// with GitHub or Google and picks a handle, so they are on the board from the first day. This
-/// says what that sends before the browser opens, and keeps asking until it is done; typing
-/// `quit` stops setup with nothing switched on.
-///
-/// Where nobody can answer (no terminal, or `--yes`), a browser sign-in cannot be completed, so
-/// setup goes on and says how to sign in afterwards.
-func requireSignIn() throws {
-    if (try? BoardsFiles().loadCredentials())?.isRegistered == true {
-        print(setupLead + Term.ok("You are already signed in to the leaderboard."))
-        return
-    }
-    guard SyncTool.url != nil else {
-        throw CLIError(message: "\(SyncTool.name) is missing: it should sit beside the flurry command. Setup cannot sign you in without it. Reinstall Flurry, then run setup again.")
-    }
-    guard isatty(0) != 0, !assumeYes else {
-        warnLoud("You are NOT signed in to the leaderboard: there is no terminal to ask on. Sign in with: flurry board signin")
-        return
-    }
-    print("""
-    \(setupLead)Flurry puts you on the global leaderboard. You sign in with GitHub or Google and pick a
-    handle; from then on your daily totals are sent (speed, accuracy, active minutes, word
-    counts). Never what you type. Flurry learns your account's number there and nothing else: no
-    email, no name. `flurry board preview` prints exactly what is sent, `flurry board hide on`
-    takes you off the ranked lists, and `flurry board delete-me` removes it all.
-    """)
-    while true {
-        let status = signIn(provider: nil, required: true)
-        if (try? BoardsFiles().loadCredentials())?.isRegistered == true { return }
-        if status == signInQuit { break }
-        warnLoud("Sign-in did NOT finish (status \(status)).")
-        print(Term.step("Press Return to try again, or type quit to stop setup: "), terminator: "")
-        guard let answer = readLine() else { break }
-        if answer.trimmingCharacters(in: .whitespaces).lowercased() == "quit" { break }
-    }
-    throw CLIError(message: "Setup stopped: you are not signed in, and nothing was switched on. Run `flurry setup` again when ready.")
-}
-
 func uninstall() throws {
     let store = try openStore(mustExist: false)
     let state = try store.loadAgentState()
@@ -1373,143 +1235,31 @@ func openDashboard() throws {
     }
 }
 
-let usage = """
-flurry: typing stats from real work. Counts and timings only; never what you type.
-
-  flurry setup                 Accept the privacy rules, grant the permission, start at login
-  flurry status                Is capture running, current mode, permission state
-  flurry today                 Today's net WPM, accuracy, active, session and blind time, split by mode
-  flurry week                  7-day summary with peak hours and the costliest letter pairs
-  flurry report                Last complete week against the one before, with one tip
-  flurry report notify [on|off]  Post that report as a notification once a week, from Monday 09:00
-  flurry practice              Letter pairs to practise, and whether practice shows in real work
-  flurry card [--out <path>] [--dark]   Write last week's totals as a PNG to share (default flurry-week.png)
-  flurry goal                  Daily goal, today's progress and streak
-  flurry goal minutes <n>      Aim for n minutes of active typing a day; `words <n>` for correct words; `off` to clear
-  flurry breaks [<min>|off]    Remind you to take a break after that many minutes at the keyboard (10 to 180)
-  flurry fatigue [on|off]      Nudge you to take a break when typing slows and corrections rise in a session
-  flurry pause [duration]      Pause capture, for example: flurry pause 1h
-  flurry resume                Resume capture
-  flurry keyboards [--days N]  Speed and accuracy per keyboard and keyboard layout
-  flurry coach [--days N]      Shortcuts that would replace long runs of arrow keys and deletes in code
-  flurry editor [--days N]     Per-language typing and error changes from the editor extension
-  flurry extension             Install the editor extension in Cursor, VS Code, Windsurf, VSCodium
-  flurry link                  Put the flurry command on your PATH
-  flurry login [on|off]        Start Flurry at login; with no argument, show the current state
-  flurry modes                 List app-to-mode rules
-  flurry modes set <app> <mode>    Measure an app as a mode
-  flurry modes reset <app>         Put an app back on its default rule
-  flurry modes add <name> [--token]  Add a custom mode
-  flurry exclude [app]         Record nothing in an app; with no app, list exclusions
-  flurry export [hourly|keys|bigrams] [--csv|--json] [--days N]
-  flurry export activitywatch [--days N] [--out <path>]   Hourly totals as an ActivityWatch bucket file
-  flurry sync                  Sync totals between your Macs through a folder: folder <path>, name <label>, now, off
-  flurry today|week --all-macs Add your other Macs' totals from the sync folder, listed per Mac
-  flurry store                 Show exactly what is stored; --delete-all removes it
-  flurry open                  Open the dashboard
-  flurry board [server <url>|register <handle>|create <name>|join <code>|leave <code>|preview|push|hide on|off|delete-me]
-                                Opt-in leaderboards; with no argument, show your rankings
-  flurry uninstall             Remove the app, its login item and all local data
-
-  Every command accepts --json. Add --yes to skip confirmation prompts.
-
-Not built yet: flurry update.
-"""
-
-/// The same commands as `usage`, in groups, for a terminal. Each entry is the command as typed
-/// and what it does; a command with no description is a continuation of the one above.
-let helpGroups: [(title: String, entries: [(command: String, text: String)])] = [
-    ("Getting started", [
-        ("flurry setup", "Accept the privacy rules, grant the permission, start at login"),
-        ("flurry status", "Is capture running, current mode, permission state"),
-        ("flurry open", "Open the dashboard"),
-        ("flurry link", "Put the flurry command on your PATH"),
-    ]),
-    ("Your numbers", [
-        ("flurry today", "Today's net WPM, accuracy, active, session and blind time, split by mode"),
-        ("flurry week", "7-day summary with peak hours and the costliest letter pairs"),
-        ("flurry report", "Last complete week against the one before, with one tip"),
-        ("flurry report notify [on|off]", "Post that report as a notification once a week, from Monday 09:00"),
-        ("flurry practice", "Letter pairs to practise, and whether practice shows in real work"),
-        ("flurry card [--out <path>] [--dark]", "Write last week's totals as a PNG to share (default flurry-week.png)"),
-        ("flurry keyboards [--days N]", "Speed and accuracy per keyboard and keyboard layout"),
-        ("flurry coach [--days N]", "Shortcuts that would replace long runs of arrow keys and deletes in code"),
-        ("flurry editor [--days N]", "Per-language typing and error changes from the editor extension"),
-    ]),
-    ("Goals and breaks", [
-        ("flurry goal", "Daily goal, today's progress and streak"),
-        ("flurry goal minutes <n>", "Aim for n minutes of active typing a day; `words <n>` for correct words; `off` to clear"),
-        ("flurry breaks [<min>|off]", "Remind you to take a break after that many minutes at the keyboard (10 to 180)"),
-        ("flurry fatigue [on|off]", "Nudge you to take a break when typing slows and corrections rise in a session"),
-    ]),
-    ("Capture", [
-        ("flurry pause [duration]", "Pause capture, for example: flurry pause 1h"),
-        ("flurry resume", "Resume capture"),
-        ("flurry login [on|off]", "Start Flurry at login; with no argument, show the current state"),
-        ("flurry extension", "Install the editor extension in Cursor, VS Code, Windsurf, VSCodium"),
-    ]),
-    ("Modes and apps", [
-        ("flurry modes", "List app-to-mode rules"),
-        ("flurry modes set <app> <mode>", "Measure an app as a mode"),
-        ("flurry modes reset <app>", "Put an app back on its default rule"),
-        ("flurry modes add <name> [--token]", "Add a custom mode"),
-        ("flurry exclude [app]", "Record nothing in an app; with no app, list exclusions"),
-    ]),
-    ("Export and sync", [
-        ("flurry export [hourly|keys|bigrams] [--csv|--json] [--days N]", "Hourly totals, key stats or letter pairs, as CSV or JSON"),
-        ("flurry export activitywatch [--days N] [--out <path>]", "Hourly totals as an ActivityWatch bucket file"),
-        ("flurry sync", "Sync totals between your Macs through a folder: folder <path>, name <label>, now, off"),
-        ("flurry today|week --all-macs", "Add your other Macs' totals from the sync folder, listed per Mac"),
-    ]),
-    ("Leaderboards", [
-        ("flurry board [server <url>|register <handle>|create <name>|join <code>|leave <code>|preview|push|hide on|off|delete-me]",
-         "Opt-in leaderboards; with no argument, show your rankings"),
-    ]),
-    ("Housekeeping", [
-        ("flurry store", "Show exactly what is stored; --delete-all removes it"),
-        ("flurry uninstall", "Remove the app, its login item and all local data"),
-    ]),
-]
-
-/// The usage text for a terminal: groups under headings, commands in bold with their descriptions
-/// in a second column, every line within the terminal's width.
-func styledUsageLines() -> [String] {
-    let column = 38
-    func styleCommand(_ text: String) -> String {
-        text.hasPrefix("flurry ") ? Term.dim("flurry ") + Term.bold(String(text.dropFirst(7))) : Term.bold(text)
-    }
-    var lines: [String] = []
-    lines.append("  " + Term.dim("Counts and timings only; never what you type."))
-    for group in helpGroups {
-        lines.append("")
-        lines.append(Term.ember(Term.bold(group.title)))
-        for entry in group.entries {
-            if entry.command.count < column, Term.contentWidth - 2 - column >= 34 {
-                let described = Term.wrap(entry.text, indent: 0, hanging: 0, width: max(24, Term.contentWidth - 2 - column))
-                lines.append("  " + Term.pad(styleCommand(entry.command), column) + described[0])
-                for more in described.dropFirst() { lines.append("  " + String(repeating: " ", count: column) + more) }
-            } else {
-                // Too long for the column: the command wraps on its own lines, the text sits under it.
-                let wrapped = Term.wrap(entry.command, indent: 2, hanging: 6)
-                for (index, line) in wrapped.enumerated() {
-                    let lead = String(line.prefix(while: { $0 == " " }))
-                    lines.append(lead + (index == 0 ? styleCommand(String(line.dropFirst(lead.count))) : Term.bold(String(line.dropFirst(lead.count)))))
-                }
-                lines += Term.wrap(entry.text, indent: 6, hanging: 6)
-            }
-        }
-    }
-    lines.append("")
-    lines += Term.wrap("Every command accepts --json. Add --yes to skip confirmation prompts.", indent: 2).map {
-        $0.replacingOccurrences(of: "--json", with: Term.bold("--json")).replacingOccurrences(of: "--yes", with: Term.bold("--yes"))
-    }
-    lines.append("")
-    lines.append(Term.dim("Not built yet: flurry update."))
-    return lines
-}
+/// The plain help text, for pipes and scripts: the same bytes as ever. See `PlainHelp`.
+let usage = PlainHelp.text
 
 let tokenRule = flag("--token")
+/// Nothing after the program's name: on a terminal, the welcome screen.
+let bare = arguments.isEmpty
 let command = arguments.isEmpty ? "help" : arguments.removeFirst()
+
+/// Whether this Mac is set up already: the rules accepted and the permission granted. Reads the
+/// database only if there is one; a bare `flurry` must not create it.
+func isSetUp() -> Bool {
+    guard FileManager.default.fileExists(atPath: Store.defaultURL.path), let store = try? Store(),
+          let settings = try? store.loadSettings(), let state = try? store.loadAgentState() else { return false }
+    return settings.consentedAt != nil && state.permissionGranted
+}
+
+/// Prints a failure on standard error: marked and with the fix on a terminal, the old wording otherwise.
+func reportFailure(message: String, fix: String? = nil, example: String? = nil) {
+    if Term.stderrStyled {
+        let style = Style(styled: true, trueColor: Term.trueColor, columns: Term.columns)
+        warn(ErrorScreen.lines(style, message: message, fix: fix, example: example).joined(separator: "\n"))
+    } else {
+        warnLoud("flurry: \(message)")
+    }
+}
 
 do {
     switch command {
@@ -1546,16 +1296,19 @@ do {
         throw CLIError(message: "`flurry update` is not built yet: there is no published release or Homebrew cask to update from.", code: 3)
     case "help", "--help", "-h":
         if Term.styled {
-            Term.banner("typing stats from real work")
-            Term.printLines(styledUsageLines())
+            if bare {
+                Term.printLines(Welcome.screen(Term.screenStyle, block: Welcome.Block(version: Term.version, setUp: isSetUp())))
+            } else if arguments.first == "all" {
+                Term.printLines(HelpScreen.all(Term.screenStyle, version: Term.version))
+            } else {
+                Term.printLines(HelpScreen.short(Term.screenStyle, version: Term.version))
+            }
         } else {
             print(usage)
         }
     default:
         if Term.styled, Term.stderrStyled {
-            Term.banner("typing stats from real work")
-            warnLoud("Unknown command \"\(command)\".\n")
-            styledUsageLines().forEach(warn)
+            reportFailure(message: "Unknown command \"\(command)\"", example: "flurry help")
         } else {
             warn(Term.loudError("Unknown command \"\(command)\".\n"))
             warn(usage)
@@ -1563,9 +1316,9 @@ do {
         exit(2)
     }
 } catch let error as CLIError {
-    warnLoud("flurry: \(error.message)")
+    reportFailure(message: error.message, fix: error.fix, example: error.example)
     exit(error.code)
 } catch {
-    warnLoud("flurry: \(error)")
+    reportFailure(message: "\(error)")
     exit(1)
 }

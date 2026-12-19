@@ -1,0 +1,466 @@
+import AppKit
+import FlurryCLI
+import FlurryCore
+import FlurryStore
+
+// `flurry setup`: the questions first, then one checklist that fills in. A terminal with colour gets
+// the checklist, drawn once and updated in place; anything else gets the plain lines it always got
+// (`setupPlain`), so what scripts read does not move.
+
+/// The checklist on screen. Drawn once; each change moves the cursor back up and draws it again.
+private final class SetupChecklist {
+    var steps: [ChecklistStep]
+    /// Up to two lines under the list, about the step that is waiting for the person.
+    var hint: [String] = []
+    private var drawnLines = 0
+    private var frame = 0
+    private let style = Term.screenStyle
+
+    init(_ labels: [String]) { steps = labels.map { ChecklistStep($0) } }
+
+    private var block: [String] {
+        var lines = Checklist.lines(steps, style: style, frame: frame)
+        lines.append("")
+        for index in 0..<2 { lines.append(index < hint.count ? Style.margin + style.dim(hint[index]) : "") }
+        return lines
+    }
+
+    func draw() {
+        let lines = block
+        var out = drawnLines > 0 ? "\u{1B}[\(drawnLines)A" : ""
+        for line in lines { out += "\r\u{1B}[2K" + line + "\n" }
+        drawnLines = lines.count
+        FileHandle.standardOutput.write(Data(out.utf8))
+    }
+
+    func start() {
+        TerminalControl.hideCursor()
+        draw()
+    }
+
+    func tick() {
+        frame += 1
+        draw()
+    }
+
+    func set(_ index: Int, _ state: ChecklistStep.State, _ detail: String = "") {
+        steps[index].state = state
+        steps[index].detail = detail
+        draw()
+    }
+
+    /// Leaves the list as it stands, drops the hint lines under it and shows the cursor again.
+    func finish() {
+        hint = []
+        var out = drawnLines > 0 ? "\u{1B}[\(drawnLines)A" : ""
+        for line in Checklist.lines(steps, style: style, frame: frame) { out += "\r\u{1B}[2K" + line + "\n" }
+        out += "\u{1B}[J"
+        FileHandle.standardOutput.write(Data(out.utf8))
+        drawnLines = 0
+        TerminalControl.restore()
+    }
+}
+
+/// `~/.local/bin/flurry` for a path under the home folder.
+private func tilde(_ path: String) -> String {
+    let home = FileManager.default.homeDirectoryForCurrentUser.path
+    return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+}
+
+/// Cursor, VS Code and Windsurf, as a sentence.
+private func names(_ list: [String]) -> String {
+    list.count > 1 ? list.dropLast().joined(separator: ", ") + " and " + list.last! : list.first ?? ""
+}
+
+/// y or n, asked again until it is one of them. The end of input is no.
+func confirmYesNo(_ question: String) -> Bool {
+    if assumeYes { return true }
+    while true {
+        print("  " + Term.bold(question) + " " + Term.dim("(y/n)") + " ", terminator: "")
+        guard let answer = readLine()?.trimmingCharacters(in: .whitespaces).lowercased() else { return false }
+        if answer == "y" || answer == "yes" { return true }
+        if answer == "n" || answer == "no" { return false }
+    }
+}
+
+/// What the person is asked before anything is switched on, in plain words.
+private let consentSentence = "Counts and timings only. Never what you type."
+
+func setup() throws {
+    let store = try openStore(mustExist: false)
+    let state = try store.loadAgentState()
+    guard let app = locateApp(state) else {
+        throw CLIError(message: "Can't find Flurry.app. Build it with `make app`, or install it, then run setup again.")
+    }
+    if Term.styled {
+        try setupStyled(store: store, app: app, state: state)
+    } else {
+        try setupPlain(store: store, app: app, state: state)
+    }
+}
+
+// MARK: - On a terminal with colour
+
+private func setupStyled(store: Store, app: URL, state initial: AgentState?) throws {
+    var state = initial
+    TerminalControl.installHandlers()
+    let style = Term.screenStyle
+
+    Term.printLines(Welcome.screen(style, block: nil))
+    print("  " + consentSentence)
+    print("  " + Term.dim("The rules in full  ") + Term.link("/privacy"))
+    print("")
+    guard confirmYesNo("Agree and continue?") else {
+        throw CLIError(message: "Setup stopped. Nothing was changed.")
+    }
+    print("")
+
+    // Signing in comes before anything is switched on: a setup that stops here has changed nothing.
+    let signedIn = try requireSignIn()
+    if signedIn.asked { print("") }
+    try store.updateSettings { if $0.consentedAt == nil { $0.consentedAt = Date() } }
+    Store.notifySettingsChanged()
+
+    let editors = installedEditors()
+    let canInstallExtension = !editors.isEmpty && bundledExtension(app) != nil
+    var installExtension = false
+    if canInstallExtension {
+        installExtension = confirmYesNo("Install the editor extension in \(names(editors.map(\.name)))?")
+        print("")
+    }
+
+    let list = SetupChecklist(["Signed in", "App running", "Input Monitoring", "Capture check", "Start at login", "flurry command", "Editor extension"])
+    let signedInStep = 0, appStep = 1, permissionStep = 2, captureStep = 3, loginStep = 4, commandStep = 5, extensionStep = 6
+    /// Lines for after the summary, one list per step that went wrong without stopping setup.
+    var fixes: [[String]] = []
+    list.start()
+
+    let handle = (try? BoardsFiles().loadCredentials()).flatMap { $0?.isRegistered == true ? $0?.handle : nil }
+    if let handle {
+        list.set(signedInStep, .done, [handle, signedIn.provider].compactMap { $0 }.joined(separator: " · "))
+    } else {
+        list.set(signedInStep, .failed, "NOT signed in")
+    }
+
+    /// Stops setup: marks the step, skips what depended on it, and says what to do.
+    func abort(_ step: Int, _ detail: String, why: String? = nil, fix: [String], help: Bool = true) -> Never {
+        list.set(step, .failed, detail)
+        for later in (step + 1)..<list.steps.count { list.set(later, .skipped, "skipped") }
+        list.finish()
+        print("")
+        print("  " + Term.bold(Term.bad("Setup did not finish.")) + " Flurry is not measuring.")
+        print("")
+        if let why { print(Term.row("Why", why, width: 8)) }
+        for (index, line) in fix.enumerated() { print(Term.row(index == 0 ? "Fix" : "", line, width: 8)) }
+        if help { print(Term.row("Help", Term.link("/help/permission"), width: 8)) }
+        print("")
+        exit(1)
+    }
+
+    func waitFor(_ seconds: Int, step: Int, label: String = "waiting", _ condition: (AgentState) -> Bool) throws -> Bool {
+        let started = Date()
+        var round = 0
+        while Date().timeIntervalSince(started) < Double(seconds) {
+            // The database is read every half second, the spinner turns every quarter.
+            if round % 2 == 0 {
+                state = try store.loadAgentState()
+                if let state, agentIsAlive(state), condition(state) { return true }
+            }
+            list.steps[step].detail = "\(label) · \(Checklist.elapsed(Int(Date().timeIntervalSince(started))))"
+            list.tick()
+            Thread.sleep(forTimeInterval: 0.25)
+            round += 1
+        }
+        return false
+    }
+
+    // The app.
+    list.set(appStep, .active, "starting")
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.activates = false
+    let launched = DispatchSemaphore(value: 0)
+    var launchError: Error?
+    NSWorkspace.shared.openApplication(at: app, configuration: configuration) { _, error in
+        launchError = error
+        launched.signal()
+    }
+    // The system answers when the app is up; the spinner keeps turning meanwhile.
+    while launched.wait(timeout: .now() + 0.25) == .timedOut {
+        list.steps[appStep].detail = "starting"
+        list.tick()
+    }
+    if let launchError {
+        abort(appStep, "NOT started", why: launchError.localizedDescription,
+              fix: ["open Flurry from Applications,", "then run flurry setup again"], help: false)
+    }
+    guard try waitFor(15, step: appStep, label: "starting", { _ in true }) else {
+        abort(appStep, "NOT running after \(Checklist.elapsed(15))", fix: ["open Flurry from Applications,", "then run flurry setup again"], help: false)
+    }
+    list.set(appStep, .done)
+
+    // The permission.
+    if state?.permissionGranted == true {
+        list.set(permissionStep, .done, "granted")
+    } else {
+        list.set(permissionStep, .active, "waiting · 0:00")
+        list.hint = ["System Settings is open. Turn on Flurry in the list.", "Can't find it?  " + Term.link("/help/permission")]
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
+        guard try waitFor(300, step: permissionStep, { $0.permissionGranted }) else {
+            abort(permissionStep, "NOT granted after \(Checklist.elapsed(300))",
+                  fix: ["turn on Flurry in Input Monitoring,", "then run flurry setup again", "If it is on already, quit and reopen Flurry first."])
+        }
+        list.hint = []
+        list.set(permissionStep, .done, "granted")
+    }
+
+    // Does capture really work? A count of key events, never which keys.
+    let before = state?.eventsSeen ?? 0
+    list.set(captureStep, .active, "waiting · 0:00")
+    list.hint = ["Type a few keys in any app."]
+    if try waitFor(60, step: captureStep, { $0.eventsSeen > before && $0.tapRunning }) {
+        list.set(captureStep, .done, "\((state?.eventsSeen ?? before) - before) keys seen")
+    } else {
+        list.set(captureStep, .failed, "NOT confirmed after \(Checklist.elapsed(60))")
+        fixes.append(["flurry status", "capture is NOT confirmed"])
+    }
+    list.hint = []
+
+    // Start at login.
+    list.set(loginStep, .active, "waiting · 0:00")
+    try store.updateSettings { $0.launchAtLogin = true }
+    Store.notifySettingsChanged()
+    if try waitFor(10, step: loginStep, { $0.loginItemStatus == "enabled" }) {
+        list.set(loginStep, .done)
+    } else {
+        list.set(loginStep, .failed, "NOT confirmed (\(state?.loginItemStatus ?? "unknown"))")
+        fixes.append(["flurry login on", "macOS reports: \(state?.loginItemStatus ?? "unknown")"])
+    }
+
+    // The command on the PATH.
+    list.set(commandStep, .active)
+    do {
+        let link = try linkCommand(app: app)
+        list.set(commandStep, .done, tilde(link.link))
+        if !link.onPath { fixes.append(["add \(tilde((link.link as NSString).deletingLastPathComponent)) to your PATH", "it is not on it yet"]) }
+    } catch let error as CLIError {
+        list.set(commandStep, .failed, "NOT linked")
+        fixes.append(["flurry link", error.message])
+    }
+
+    // The editor extension.
+    if editors.isEmpty {
+        list.set(extensionStep, .skipped, "no editor found")
+    } else if bundledExtension(app) == nil {
+        list.set(extensionStep, .failed, "NOT installed: this build has none")
+    } else if installExtension {
+        list.set(extensionStep, .active)
+        let results = try installEditorExtension(app: app)
+        let failed = results.filter { !$0.installed }
+        if failed.isEmpty {
+            list.set(extensionStep, .done, results.map(\.editor).joined(separator: ", "))
+        } else {
+            list.set(extensionStep, .failed, "NOT installed in \(failed.map(\.editor).joined(separator: ", "))")
+            fixes.append(["flurry extension"] + failed.map { "\($0.editor): \($0.detail)" })
+        }
+    } else {
+        list.set(extensionStep, .skipped, "skipped")
+    }
+    list.finish()
+
+    setupSummary()
+    if !fixes.isEmpty {
+        print("")
+        for entry in fixes {
+            print(Term.row("Fix", Term.bold(entry[0]), width: 8))
+            for extra in entry.dropFirst() { print(Term.row("", Term.dim(extra), width: 8)) }
+        }
+        print("")
+    }
+}
+
+// MARK: - Everything else
+
+/// The setup as it has always printed on a pipe or with NO_COLOR, but for the consent text.
+private func setupPlain(store: Store, app: URL, state initial: AgentState?) throws {
+    var state = initial
+    print(consentSentence)
+    print("The rules in full  \(Boards.publicAddress)/privacy")
+    print("")
+    guard confirm("Agree and continue?") else {
+        throw CLIError(message: "Setup stopped. Nothing was changed.")
+    }
+
+    // Signing in comes before anything is switched on: a setup that stops here has changed nothing.
+    _ = try requireSignIn()
+
+    try store.updateSettings { if $0.consentedAt == nil { $0.consentedAt = Date() } }
+    Store.notifySettingsChanged()
+
+    print("\n" + Term.step("Starting \(app.path) …"))
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.activates = false
+    let launched = DispatchSemaphore(value: 0)
+    var launchError: Error?
+    NSWorkspace.shared.openApplication(at: app, configuration: configuration) { _, error in
+        launchError = error
+        launched.signal()
+    }
+    launched.wait()
+    if let launchError { throw CLIError(message: "Could not start Flurry: \(launchError.localizedDescription)") }
+
+    func waitFor(_ seconds: Int, _ condition: (AgentState) -> Bool) throws -> Bool {
+        for _ in 0..<seconds * 2 {
+            state = try store.loadAgentState()
+            if let state, agentIsAlive(state), condition(state) { return true }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return false
+    }
+
+    guard try waitFor(15, { _ in true }) else {
+        throw CLIError(message: "Flurry was launched but its agent did not report in within 15 seconds.")
+    }
+    if state?.permissionGranted != true {
+        print("\n" + PrivacyRules.inputMonitoringReason)
+        print(Term.step("Opening System Settings → Privacy & Security → Input Monitoring. Turn on Flurry there."))
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
+        print(inputMonitoringSteps)
+        print(Term.step("Waiting for the permission (up to 5 minutes; Ctrl-C to stop) …"))
+        guard try waitFor(300, { $0.permissionGranted }) else {
+            throw CLIError(message: "Input Monitoring was not granted. Flurry stays in its waiting state; run `flurry setup` again when ready.\n\(inputMonitoringSteps)\nIf you did turn it on, macOS may need Flurry to be quit and reopened.")
+        }
+    }
+    print(Term.ok("Input Monitoring is granted."))
+
+    let before = state?.eventsSeen ?? 0
+    print(Term.step("Type a few keys in any app to confirm capture works (waiting up to 60 seconds) …"))
+    if try waitFor(60, { $0.eventsSeen > before && $0.tapRunning }) {
+        print(Term.ok("Capture is working."))
+    } else {
+        warnLoud("No key event arrived in 60 seconds. Check `flurry status`: capture is NOT confirmed.")
+    }
+
+    try store.updateSettings { $0.launchAtLogin = true }
+    Store.notifySettingsChanged()
+    if try waitFor(10, { $0.loginItemStatus == "enabled" }) {
+        print(Term.ok("Flurry will start at login."))
+    } else {
+        warnLoud("Start at login is NOT confirmed. Login item status: \(state?.loginItemStatus ?? "unknown").")
+    }
+
+    do {
+        let link = try linkCommand(app: app)
+        Term.say(Term.ok("The `flurry` command is linked at \(link.link).") + (link.onPath ? "" : Term.caution(" That folder is not on your PATH yet.")), hanging: 2)
+    } catch let error as CLIError {
+        warnLoud("The `flurry` command was NOT linked: \(error.message)")
+    }
+
+    let editors = installedEditors()
+    if editors.isEmpty {
+        print(Term.dim("No VS Code-based editor found, so the editor extension was not installed."))
+    } else if bundledExtension(app) == nil {
+        warnLoud("This build does not include the editor extension, so it was NOT installed.")
+    } else if confirm("\nInstall the Flurry extension in \(editors.map(\.name).joined(separator: " and "))? It reports the language you type in and error counts, never code.") {
+        for result in try installEditorExtension(app: app) {
+            if result.installed {
+                print(Term.ok("Installed the extension in \(result.editor). Reload its window for it to start."))
+            } else {
+                warnLoud("The extension did NOT install in \(result.editor): \(result.detail)")
+            }
+        }
+    } else {
+        print(Term.dim("Skipped the editor extension. `flurry extension` installs it later."))
+    }
+
+    setupSummary()
+}
+
+// MARK: - The end of setup
+
+/// How setup ends: where the board is, whether this person is on it, and the commands worth
+/// knowing. `flurry setup summary` prints it again.
+func setupSummary() {
+    // The board this Mac sends to: the public one, unless `flurry board server` named another.
+    let credentials = try? BoardsFiles().loadCredentials()
+    let board = credentials.flatMap { $0.server.isEmpty ? nil : $0.server } ?? Boards.publicAddress
+    let signedInAs = credentials?.isRegistered == true ? credentials?.handle : nil
+    if Term.styled {
+        print("")
+        print("  " + Term.bold("You're set.") + " Flurry is in your menu bar.")
+        print("")
+        print(Term.row("Board", Term.style.link("", base: board), width: 8))
+        print(Term.row("Guide", Term.link("/guide"), width: 8))
+        if signedInAs == nil {
+            print("")
+            print("  " + Term.caution("Not signed in, so not on the board: flurry board signin"))
+        }
+        print("")
+        for (command, what) in [("flurry today", "today at a glance"), ("flurry board", "your rank"), ("flurry help", "everything else")] {
+            print("  " + Term.bold(command.padding(toLength: 15, withPad: " ", startingAt: 0)) + Term.dim(what))
+        }
+        return
+    }
+    let commands: [(String, String)] = [
+        ("flurry today", "today's speed, accuracy and time, by mode"),
+        ("flurry week", "the last seven days, peak hours, costliest letter pairs"),
+        ("flurry status", "is capture running, and why not if it isn't"),
+        ("flurry open", "the dashboard"),
+        ("flurry board", "your rank on the global board"),
+        ("flurry board hide on", "stay signed in, off the ranked lists"),
+        ("flurry pause 1h", "stop measuring for a while; `flurry resume` starts again"),
+        ("flurry help", "everything else"),
+    ]
+    print("\nDone. Click the Flurry item in the menu bar, or run `flurry today`.")
+    print("The global board: \(board)")
+    print(signedInAs.map { "You are on it as \($0). A rank shows once you have \(Boards.minimumActiveMinutes) active minutes in the week." }
+          ?? "You are not signed in, so you are not on it yet: flurry board signin")
+    print("\nCommands:")
+    for (command, what) in commands { print("  \(command.padding(toLength: 22, withPad: " ", startingAt: 0))\(what)") }
+}
+
+/// What `requireSignIn` found out: whether the person is signed in, and with which provider this time.
+struct SignInOutcome {
+    var signedIn: Bool
+    var provider: String?
+    /// Whether it printed anything: a person already signed in is not asked.
+    var asked = false
+}
+
+/// The second step of setup: the global board. Everyone who installs from the terminal signs in
+/// with GitHub or Google and picks a handle, so they are on the board from the first day. This
+/// says what that sends before the browser opens, and keeps asking until it is done; typing
+/// `quit` stops setup with nothing switched on.
+///
+/// Where nobody can answer (no terminal, or `--yes`), a browser sign-in cannot be completed, so
+/// setup goes on and says how to sign in afterwards.
+func requireSignIn() throws -> SignInOutcome {
+    if (try? BoardsFiles().loadCredentials())?.isRegistered == true {
+        if !Term.styled { print("\n" + Term.ok("You are already signed in to the leaderboard.")) }
+        return SignInOutcome(signedIn: true, provider: nil)
+    }
+    guard SyncTool.url != nil else {
+        throw CLIError(message: "\(SyncTool.name) is missing: it should sit beside the flurry command. Setup cannot sign you in without it. Reinstall Flurry, then run setup again.")
+    }
+    guard isatty(0) != 0, !assumeYes else {
+        warnLoud("You are NOT signed in to the leaderboard: there is no terminal to ask on. Sign in with: flurry board signin")
+        return SignInOutcome(signedIn: false, provider: nil, asked: true)
+    }
+    if Term.styled {
+        print("  " + Term.bold("Sign in to join the board"))
+        print("  " + Term.dim("Sends daily totals, never text. Details  ") + Term.link("/privacy"))
+    } else {
+        print("\nSends daily totals, never text. Details  \(Boards.publicAddress)/privacy")
+    }
+    while true {
+        let status = signIn(provider: nil, required: true)
+        if let credentials = try? BoardsFiles().loadCredentials(), credentials.isRegistered {
+            return SignInOutcome(signedIn: true, provider: lastProviderTitle, asked: true)
+        }
+        if status == signInQuit { break }
+        warnLoud("Sign-in did NOT finish (status \(status)).")
+        print(Term.step("Press Return to try again, or type quit to stop setup: "), terminator: "")
+        guard let answer = readLine() else { break }
+        if answer.trimmingCharacters(in: .whitespaces).lowercased() == "quit" { break }
+    }
+    throw CLIError(message: "Setup stopped: you are not signed in, and nothing was switched on. Run `flurry setup` again when ready.")
+}

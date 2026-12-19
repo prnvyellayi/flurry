@@ -2,22 +2,50 @@ import CoreGraphics
 import Foundation
 import ImageIO
 
-/// The Flurry mark as pixels: five leaning bars on a keycap. The same numbers as `FlurryBars` in
-/// the UI and the logo in docs/design, drawn without AppKit so the command-line tool can use it.
+/// The Flurry mark as pixels: four keycaps in a 2×2 grid, the top-right one in ember and lifted
+/// mid-press. The same numbers as `FlurryKeys` in the UI and the logo on the website, drawn
+/// without AppKit so the command-line tool can use it.
 public enum LogoRaster {
     public enum Style {
-        /// Night keycap, snow bars, the fast bar in ember: the app icon.
+        /// The mark at about 62% of a navy rounded-square tile: the app icon.
         case night
-        /// Ember keycap, night bars: reads on light and on dark terminals alike.
+        /// The mark larger on the same navy tile, so it reads on light and dark terminals alike:
+        /// the picture the terminal banner draws.
         case ember
+
+        /// How much of the tile the mark fills.
+        var markShare: CGFloat { self == .night ? 0.62 : 0.8 }
     }
 
     public static let night: (r: UInt8, g: UInt8, b: UInt8) = (0x0B, 0x12, 0x20)
     public static let snow: (r: UInt8, g: UInt8, b: UInt8) = (0xF4, 0xF7, 0xFB)
     public static let emberColor: (r: UInt8, g: UInt8, b: UInt8) = (0xFF, 0x6A, 0x3D)
+    public static let emberBase: (r: UInt8, g: UInt8, b: UInt8) = (0xB9, 0x3A, 0x15)
+    /// Snow at 32% over the night tile: what the base of an ordinary key looks like.
+    public static let snowBase: (r: UInt8, g: UInt8, b: UInt8) = (
+        UInt8((Int(snow.r) * 32 + Int(night.r) * 68) / 100), UInt8((Int(snow.g) * 32 + Int(night.g) * 68) / 100),
+        UInt8((Int(snow.b) * 32 + Int(night.b) * 68) / 100))
+    /// Every colour a rendering of the mark on its tile uses, for a palette-based format such as Sixel.
+    public static let palette = [night, snow, snowBase, emberColor, emberBase]
 
-    /// x, top and height of each bar before the lean, in a 64-unit square. The third is the fast one.
-    public static let bars: [(x: CGFloat, y: CGFloat, height: CGFloat)] = [(21, 30, 16), (31, 22, 24), (41, 12, 34), (51, 26, 20), (61, 18, 28)]
+    /// One keycap in the 120-unit square: the base rectangle, the top rectangle, and whether it is the lifted ember key.
+    public struct Key: Sendable {
+        public let base: CGRect
+        public let top: CGRect
+        public let isEmber: Bool
+    }
+
+    /// Corner radius of every key, and the size of the square the mark is drawn in.
+    public static let keyRadius: CGFloat = 11
+    public static let markSide: CGFloat = 120
+
+    /// Top-left, bottom-left, bottom-right, and the ember key last: bases are drawn first, then tops.
+    public static let keys: [Key] = [
+        Key(base: CGRect(x: 9, y: 20, width: 48, height: 44), top: CGRect(x: 9, y: 12, width: 48, height: 44), isEmber: false),
+        Key(base: CGRect(x: 9, y: 72, width: 48, height: 44), top: CGRect(x: 9, y: 64, width: 48, height: 44), isEmber: false),
+        Key(base: CGRect(x: 63, y: 72, width: 48, height: 44), top: CGRect(x: 63, y: 64, width: 48, height: 44), isEmber: false),
+        Key(base: CGRect(x: 63, y: 20, width: 48, height: 44), top: CGRect(x: 63, y: 4, width: 48, height: 44), isEmber: true),
+    ]
 
     /// `size` by `size` pixels of RGBA, rows top to bottom, alpha not premultiplied.
     /// `inset` leaves that share of the square empty on every side, as macOS app icons do.
@@ -46,34 +74,33 @@ public enum LogoRaster {
         return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 
-    private static func color(_ c: (r: UInt8, g: UInt8, b: UInt8)) -> CGColor {
-        CGColor(srgbRed: CGFloat(c.r) / 255, green: CGFloat(c.g) / 255, blue: CGFloat(c.b) / 255, alpha: 1)
+    private static func color(_ c: (r: UInt8, g: UInt8, b: UInt8), alpha: CGFloat = 1) -> CGColor {
+        CGColor(srgbRed: CGFloat(c.r) / 255, green: CGFloat(c.g) / 255, blue: CGFloat(c.b) / 255, alpha: alpha)
     }
 
     private static func draw(size: Int, style: Style, inset: CGFloat) -> CGContext? {
         guard size > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
                                       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        // Top-left origin, 64 units across the keycap.
+        // The tile, with the same corner as before: 15 in 64.
         let side = CGFloat(size) * (1 - 2 * inset)
-        context.translateBy(x: CGFloat(size) * inset, y: CGFloat(size) * (1 - inset))
-        context.scaleBy(x: side / 64, y: -side / 64)
-
-        context.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: 64, height: 64), cornerWidth: 15, cornerHeight: 15, transform: nil))
-        context.setFillColor(color(style == .night ? night : emberColor))
+        let origin = CGFloat(size) * inset
+        let tile = CGRect(x: origin, y: origin, width: side, height: side)
+        context.addPath(CGPath(roundedRect: tile, cornerWidth: side * 15 / 64, cornerHeight: side * 15 / 64, transform: nil))
+        context.setFillColor(color(night))
         context.fillPath()
 
-        // The lean: 16 degrees, as `skewX(-16)` in the design.
-        context.concatenate(CGAffineTransform(a: 1, b: 0, c: -tan(16 * CGFloat.pi / 180), d: 1, tx: 0, ty: 0))
-        for (index, bar) in bars.enumerated() {
-            let fast = index == 2
-            switch style {
-            case .night: context.setFillColor(color(fast ? emberColor : snow))
-            case .ember: context.setFillColor(color(night))
-            }
-            context.addPath(CGPath(roundedRect: CGRect(x: bar.x, y: bar.y, width: 6, height: bar.height), cornerWidth: 3, cornerHeight: 3, transform: nil))
+        // Top-left origin, the mark centred on the tile.
+        let unit = side * style.markShare / markSide
+        context.translateBy(x: origin + (side - markSide * unit) / 2, y: CGFloat(size) - origin - (side - markSide * unit) / 2)
+        context.scaleBy(x: unit, y: -unit)
+        func fill(_ rect: CGRect, _ c: CGColor) {
+            context.addPath(CGPath(roundedRect: rect, cornerWidth: keyRadius, cornerHeight: keyRadius, transform: nil))
+            context.setFillColor(c)
             context.fillPath()
         }
+        for key in keys { fill(key.base, key.isEmber ? color(emberBase) : color(snow, alpha: 0.32)) }
+        for key in keys { fill(key.top, key.isEmber ? color(emberColor) : color(snow)) }
         return context
     }
 }

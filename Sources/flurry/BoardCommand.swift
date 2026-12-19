@@ -1,4 +1,5 @@
 import Foundation
+import FlurryCLI
 import FlurryCore
 import FlurryStore
 
@@ -21,25 +22,173 @@ func boardCommand() throws -> Int32 {
     if subcommand == "signin" {
         return signIn(provider: arguments.first)
     }
+    if Term.styled, !json {
+        if subcommand == "ranks" { return try boardRanksStyled() }
+        // The rest say what they did in a line or two: held back, then printed in the margin, or as the failure they are.
+        if subcommand != "preview" {
+            let result = SyncTool.run([subcommand] + arguments, databaseURL: Store.defaultURL, capture: true)
+            guard result.status == 0 else { throw CLIError(message: syncMessages(result.output).joined(separator: "\n"), code: result.status) }
+            print("")
+            for line in syncMessages(result.output) { print("  " + line) }
+            print("")
+            return 0
+        }
+    }
     return SyncTool.run([subcommand] + arguments, databaseURL: Store.defaultURL, capture: false).status
 }
 
+/// `flurry board` on a terminal: `flurry-sync ranks` fetches and saves the rankings, and they are
+/// drawn from what it saved.
+private func boardRanksStyled() throws -> Int32 {
+    let files = BoardsFiles()
+    guard let credentials = try? files.loadCredentials(), credentials.isRegistered else {
+        throw CLIError(message: "Not signed in yet.", fix: "flurry board signin")
+    }
+    let result = SyncTool.run(["ranks"], databaseURL: Store.defaultURL, capture: true)
+    guard result.status == 0 else {
+        throw CLIError(message: syncMessages(result.output).joined(separator: "\n"), code: result.status)
+    }
+    guard let cache = files.loadCache() else {
+        throw CLIError(message: "The rankings were fetched but could not be read back from boards.json.")
+    }
+    let onGlobal = cache.boards.contains { $0.code == Boards.globalBoard }
+    Term.printLines(BoardScreen.lines(Term.screenStyle, cache: cache, serverLink: onGlobal ? Term.style.link("", base: credentials.server) : nil))
+    return 0
+}
+
+/// The provider the last `signIn` on a terminal used, as its name: shown beside the handle when setup is done.
+var lastProviderTitle: String?
+
 /// What `signIn` returns when a person who was required to sign in chose to stop instead.
 let signInQuit: Int32 = 130
+
+/// A short list to choose from with the arrow keys, on a terminal. Returns the index chosen, or nil
+/// when the person quit (q, Ctrl-D or the end of input). The terminal is put back on every way out,
+/// Ctrl-C included.
+func pickOption(_ options: [String]) -> Int? {
+    guard TerminalControl.enterRaw() else { return nil }
+    TerminalControl.hideCursor()
+    defer { TerminalControl.restore() }
+    let style = Term.screenStyle
+    var selected = 0
+    var drawn = 0
+    func draw() {
+        let lines = PickerScreen.lines(style, options: options, selected: selected)
+        var out = drawn > 0 ? "\u{1B}[\(drawn)A" : ""
+        for line in lines { out += "\r\u{1B}[2K" + line + "\n" }
+        drawn = lines.count
+        FileHandle.standardOutput.write(Data(out.utf8))
+    }
+    draw()
+    var result: Int?
+    reading: while true {
+        var buffer = [UInt8](repeating: 0, count: 8)
+        let count = read(0, &buffer, buffer.count)
+        guard count > 0 else { break }
+        let key = PickerKey.parse(Array(buffer.prefix(count)), options: options)
+        switch key {
+        case .up, .down:
+            selected = PickerScreen.move(selected, by: key, count: options.count)
+            draw()
+        case .enter:
+            result = selected
+            break reading
+        case .choose(let index):
+            result = index
+            break reading
+        case .quit, .interrupt:
+            break reading
+        case .other:
+            break
+        }
+    }
+    // The list gives way to one line saying what was picked.
+    FileHandle.standardOutput.write(Data("\u{1B}[\(drawn)A\u{1B}[J".utf8))
+    return result
+}
+
+/// The words of a failed `flurry-sync` run, without its name in front, one per line.
+private func syncMessages(_ output: String) -> [String] {
+    output.split(separator: "\n").map { line in
+        let text = String(line)
+        return text.hasPrefix("flurry-sync: ") ? String(text.dropFirst("flurry-sync: ".count)) : text
+    }.filter { !$0.isEmpty }
+}
+
+/// Sign-in on a terminal, in the compact style: the code to compare in the browser, one line while
+/// waiting, and the handle question. `flurry-sync` runs with its output held back, because what it
+/// prints after the sign-in (the days it sent, the rankings it fetched) is not what a person is waiting for.
+private func signInCompact(provider: String, required: Bool) -> Int32 {
+    let title = BoardsSignIn.title(provider)
+    let started = SyncTool.run(["signin-start", provider], databaseURL: Store.defaultURL, capture: true)
+    guard started.status == 0 else {
+        for line in syncMessages(started.output) { warnLoud(line) }
+        return started.status
+    }
+    // The browser shows a code; the person compares it with this one before continuing there.
+    var code: String?
+    var extra: [String] = []
+    for line in syncMessages(started.output) {
+        if let range = line.range(of: "show the code "), let end = line[range.upperBound...].firstIndex(of: ";") {
+            code = String(line[range.upperBound..<end])
+        } else if !line.hasPrefix("Signing in with") {
+            extra.append(line)
+        }
+    }
+    if let code {
+        print(Term.row("Code", "\(Term.bold(Term.ember(code)))  \(Term.dim("Continue in the browser only if it shows this."))", width: 7))
+    } else {
+        for line in syncMessages(started.output) { print("  " + line) }
+    }
+    for line in extra { print("  " + line) }
+    print("  " + Term.dim("Waiting for \(title) in the browser …"))
+    let waited = SyncTool.run(["signin-wait"], databaseURL: Store.defaultURL, capture: true)
+    if waited.status == 0 { return 0 }
+    guard waited.status == 3 else {
+        for line in syncMessages(waited.output) { warnLoud(line) }
+        return waited.status
+    }
+    // Signed in for the first time: the account has no handle yet.
+    guard isatty(0) != 0 else { return 0 }
+    while BoardsFiles().loadSignIn()?.needsHandle == true {
+        print("  " + Term.bold(required ? "Handle" : "Handle, or Return to stop") + Term.dim(" (public; 3 to 24 letters, digits, _ or -)") + ": ", terminator: "")
+        guard let typed = readLine() else { return 1 }
+        let handle = typed.trimmingCharacters(in: .whitespaces)
+        if required, handle.isEmpty { continue }
+        guard !handle.isEmpty else {
+            print(Term.caution("  No handle taken. `flurry board handle <name>` finishes within 10 minutes of signing in."))
+            return 0
+        }
+        let chosen = SyncTool.run(["handle", handle], databaseURL: Store.defaultURL, capture: true)
+        if chosen.status == 0 { return 0 }
+        for line in syncMessages(chosen.output) { warnLoud(line) }
+    }
+    warnLoud("The sign-in ran out of time. Start again with `flurry board signin`.")
+    return 1
+}
 
 /// Signs in through the browser and, for a new account, asks for the public handle. Returns the
 /// exit status. With no provider named it asks, when there is a terminal to ask on. `required`
 /// (setup) takes away the ways to walk off: the questions repeat until they are answered.
 func signIn(provider named: String?, required: Bool = false) -> Int32 {
     var provider = named
+    // On a terminal with colour the choice is made with the arrow keys; elsewhere it is a typed answer.
+    if provider == nil, Term.styled, isatty(0) != 0 {
+        if !required { print("\n  " + Term.bold("Sign in to join the board")) }
+        guard let choice = pickOption(["GitHub", "Google"]) else {
+            if required { return signInQuit }
+            print(Term.dim("  Nothing was sent."))
+            return 0
+        }
+        provider = BoardsSignIn.providers[choice]
+    }
     while required, provider == nil, isatty(0) != 0 {
         print(Term.step("Sign in with  1) GitHub   2) Google   (quit stops setup): "), terminator: "")
         // End of input (Ctrl-D) counts as quit.
-        guard let answer = readLine()?.trimmingCharacters(in: .whitespaces).lowercased() else { return signInQuit }
-        switch answer {
-        case "1", "github": provider = "github"
-        case "2", "google": provider = "google"
-        case "quit", "q": return signInQuit
+        guard let answer = readLine() else { return signInQuit }
+        switch PickerKey.parseAnswer(answer, options: ["GitHub", "Google"]) {
+        case .choose(let index): provider = BoardsSignIn.providers[index]
+        case .quit: return signInQuit
         default: print(Term.caution("Type 1 for GitHub or 2 for Google."))
         }
     }
@@ -49,14 +198,15 @@ func signIn(provider named: String?, required: Bool = false) -> Int32 {
             return 2
         }
         print(Term.step("Sign in with  1) GitHub   2) Google : "), terminator: "")
-        switch readLine()?.trimmingCharacters(in: .whitespaces).lowercased() {
-        case "1", "github": provider = "github"
-        case "2", "google": provider = "google"
+        switch readLine().map({ PickerKey.parseAnswer($0, options: ["GitHub", "Google"]) }) {
+        case .choose(let index)?: provider = BoardsSignIn.providers[index]
         default:
             print(Term.dim("Nothing was sent."))
             return 0
         }
     }
+    lastProviderTitle = provider.map(BoardsSignIn.title)
+    if Term.styled, let provider { return signInCompact(provider: provider, required: required) }
     let status = SyncTool.run(["signin", provider ?? ""], databaseURL: Store.defaultURL, capture: false).status
     guard status == 3 else { return status }
     // Signed in for the first time: the account has no handle yet.

@@ -337,6 +337,22 @@ public struct BoardsCache: Codable, Equatable, Sendable {
         }
     }
 
+    /// Someone on the board with too little typing to be ranked yet, as the public page lists them.
+    public struct Waiting: Codable, Equatable, Sendable {
+        public var handle: String
+        public var activeMinutes: Double
+
+        public init(handle: String, activeMinutes: Double) {
+            self.handle = handle
+            self.activeMinutes = activeMinutes
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case handle
+            case activeMinutes = "active_minutes"
+        }
+    }
+
     /// One board read for one week, mode and metric. Decodes straight from the service's answer.
     public struct View: Codable, Equatable, Sendable {
         /// `yyyy-Www`, or `all`.
@@ -346,13 +362,16 @@ public struct BoardsCache: Codable, Equatable, Sendable {
         public var metric: String
         public var rows: [Row]
         public var you: You
+        /// Those on the board and not ranked yet. Only the public page of the global board says; nil elsewhere.
+        public var waiting: [Waiting]?
 
-        public init(week: String, mode: String, metric: String, rows: [Row], you: You) {
+        public init(week: String, mode: String, metric: String, rows: [Row], you: You, waiting: [Waiting]? = nil) {
             self.week = week
             self.mode = mode
             self.metric = metric
             self.rows = rows
             self.you = you
+            self.waiting = waiting
         }
     }
 
@@ -420,6 +439,7 @@ public struct BoardsCache: Codable, Equatable, Sendable {
                 view.week = Self.printable(view.week, limit: 8)
                 view.rows = Array(view.rows.filter { Boards.isValidHandle($0.handle) && $0.value.isFinite && $0.activeMinutes.isFinite }
                     .prefix(Self.maximumRows))
+                view.waiting = view.waiting.map { Array($0.filter { Boards.isValidHandle($0.handle) && $0.activeMinutes.isFinite }.prefix(Self.maximumRows)) }
                 view.you.handle = copy.handle
                 view.you.reason = view.you.reason.map { Self.printable($0, limit: 200) }
                 if let value = view.you.value, !value.isFinite { view.you.value = nil }

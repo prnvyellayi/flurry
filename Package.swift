@@ -26,13 +26,17 @@ let package = Package(
         .executableTarget(name: "FlurryWidgets", dependencies: ["FlurryCore", "FlurryWidgetViews"]),
         // The menu-bar agent that owns the event tap.
         .executableTarget(name: "FlurryAgent", dependencies: ["FlurryCore", "FlurryStore", "FlurrySystem", "FlurryUI"]),
+        // What the `flurry` command prints on a terminal: the welcome screen, summaries, help, status, the checklist.
+        // Pure functions over a `Style`, so tests can run them. No I/O, no network.
+        .target(name: "FlurryCLI", dependencies: ["FlurryCore"]),
         // The `flurry` command-line tool.
-        .executableTarget(name: "flurry", dependencies: ["FlurryCore", "FlurryStore", "FlurryUI"]),
+        .executableTarget(name: "flurry", dependencies: ["FlurryCore", "FlurryStore", "FlurryUI", "FlurryCLI"]),
         // Leaderboard sync. The only target with network code; the others start it as a child process.
         .executableTarget(name: "flurry-sync", dependencies: ["FlurryCore", "FlurryStore"]),
         // Developer tool: simulated data and offscreen dashboard renders. Not shipped.
         .executableTarget(name: "flurry-dev", dependencies: ["FlurryCore", "FlurryStore", "FlurrySystem", "FlurryUI", "FlurryWidgetViews"]),
         .testTarget(name: "FlurryCoreTests", dependencies: ["FlurryCore"]),
         .testTarget(name: "FlurryStoreTests", dependencies: ["FlurryCore", "FlurryStore"]),
+        .testTarget(name: "FlurryCLITests", dependencies: ["FlurryCore", "FlurryCLI"]),
     ]
 )

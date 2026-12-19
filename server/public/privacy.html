@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flurry · The privacy rules</title>
+<meta name="description" content="The rules Flurry keeps: counts and timings only, never what you type, and exactly what the leaderboard receives and shows.">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  @font-face { font-family: "Bricolage Grotesque"; src: url(/fonts/bricolage.woff2) format("woff2"); font-weight: 500 800; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Geist"; src: url(/fonts/geist.woff2) format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Geist Mono"; src: url(/fonts/geist-mono.woff2) format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
+
+  :root {
+    color-scheme: light;
+    --navy: #0B1220; --navy-2: #131C30; --navy-3: #1B2742; --navy-line: #2A3854;
+    --paper: #F4F7FB; --white: #FFFFFF; --mist: #E1E8F2; --mist-2: #E6ECF5; --mist-3: #EDF1F7; --rule: #D5DDEA;
+    --orange: #FF6A3D; --orange-ink: #B93A15;
+    --ink-2: #3A475E; --ink-3: #51607A;
+    --on-navy: #C3CFE2; --on-navy-2: #9FB0CC;
+    --display: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+    --sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --gutter: clamp(16px, 4vw, 32px);
+    --focus: var(--orange-ink);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--navy); font-family: var(--sans); font-size: 16px; line-height: 1.5; overflow-x: hidden; }
+  a { color: inherit; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  h1, h2, h3, p, ol, ul, dl, dd, pre { margin: 0; }
+  ol, ul { padding: 0; list-style: none; }
+  a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .dark { --focus: var(--orange); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding-inline: var(--gutter); position: relative; }
+  code, .mono { font-family: var(--mono); }
+
+  .hero { background: var(--navy); color: var(--paper); }
+  .nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand span { font-family: var(--display); font-weight: 800; font-size: 24px; letter-spacing: -0.02em; }
+  .nav ul { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; font-size: 15px; color: var(--on-navy); }
+  .nav ul a { display: inline-block; padding: 6px 0; }
+  .nav ul a[aria-current="page"] { color: #fff; font-weight: 500; box-shadow: inset 0 -2px 0 var(--orange); }
+
+  .doc { padding-block: 48px 40px; display: flex; flex-direction: column; gap: 44px; max-width: 760px; }
+  .kicker { font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
+  h1.title { font-family: var(--display); font-weight: 800; font-size: clamp(38px, 8vw, 52px); line-height: 1; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+  .intro { display: flex; flex-direction: column; gap: 14px; }
+  .lede { font-size: 19px; line-height: 1.5; color: var(--ink-2); max-width: 60ch; }
+  section.part { display: flex; flex-direction: column; gap: 14px; border-top: 3px solid var(--navy); padding-top: 18px; }
+  section.part.hot { border-top-color: var(--orange); }
+  h2 { font-family: var(--display); font-weight: 700; font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; }
+  h3 { font-size: 16px; font-weight: 600; }
+  main p, main li, main dd { line-height: 1.6; color: var(--ink-2); }
+  main p a, main li a, main dd a { color: var(--orange-ink); text-decoration: underline; }
+  main p, main li, main dd, main dt { overflow-wrap: anywhere; }
+  ul.points { display: flex; flex-direction: column; gap: 10px; padding-left: 20px; list-style: disc; }
+  ul.points li::marker { color: var(--orange-ink); }
+  ol.steps { display: flex; flex-direction: column; gap: 14px; counter-reset: s; }
+  ol.steps li { display: grid; grid-template-columns: 36px 1fr; gap: 14px; align-items: start; counter-increment: s; }
+  ol.steps li::before { content: counter(s); width: 36px; height: 36px; border-radius: 50%; background: var(--navy); color: var(--paper); font-family: var(--mono); font-weight: 600; display: grid; place-items: center; }
+  ol.steps li > div { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; min-width: 0; }
+  ol.steps strong { color: var(--navy); font-weight: 600; }
+  code { background: var(--mist); color: var(--navy); border-radius: 6px; padding: 1px 6px; font-size: 0.9em; overflow-wrap: anywhere; }
+  .cmd { background: var(--navy-2); border: 1px solid var(--navy-line); border-radius: 12px; padding: 14px 16px; font-family: var(--mono); font-size: 14px; color: var(--paper); overflow-x: auto; max-width: 100%; white-space: pre; }
+  .cmd .prompt { color: var(--on-navy-2); user-select: none; }
+  .note { background: var(--white); border: 1px solid var(--rule); border-left: 4px solid var(--orange); border-radius: 12px; padding: 14px 16px; }
+  .note p { color: var(--ink-2); }
+  dl.cmds { display: flex; flex-direction: column; }
+  dl.cmds > div { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 4px 20px; padding: 11px 0; border-bottom: 1px solid var(--rule); }
+  dl.cmds > div:last-child { border-bottom: 0; }
+  dl.cmds dt { font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--navy); }
+  dl.cmds dd { font-size: 15px; }
+  .more { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 12px; background: var(--navy); color: var(--paper); font-weight: 600; font-size: 15px; }
+  .btn:hover { background: var(--navy-3); text-decoration: none; }
+  .btn.alt { background: var(--mist); color: var(--navy); }
+  .btn.alt:hover { background: var(--rule); }
+
+  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding-block: 12px 56px; font-size: 14px; color: var(--ink-3); }
+  footer ul { display: flex; gap: 20px; }
+  footer a { text-decoration: underline; }
+
+  @media (max-width: 560px) {
+    dl.cmds > div { grid-template-columns: minmax(0, 1fr); }
+    .lede { font-size: 17px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+
+<header class="hero dark">
+  <div class="wrap">
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="/">
+        <svg width="34" height="34" viewBox="0 0 120 120" role="img" aria-label="Flurry logo"><rect x="9" y="20" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="9" y="12" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="9" y="72" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="9" y="64" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="63" y="72" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="63" y="64" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="63" y="20" width="48" height="44" rx="11" fill="#B93A15"/><rect x="63" y="4" width="48" height="44" rx="11" fill="#FF6A3D"/></svg>
+        <span>flurry</span>
+      </a>
+      <ul>
+        <li><a href="/">Global board</a></li>
+        <li><a href="/stats">Stats</a></li>
+        <li><a href="/guide">Guide</a></li>
+        <li><a href="/privacy" aria-current="page">Privacy</a></li>
+        <li><a href="https://github.com/prnvyellayi/flurry">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap doc">
+    <div class="intro">
+      <p class="kicker">Privacy</p>
+      <h1 class="title">The rules</h1>
+      <p class="lede">Flurry measures how you type, never what. These are the rules it keeps, in plain language. They are the same ones <code>flurry setup</code> asks you to accept.</p>
+    </div>
+
+    <section class="part" aria-labelledby="measures">
+      <h2 id="measures">What Flurry measures</h2>
+      <p>Counts and timings only: per key, per letter pair, per hour, per mode, per keyboard and keyboard layout (by their names), plus the length of each typing burst.</p>
+      <p>No typed text is ever written to disk, logged or sent over the network. A word stays in memory only until it is checked, then it is overwritten.</p>
+      <p>Excluded apps record nothing, not even counts. While a password field or other secure input is active, macOS hides every keystroke; Flurry records only how long that lasted and which app held it.</p>
+    </section>
+
+    <section class="part" aria-labelledby="stays">
+      <h2 id="stays">What never leaves your Mac</h2>
+      <ul class="points">
+        <li>What you type. Not a letter of it is stored, logged or sent.</li>
+        <li>The part of Flurry that watches the keyboard has no network code at all.</li>
+        <li>The detail behind your figures. The board's server accepts only the daily figures listed in the next section and refuses a request that carries anything else.</li>
+      </ul>
+      <p>macOS asks for the Input Monitoring permission for any app that measures typing in other apps. Only you can grant it, in System Settings. <a href="/help/permission">How to turn it on</a>.</p>
+    </section>
+
+    <section class="part hot" aria-labelledby="sent">
+      <h2 id="sent">What the leaderboard receives once you sign in</h2>
+      <p>Nothing is sent until you sign in to the leaderboard. After that, one thing leaves your Mac: your daily totals, under a handle you pick.</p>
+      <ul class="points">
+        <li>For each day and each kind of typing (prose, coding, terminal and so on): speed, accuracy, active minutes, word counts, the median speed of your typing bursts, how many bursts there were, a rhythm figure, and whether you met your daily goal.</li>
+        <li>Your handle, which is the only name the board shows.</li>
+        <li>The number your GitHub or Google account has at that provider, so you get the same handle back on a new Mac. Flurry never asks for your email, your name or your picture.</li>
+      </ul>
+    </section>
+
+    <section class="part" aria-labelledby="seen">
+      <h2 id="seen">What others see</h2>
+      <ul class="points">
+        <li>The global board is public: ranked lists of handles with a figure and active minutes. Ranks need at least 5 active minutes in the week.</li>
+        <li>People with less than that are listed as not ranked yet, with their handle and active minutes and no figure.</li>
+        <li>The Stats page shows anonymous totals for everyone, and names the week's award winners by handle with the winning figure.</li>
+        <li>Boards you create or join with a code are for their members alone. Nobody can read another person's daily rows.</li>
+      </ul>
+      <p>If you hide your rank you are left out of all of it: the ranked list, the not-ranked-yet list, the award winners and the Stats totals.</p>
+    </section>
+
+    <section class="part" aria-labelledby="controls">
+      <h2 id="controls">Your controls</h2>
+      <dl class="cmds">
+      <div><dt>flurry store</dt><dd>Shows exactly what is stored on your Mac. <code>--delete-all</code> removes it.</dd></div>
+      <div><dt>flurry board preview</dt><dd>Prints exactly what would be sent.</dd></div>
+      <div><dt>flurry board hide on</dt><dd>Hides your rank. <code>flurry board hide off</code> shows it again.</dd></div>
+      <div><dt>flurry board delete-me</dt><dd>Removes your handle, your sent days and your board memberships from the server.</dd></div>
+      <div><dt>flurry uninstall</dt><dd>Removes the app, its login item and all local data.</dd></div>
+    </dl>
+      <p>You can see what is stored, and delete all of it, at any time.</p>
+    </section>
+
+    <div class="more">
+      <a class="btn" href="/guide">The command guide</a>
+      <a class="btn alt" href="/stats">See the Stats page</a>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Flurry. Counts and timings only; never what you type.</p>
+    <ul><li><a href="https://github.com/prnvyellayi/flurry">Source on GitHub</a></li><li><a href="/privacy">The privacy rules</a></li></ul>
+  </div>
+</footer>
+
+</body>
+</html>
