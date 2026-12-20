@@ -25,6 +25,12 @@ public struct PanelSnapshot {
     public var goal: GoalStatus?
     /// Warnings worth a line: a composing input method, the last error.
     public var notes: [String] = []
+    /// A quiet line: a newer version that will not install by itself, with the command that does.
+    public var updateAvailable: String?
+    /// "Flurry updated to X", shown for the rest of the day after an update.
+    public var updatedNote: String?
+    /// The permission was granted before an update and is not now.
+    public var permissionDroppedByUpdate = false
 
     public init() {}
 }
@@ -112,6 +118,16 @@ public struct MenuBarPanelView: View {
             if s.blindSeconds > 0 {
                 Label("\(Format.duration(s.blindSeconds)) today could not be measured: a password field or secure input hid your keys.", systemImage: "eye.slash")
                     .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            if s.permissionDroppedByUpdate, s.status == .needsPermission {
+                Label("The last update dropped this permission. Turn Flurry on again; later updates keep it.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(Brand.emberText).fixedSize(horizontal: false, vertical: true)
+            }
+            if let updated = s.updatedNote {
+                Label(updated, systemImage: "checkmark.circle").font(.caption).foregroundStyle(Brand.muted)
+            }
+            if let available = s.updateAvailable {
+                Label(available, systemImage: "arrow.down.circle").font(.caption).foregroundStyle(Brand.muted)
             }
             ForEach(s.notes, id: \.self) { note in
                 Label(note, systemImage: "exclamationmark.triangle.fill")

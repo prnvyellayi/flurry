@@ -2,6 +2,7 @@ import AppKit
 import FlurryCLI
 import FlurryCore
 import FlurryStore
+import FlurryUpdate
 
 // The `flurry` command-line tool. It reads the same database as the agent and changes settings
 // through it; it never listens to keys itself.
@@ -208,6 +209,11 @@ func resolveApp(_ argument: String) throws -> (bundleID: String, name: String) {
 /// The Flurry.app this tool belongs to.
 func locateApp(_ state: AgentState?) -> URL? {
     var candidates: [URL] = []
+    // For tests: the app to look at (and replace, in an update) is the one named here.
+    if let forced = ProcessInfo.processInfo.environment["FLURRY_APP"], !forced.isEmpty {
+        let url = URL(fileURLWithPath: forced)
+        return FileManager.default.fileExists(atPath: url.appendingPathComponent("Contents/MacOS/FlurryAgent").path) ? url : nil
+    }
     if let executable = Bundle.main.executableURL?.resolvingSymlinksInPath() {
         candidates.append(executable.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent())
     }
@@ -250,6 +256,9 @@ func status() throws -> Int32 {
     let state = try store.loadAgentState()
     let settings = try store.loadSettings()
     let alive = agentIsAlive(state)
+    let updatePaths = UpdatePaths.current
+    let updateState = (try? UpdateFiles.loadState(updatePaths)) ?? UpdateState()
+    let droppedByUpdate = updateState.permissionDropped
     // While another app holds secure input the tap is on but receives nothing.
     let blind = alive && (state?.tapRunning ?? false) && (state?.secureInputActive ?? false)
     let capturing = alive && (state?.tapRunning ?? false) && !blind
@@ -259,7 +268,9 @@ func status() throws -> Int32 {
     if state == nil { reason = "the agent has never run" }
     else if !alive { reason = "the agent is not running" }
     else if settings.consentedAt == nil { reason = "the privacy rules have not been accepted; run `flurry setup`" }
-    else if state?.permissionGranted == false { reason = "Input Monitoring is not granted in System Settings → Privacy & Security" }
+    else if state?.permissionGranted == false {
+        reason = droppedByUpdate ? "the update dropped the Input Monitoring permission" : "Input Monitoring is not granted in System Settings → Privacy & Security"
+    }
     else if settings.isPaused() { reason = "paused" + (settings.pauseEnds.map { " until \($0.formatted(date: .omitted, time: .shortened))" } ?? "") }
     else if state?.frontmostExcluded == true { reason = "the frontmost app is excluded" }
     else if blind { reason = "blind while another app holds secure input" }
@@ -294,10 +305,12 @@ func status() throws -> Int32 {
             "weekly_report_notification": settings.weeklyReportNotification,
             "break_reminder_status": (alive ? state?.breakReminderStatus : nil) ?? NSNull(),
             "microphone_in_use": (alive ? state?.microphoneInUse : nil) ?? NSNull(),
+            "auto_update": settings.autoUpdate, "update_available": UpdateFiles.loadAvailable(updatePaths)?.manifest.version ?? NSNull(),
+            "update_permission_dropped": droppedByUpdate,
             "secure_input_holder": (alive && state?.secureInputActive == true ? state?.secureInputHolder ?? "unknown" : nil) ?? NSNull(),
         ] as [String: Any])
     } else if Term.styled {
-        printStatusStyled(settings: settings, state: state, alive: alive, capturing: capturing, blind: blind, warnings: warnings)
+        printStatusStyled(settings: settings, state: state, alive: alive, capturing: capturing, blind: blind, warnings: warnings, droppedByUpdate: droppedByUpdate)
     } else {
         print("Capture     \(capturing ? "running" : "OFF: \(reason)")")
         if let state, alive {
@@ -327,7 +340,7 @@ func ageText(_ date: Date, now: Date = Date()) -> String {
 }
 
 /// What `flurry status` shows on a terminal: the state in one line, then the facts or the fix.
-func printStatusStyled(settings: UserSettings, state: AgentState?, alive: Bool, capturing: Bool, blind: Bool, warnings: [String]) {
+func printStatusStyled(settings: UserSettings, state: AgentState?, alive: Bool, capturing: Bool, blind: Bool, warnings: [String], droppedByUpdate: Bool = false) {
     var reminderNames: [String] = []
     if let minutes = settings.breakAfterMinutes { reminderNames.append("breaks \(minutes)m") }
     if settings.fatigueNudges { reminderNames.append("fatigue") }
@@ -368,6 +381,14 @@ func printStatusStyled(settings: UserSettings, state: AgentState?, alive: Bool, 
     var screen = StatusScreen(kind: .stopped, detail: "", permission: permission, board: board,
                               reminders: reminderNames.isEmpty ? "off" : reminderNames.joined(separator: " · "),
                               remindersProblem: reminderProblem, version: Term.version, notes: notes)
+    let updatePaths = UpdatePaths.current
+    let appForUpdates = locateApp(state)
+    let summary = UpdateSummary.line(
+        autoUpdate: settings.autoUpdate, running: appForUpdates.flatMap { Bundle(url: $0)?.infoDictionary?["CFBundleShortVersionString"] as? String },
+        available: UpdateFiles.loadAvailable(updatePaths), state: (try? UpdateFiles.loadState(updatePaths)) ?? UpdateState(),
+        adHoc: appForUpdates.flatMap { TrustCheck.isAdHoc(app: $0) } ?? true, bucket: try? UpdateFiles.bucket(updatePaths))
+    screen.updates = summary.text
+    screen.updatesProblem = summary.attention
     if state == nil {
         screen.detail = "the app has never run"
         screen.fix = "flurry setup"
@@ -382,7 +403,7 @@ func printStatusStyled(settings: UserSettings, state: AgentState?, alive: Bool, 
         screen.detail = "the privacy rules have not been accepted"
         screen.fix = "flurry setup"
     } else if state?.permissionGranted == false {
-        screen.detail = "Input Monitoring is not turned on"
+        screen.detail = droppedByUpdate ? "the update dropped the Input Monitoring permission" : "Input Monitoring is not turned on"
         screen.fix = "flurry setup"
         screen.help = Term.link("/help/permission")
     } else if settings.isPaused() {
@@ -1292,8 +1313,7 @@ do {
     case "uninstall": try uninstall()
     case "open": try openDashboard()
     case "board": exit(try boardCommand())
-    case "update":
-        throw CLIError(message: "`flurry update` is not built yet: there is no published release or Homebrew cask to update from.", code: 3)
+    case "update": exit(try updateCommand())
     case "help", "--help", "-h":
         if Term.styled {
             if bare {

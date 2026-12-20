@@ -90,6 +90,13 @@ struct AppsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 FatigueToggle(model: model)
+                Divider()
+                Toggle("Update automatically", isOn: Binding(
+                    get: { model.settings.autoUpdate },
+                    set: { value in model.update { $0.autoUpdate = value } }
+                ))
+                Text("Checks flurry-boards.vercel.app once a day. Your stats are backed up first.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Card(title: "Your rules") {

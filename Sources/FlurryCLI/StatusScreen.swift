@@ -24,6 +24,9 @@ public struct StatusScreen: Equatable, Sendable {
     public var reminders: String
     public var remindersProblem: Bool
     public var version: String?
+    /// The `Updates` row: `automatic · up to date`, `0.2.0 available: flurry update`, `off`. Nil leaves the row out.
+    public var updates: String?
+    public var updatesProblem = false
     /// Everything else status has to say: a held secure input, the last error, a moved app.
     public var notes: [String]
     /// The headline word when `kind` is `.waiting` (`Paused`); `.stopped` always says NOT measuring.
@@ -31,7 +34,9 @@ public struct StatusScreen: Equatable, Sendable {
 
     public init(kind: Kind, detail: String, fix: String? = nil, help: String? = nil, also: String? = nil, permission: String,
                 board: String, reminders: String, remindersProblem: Bool = false, version: String? = nil, notes: [String] = [],
-                waitingTitle: String = "NOT measuring") {
+                waitingTitle: String = "NOT measuring", updates: String? = nil, updatesProblem: Bool = false) {
+        self.updates = updates
+        self.updatesProblem = updatesProblem
         self.kind = kind
         self.detail = detail
         self.fix = fix
@@ -66,6 +71,7 @@ public struct StatusScreen: Equatable, Sendable {
             lines.append(row(style, "Board", board))
             lines.append(row(style, "Reminders", remindersProblem ? style.caution(reminders) : reminders))
             if let version { lines.append(row(style, "Version", version)) }
+            if let updates { lines.append(row(style, "Updates", updatesProblem ? style.caution(updates) : updates)) }
         } else {
             var cause: [String] = []
             if let fix { cause.append(row(style, "Fix", style.bold(fix))) }
@@ -76,6 +82,7 @@ public struct StatusScreen: Equatable, Sendable {
             lines.append(row(style, "Permission", permission))
             lines.append(row(style, "Board", board))
             if let version { lines.append(row(style, "Version", version)) }
+            if let updates { lines.append(row(style, "Updates", updatesProblem ? style.caution(updates) : updates)) }
         }
         for note in notes {
             let pieces = HelpScreen.wrap(note, width: max(30, min(style.columns, 100) - 16))

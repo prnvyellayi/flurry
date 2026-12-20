@@ -39,10 +39,9 @@ flurry: typing stats from real work. Counts and timings only; never what you typ
   flurry open                  Open the dashboard
   flurry board [server <url>|register <handle>|create <name>|join <code>|leave <code>|preview|push|hide on|off|delete-me]
                                 Opt-in leaderboards; with no argument, show your rankings
+  flurry update [check|status|on|off]  Check for a newer Flurry and install it, stats backed up first; on|off sets the daily automatic update
   flurry uninstall             Remove the app, its login item and all local data
 
   Every command accepts --json. Add --yes to skip confirmation prompts.
-
-Not built yet: flurry update.
 """
 }

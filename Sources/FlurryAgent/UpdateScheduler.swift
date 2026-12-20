@@ -1,0 +1,194 @@
+import AppKit
+import FlurryCore
+import FlurryStore
+import FlurryUpdate
+import UserNotifications
+
+/// Finds, fetches and verifies updates for the agent, and hands the install to `flurry update --auto`.
+/// This process links no network code: the check and the download are `flurry-sync` child processes.
+///
+/// Five minutes after launch, then about every 24 hours (plus or minus an hour): when `autoUpdate` is on,
+/// check; if a newer version exists, this Mac is in its rollout, the version has not failed before and
+/// macOS is new enough, fetch and verify it. Once it is staged and trusted, wait until there has been no
+/// key event for five minutes, then start `flurry update --auto` in a session of its own, so it outlives this agent.
+/// Main thread only, except for the work sent to its queue.
+final class UpdateScheduler {
+    static let firstDelay: TimeInterval = 300
+    static let interval: TimeInterval = 24 * 3600
+    static let idleNeeded: TimeInterval = 300
+
+    private let capture: CaptureController
+    private let queue = DispatchQueue(label: "app.flurry.update", qos: .utility)
+    private var checkTimer: Timer?
+    private var pollTimer: Timer?
+    private var busy = false
+    private var readyVersion: String?
+    private var spawned = false
+    private let notifier = UpdateNotifier()
+
+    init(capture: CaptureController) {
+        self.capture = capture
+    }
+
+    private var runningVersion: String? { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String }
+    private var appURL: URL? { Bundle.main.bundlePath.hasSuffix(".app") ? Bundle.main.bundleURL : nil }
+
+    func start() {
+        // Outside an app bundle there is nothing to update.
+        guard appURL != nil, runningVersion != nil else { return }
+        scheduleCheck(after: Self.firstDelay)
+        let poll = Timer(timeInterval: 30, repeats: true) { [weak self] _ in self?.poll() }
+        poll.tolerance = 5
+        RunLoop.main.add(poll, forMode: .common)
+        pollTimer = poll
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.poll() }
+    }
+
+    private func scheduleCheck(after delay: TimeInterval) {
+        checkTimer?.invalidate()
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            self?.check()
+            self?.scheduleCheck(after: Self.interval + .random(in: -3600...3600))
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        checkTimer = timer
+    }
+
+    private func check() {
+        guard capture.settings.autoUpdate, !busy, !spawned, let running = runningVersion, let app = appURL else { return }
+        busy = true
+        let databaseURL = capture.store.url
+        let paths = UpdatePaths.current
+        queue.async { [weak self] in
+            var ready: String?
+            defer { DispatchQueue.main.async { self?.busy = false; self?.readyVersion = ready } }
+            func fail(_ message: String, version: String? = nil) {
+                NSLog("Flurry: automatic update: %@", message)
+                _ = try? UpdateFiles.updateState(paths) {
+                    $0.lastResult = message
+                    $0.lastResultAt = Date()
+                    if let version, !$0.failedVersions.contains(version) { $0.failedVersions.append(version) }
+                }
+            }
+            let checked = SyncTool.run(["update", "check"], databaseURL: databaseURL, capture: true)
+            guard checked.status == 0, let available = UpdateFiles.loadAvailable(paths) else {
+                fail("the daily check failed: \(checked.output.split(separator: "\n").first.map(String.init) ?? "no reason given")")
+                return
+            }
+            let manifest = available.manifest
+            guard let bucket = try? UpdateFiles.bucket(paths), let state = try? UpdateFiles.loadState(paths) else { return }
+            guard UpdateDecision.evaluate(manifest: manifest, running: running, bucket: bucket, failed: state.failedVersions, manual: false) == .eligible else { return }
+            // An ad-hoc copy can never satisfy its own requirement: say so quietly in the panel instead of downloading.
+            guard TrustCheck.isAdHoc(app: app) == false else { return }
+            let staged = paths.staged(manifest.version).appendingPathComponent("Flurry.app")
+            if !FileManager.default.fileExists(atPath: staged.path) {
+                let fetched = SyncTool.run(["update", "fetch"], databaseURL: databaseURL, capture: true)
+                guard fetched.status == 0 else {
+                    fail("fetching \(manifest.version) failed: \(fetched.output.split(separator: "\n").first.map(String.init) ?? "no reason given")")
+                    return
+                }
+            }
+            switch TrustCheck.check(staged: staged, running: app, expectedVersion: manifest.version, allowReduced: false) {
+            case .trusted: ready = manifest.version
+            case .reducedTrust, .cannotSelfUpdate: return
+            case .untrusted(let why):
+                try? FileManager.default.removeItem(at: paths.staged(manifest.version))
+                fail("\(manifest.version) was refused: \(why)", version: manifest.version)
+            }
+        }
+    }
+
+    /// Every 30 seconds: start the install once the keyboard has been quiet, notify, and clear a permission warning that no longer holds.
+    private func poll() {
+        let paths = UpdatePaths.current
+        if let version = readyVersion, !spawned, capture.settings.autoUpdate, capture.secondsSinceLastKey >= Self.idleNeeded {
+            spawned = true
+            readyVersion = nil
+            if !startInstall() {
+                spawned = false
+                NSLog("Flurry: could not start `flurry update --auto` for %@", version)
+            }
+        }
+        if capture.state.permissionGranted, (try? UpdateFiles.loadState(paths))?.permissionDropped == true {
+            _ = try? UpdateFiles.updateState(paths) { $0.permissionDropped = false }
+        }
+        if let running = runningVersion { notifier.postIfNeeded(paths: paths, running: running, permissionGranted: capture.state.permissionGranted) }
+        capture.onChange?()
+    }
+
+    private func startInstall() -> Bool {
+        let tool = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/flurry").path
+        guard FileManager.default.isExecutableFile(atPath: tool) else { return false }
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        // A session of its own: the update quits this agent, and must not go down with it.
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID))
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+        posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0)
+        posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0)
+        var pid: pid_t = 0
+        let arguments = [tool, "update", "--auto"]
+        var argv: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) } + [nil]
+        defer { argv.forEach { free($0) } }
+        return posix_spawn(&pid, tool, &actions, &attributes, argv, environ) == 0
+    }
+
+    // MARK: - The panel
+
+    /// What the menu-bar panel says about updates: a quiet line when a newer version cannot install by itself,
+    /// and a note for the rest of the day after one did.
+    func panelLines() -> (available: String?, updated: String?) {
+        let paths = UpdatePaths.current
+        guard let running = runningVersion, let app = appURL, let state = try? UpdateFiles.loadState(paths) else { return (nil, nil) }
+        var updated: String?
+        if state.installedVersion == running, let at = state.installedAt, Calendar.current.isDateInToday(at) { updated = "Flurry updated to \(running)." }
+        var available: String?
+        if let offer = UpdateFiles.loadAvailable(paths)?.manifest, let new = AppVersion(offer.version), let current = AppVersion(running), new > current,
+           let bucket = try? UpdateFiles.bucket(paths), bucket <= offer.rollout {
+            let installsItself = capture.settings.autoUpdate && TrustCheck.isAdHoc(app: app) == false
+            if !installsItself { available = "Version \(offer.version) is available · flurry update" }
+        }
+        return (available, updated)
+    }
+}
+
+/// Posts the update notifications. It never asks macOS for permission to notify: it only posts when
+/// notifications are already allowed, and says nothing otherwise. Each is posted once.
+final class UpdateNotifier {
+    private var center: UNUserNotificationCenter? {
+        guard Bundle.main.bundleIdentifier != nil, Bundle.main.bundlePath.hasSuffix(".app") else { return nil }
+        return UNUserNotificationCenter.current()
+    }
+
+    func postIfNeeded(paths: UpdatePaths, running: String, permissionGranted: Bool) {
+        guard let state = try? UpdateFiles.loadState(paths) else { return }
+        var notices: [(id: String, key: String, title: String, body: String)] = []
+        if state.installedVersion == running, state.notifiedInstalled != running {
+            notices.append(("app.flurry.updated", running, "Flurry updated to \(running)", "Your stats were backed up first."))
+        }
+        if state.permissionDropped, !permissionGranted, state.notifiedProblem != "permission-\(running)" {
+            notices.append(("app.flurry.update-problem", "permission-\(running)", "Flurry stopped measuring",
+                            "The update dropped the Input Monitoring permission. Run `flurry setup`."))
+        }
+        if let result = state.lastResult, result.hasPrefix("UPDATE TO"), let at = state.lastResultAt, state.notifiedProblem != "failed-\(at.timeIntervalSince1970)" {
+            notices.append(("app.flurry.update-problem", "failed-\(at.timeIntervalSince1970)", "Flurry update failed", String(result.prefix(180))))
+        }
+        guard let notice = notices.first, let center else { return }
+        center.getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+            let content = UNMutableNotificationContent()
+            content.title = notice.title
+            content.body = notice.body
+            center.add(UNNotificationRequest(identifier: notice.id, content: content, trigger: nil)) { error in
+                guard error == nil else { return }
+                _ = try? UpdateFiles.updateState(paths) {
+                    if notice.id == "app.flurry.updated" { $0.notifiedInstalled = notice.key } else { $0.notifiedProblem = notice.key }
+                }
+            }
+        }
+    }
+}

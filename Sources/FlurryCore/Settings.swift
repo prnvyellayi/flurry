@@ -21,6 +21,8 @@ public struct UserSettings: Codable, Equatable, Sendable {
     public var fatigueNudges = false
     /// Post the weekly report as a notification, once a week from Monday 09:00.
     public var weeklyReportNotification = false
+    /// Look once a day for a newer Flurry and install it, with the stats backed up first. On unless turned off.
+    public var autoUpdate = true
 
     public init() {}
 
@@ -38,6 +40,7 @@ public struct UserSettings: Codable, Equatable, Sendable {
         breakAfterMinutes = try c.decodeIfPresent(Int.self, forKey: .breakAfterMinutes).map(BreakTracker.clamp)
         fatigueNudges = try c.decodeIfPresent(Bool.self, forKey: .fatigueNudges) ?? false
         weeklyReportNotification = try c.decodeIfPresent(Bool.self, forKey: .weeklyReportNotification) ?? false
+        autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
     }
 
     public func isPaused(at now: Date = Date()) -> Bool {
@@ -92,6 +95,9 @@ public struct AgentState: Codable, Equatable, Sendable {
     /// of a focused editor window, or "connected" when that window shows no countable document.
     /// Nil when no extension has reported within the last few seconds from a focused window.
     public var editorExtension: String?
+    /// The version of the app that wrote this, from its Info.plist. An updated app is known to have
+    /// started when this changes. Nil from an agent built before updates, and outside an app bundle.
+    public var version: String?
 
     public init(pid: Int32, startedAt: Date, appPath: String) {
         self.pid = pid
@@ -106,7 +112,7 @@ public enum PrivacyRules {
     public static let rules: [String] = [
         "No typed text is ever written to disk, logged or sent over the network. A word stays in memory only until it is checked, then it is overwritten.",
         "What is stored is counts and timings only: per key, per letter pair, per hour, per mode, per keyboard and keyboard layout (by their names), plus the length of each typing burst.",
-        "The part of Flurry that watches the keyboard has no network code. One thing leaves this Mac, once you sign in to the leaderboard: your daily totals (speed, accuracy, active minutes, word counts) under a handle you pick. `flurry board preview` prints exactly what is sent, and `flurry board delete-me` removes it from the server.",
+        "The part of Flurry that watches the keyboard has no network code. One thing leaves this Mac, once you sign in to the leaderboard: your daily totals (speed, accuracy, active minutes, word counts) under a handle you pick. `flurry board preview` prints exactly what is sent, and `flurry board delete-me` removes it from the server. Flurry also asks its website once a day whether a newer version exists; that request carries nothing about you or your typing, and `flurry update off` stops it.",
         "Excluded apps record nothing, not even counts. While a password field or other secure input is active, macOS hides every keystroke; Flurry records only how long that lasted and which app held it.",
         "You can see exactly what is stored, and delete all of it, at any time.",
     ]

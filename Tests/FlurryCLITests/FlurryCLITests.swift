@@ -275,9 +275,23 @@ final class ScreenTests: XCTestCase {
         for group in HelpScreen.groups { for entry in group.entries { XCTAssertTrue(help.contains(entry.command), entry.command) } }
     }
 
+    func testTheUpdatesRowAppearsInStyledStatusOnly() {
+        var screen = StatusScreen(kind: .measuring, detail: "Coding", permission: "granted", board: "not signed in", reminders: "off",
+                                  version: "0.1.9", updates: "0.2.0 available: flurry update")
+        let withRow = plain(screen.lines(color)).joined(separator: "\n")
+        XCTAssertTrue(withRow.contains("Updates       0.2.0 available: flurry update"), withRow)
+        screen.updates = nil
+        XCTAssertFalse(plain(screen.lines(color)).joined(separator: "\n").contains("Updates"))
+    }
+
+    func testThePlainHelpNoLongerSaysUpdateIsNotBuilt() {
+        XCTAssertFalse(PlainHelp.text.contains("Not built yet"))
+        XCTAssertTrue(PlainHelp.text.contains("flurry update [check|status|on|off]"))
+    }
+
     func testThePlainHelpTextHasNotMoved() {
         let digest = SHA256.hash(data: Data(PlainHelp.text.utf8)).map { String(format: "%02x", $0) }.joined()
-        XCTAssertEqual(digest, "d6c4e3272cc270bfaf038fbf4583bb8b1242f604b435549b0047184f9157ba26")
+        XCTAssertEqual(digest, "5dd774489be9bd91396118aaef9afd4626c61da49a7beb0e554a4cf5bc47a07b")
     }
 
     func testPlainStyleDrawsNoMarksOrColour() {

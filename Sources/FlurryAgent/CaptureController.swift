@@ -51,6 +51,8 @@ final class CaptureController {
     /// Consent, permission, not paused, frontmost app not excluded: capture is on unless secure input hides the keys.
     private var captureWanted = false
     private var lastFlush = Date()
+    /// When the last key event arrived, for the updater's "keyboard quiet for five minutes". The time alone.
+    private var lastKeyAt: Date?
     private var lastWrittenState: AgentState?
     private var observers: [NSObjectProtocol] = []
 
@@ -62,6 +64,7 @@ final class CaptureController {
         settings = try store.loadSettings()
         engine = TypingEngine(checker: SpellWordChecker(), gapThreshold: settings.gapThreshold)
         state = AgentState(pid: ProcessInfo.processInfo.processIdentifier, startedAt: Date(), appPath: Bundle.main.bundlePath)
+        state.version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         tap.onKey = { [weak self] in self?.received($0) }
         tap.keyboardLabel = { [weak self] type in self?.keyboardLabel(eventType: type) }
         do {
@@ -123,6 +126,7 @@ final class CaptureController {
         lastWorkApp = (frontmostBundleID, frontmostName)
     }
 
+    var secondsSinceLastKey: TimeInterval { lastKeyAt.map { Date().timeIntervalSince($0) } ?? .infinity }
     var liveBurst: LiveBurst? { engine.liveBurst }
     var currentMode: Mode? { engine.mode }
     /// Capture would be on, but another app's secure input is hiding the keys.
@@ -398,6 +402,7 @@ final class CaptureController {
     // MARK: - Keys
 
     private func received(_ input: KeyInput) {
+        lastKeyAt = Date()
         // Only the time of the event is passed on; a reminder is due at most once per threshold.
         if let minutes = breaks.key(at: input.uptime) { breakNotifier.post(minutes: minutes) }
         // The fatigue detector gets the time and the kind of key, never the key itself. It always

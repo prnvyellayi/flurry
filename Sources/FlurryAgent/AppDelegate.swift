@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var dashboardModel: DashboardModel?
     private var onboardingWindow: NSWindow?
     private var boardsSync: BoardsSync?
+    private var updates: UpdateScheduler?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let capture: CaptureController
@@ -50,6 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         capture.start()
         boardsSync = BoardsSync(databaseURL: capture.store.url)
         boardsSync?.start()
+        let updates = UpdateScheduler(capture: capture)
+        updates.start()
+        self.updates = updates
+        statusItem.updateLines = { [weak updates] in updates?.panelLines() ?? (nil, nil) }
 
         // ⌃⌥⌘P pauses and resumes from anywhere.
         hotKey = GlobalHotKey(keyCode: UInt32(kVK_ANSI_P), modifiers: UInt32(controlKey | optionKey | cmdKey)) { [weak statusItem] in
@@ -76,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ) { [weak self] _ in self?.statusItem?.showPanel() }
 
         if capture.settings.consentedAt == nil {
-            showOnboarding()
+            if ProcessInfo.processInfo.environment["FLURRY_NO_ONBOARDING_WINDOW"] == nil { showOnboarding() }
         } else if !capture.state.permissionGranted {
             // Consent was given earlier (for example in `flurry setup`); ask macOS for the permission.
             capture.consentAndRequestPermission()

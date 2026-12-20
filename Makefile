@@ -3,7 +3,7 @@
 # the Command Line Tools, this uses the Xcode in /Applications for the test run only.
 XCODE_DEV := /Applications/Xcode.app/Contents/Developer
 
-.PHONY: build test app run demo clean install release
+.PHONY: build test app run demo clean install release rollout
 
 build:
 	swift build
@@ -32,13 +32,25 @@ install:
 # Built apart from build/Flurry.app and ad-hoc signed: a signature made with this Mac's own
 # local identity would not verify on anyone else's.
 release:
-	FLURRY_APP_DIR=build/release FLURRY_SIGN_IDENTITY=- ./scripts/bundle.sh
+	@if security find-identity -p codesigning 2>/dev/null | grep -q '"Flurry Release Signing"'; then \
+	    echo "Signing with Flurry Release Signing"; \
+	elif [ "$(FLURRY_ALLOW_ADHOC_RELEASE)" = "1" ]; then \
+	    echo "WARNING: ad-hoc release. Updates FROM this build will drop the Input Monitoring permission, and it cannot update itself automatically." >&2; \
+	else \
+	    echo "ERROR: the release identity does not exist. Run scripts/release-signing.sh once (and back it up with --export), or set FLURRY_ALLOW_ADHOC_RELEASE=1 for an ad-hoc build." >&2; exit 1; \
+	fi
+	FLURRY_APP_DIR=build/release FLURRY_SIGN_IDENTITY="$$(security find-identity -p codesigning 2>/dev/null | grep -q '"Flurry Release Signing"' && echo 'Flurry Release Signing' || echo -)" ./scripts/bundle.sh
 	cd build/release && rm -f Flurry.zip && ditto -c -k --keepParent Flurry.app Flurry.zip && shasum -a 256 Flurry.zip | tee Flurry.zip.sha256
-	# The website serves the installer and the release itself (server/public/install.sh and
+	./scripts/make-manifest.sh build/release/Flurry.zip build/release/latest.json
+	# The website serves the installer, the release and its manifest (server/public/install.sh and
 	# download/), so an install needs no host but Flurry's own. Deploying the site publishes them.
 	mkdir -p server/public/download
-	cp build/release/Flurry.zip build/release/Flurry.zip.sha256 server/public/download/
+	cp build/release/Flurry.zip build/release/Flurry.zip.sha256 build/release/latest.json server/public/download/
 	cp scripts/get-flurry.sh server/public/install.sh
+
+# Rewrites only `rollout` in server/public/download/latest.json. 0 halts it. Does not deploy.
+rollout:
+	./scripts/set-rollout.sh "$(PERCENT)"
 
 clean:
 	rm -rf .build .build-test build

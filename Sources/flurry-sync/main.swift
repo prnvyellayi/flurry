@@ -24,6 +24,8 @@ flurry-sync: opt-in leaderboards. Sends daily aggregates only; never what you ty
   flurry-sync ranks              Fetch rankings, print them, and save them for the dashboard
   flurry-sync hide on|off        Hide your rank on every board, or show it again
   flurry-sync delete-me          Delete everything you sent, and your handle
+  flurry-sync update check       Ask the website's latest.json whether a newer Flurry exists
+  flurry-sync update fetch       Download and unpack the checked update, verified against its SHA-256
 """
 
 func warn(_ text: String) {
@@ -427,6 +429,12 @@ do {
     case "ranks": try ranks()
     case "hide": try hide(try oneArgument("on or off"))
     case "delete-me": try deleteMe()
+    case "update":
+        switch try oneArgument("check or fetch") {
+        case "check": try UpdateFetch.check()
+        case "fetch": try UpdateFetch.fetch()
+        default: throw SyncError(message: "Use `update check` or `update fetch`.")
+        }
     case "help", "--help", "-h": print(usage)
     default:
         warn("Unknown command \"\(command)\".\n")

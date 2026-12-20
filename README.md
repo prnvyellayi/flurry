@@ -46,13 +46,12 @@ It downloads `Flurry.zip` and `Flurry.zip.sha256` from the release address, refu
 that is not https, checks the download against its checksum and the app's code signature, checks
 the Mac's macOS version and processor, installs to `/Applications`, and runs `flurry setup`.
 
-Releases are the two files `make release` leaves in `build/release`, attached to a GitHub
-release. The build is universal (Apple Silicon and Intel; the Intel half has been built but never
-run) and ad-hoc signed, not notarized. Two things follow from that until there is an Apple
-Developer ID behind it: macOS asks for Input Monitoring again after every update, because an
-ad-hoc signature changes with each build, and the desktop widgets do not load. A download made in
-a browser would also be stopped by Gatekeeper; `curl` does not mark what it downloads, so the
-command above is not. A Homebrew cask needs a notarized build as well.
+Releases are what `make release` leaves in `build/release`: `Flurry.zip`, its checksum and the manifest
+`latest.json`, copied to `server/public/download/` for the site to serve. The build is universal (Apple
+Silicon and Intel; the Intel half has been built but never run), signed with one self-signed certificate
+and not notarized (see [Updates](#updates)). Until there is an Apple Developer ID behind it, the desktop
+widgets do not load, and a download made in a browser would be stopped by Gatekeeper; `curl` does not mark
+what it downloads, so the command above is not. A Homebrew cask needs a notarized build as well.
 
 ### Homebrew cask
 
@@ -94,6 +93,7 @@ The CLI is inside the bundle: `build/Flurry.app/Contents/MacOS/flurry help`.
 macOS ties the Input Monitoring grant to the app's code signature. Run `scripts/dev-signing.sh`
 once to create a signing identity for this Mac; builds then keep the grant across rebuilds.
 Without it each build is ad-hoc signed and you have to grant the permission again every time.
+Releases use a separate identity, see [Updates](#updates).
 
 ## Layout
 
@@ -102,6 +102,7 @@ Without it each build is ad-hoc signed and you have to grant the permission agai
 | `Sources/FlurryCore` | The engine: key classification, the 3-second burst rule, clean words, error attribution, mode rules, metrics. Pure Foundation, no I/O. |
 | `Sources/FlurryStore` | SQLite storage of aggregates, settings and agent state. |
 | `Sources/FlurrySystem` | Adapters to macOS: the clean-word check backed by the system spell checker, and the probes for Secure Input, attached keyboards and layout, and microphone use. |
+| `Sources/FlurryUpdate` | Updates: version comparison, the release manifest's validation, the rollout bucket, the trust check on a downloaded bundle, the stats backup and fingerprint, the swap and the rollback. No network code. |
 | `Sources/FlurryUI` | SwiftUI dashboard and onboarding. Talks only to the store, never to the event tap. |
 | `Sources/FlurryAgent` | The menu-bar agent: event tap, capture control, status item, hotkey. |
 | `Sources/FlurryWidgetViews` | What the desktop widgets draw, in plain SwiftUI. Reads a `WidgetSnapshot`, nothing else. |
@@ -114,6 +115,87 @@ Without it each build is ad-hoc signed and you have to grant the permission agai
 
 Data lives in `~/Library/Application Support/Flurry/flurry.sqlite`, readable by the owner only.
 Set `FLURRY_DB` to point every binary at a different file.
+
+## Updates
+
+Flurry updates itself, in steps that keep your stats intact. The agent asks `flurry-boards.vercel.app` once
+a day (5 minutes after launch, then every 24 hours give or take one) whether a newer version exists. The
+request carries nothing about you or your typing: a plain GET with the user agent `Flurry`, no identifier
+and no version. `flurry update off` stops it. `flurry update` does the same by hand.
+
+```sh
+flurry update                # check, show "0.1.9 → 0.2.0" and the notes, confirm (--yes skips), install
+flurry update check          # look only
+flurry update status         # automatic on or off, current, available, last check and result, backups kept
+flurry update on|off         # the daily automatic update; also a switch under Apps & modes
+flurry update --auto         # what the agent runs: no prompts, quiet unless it fails
+```
+
+How an update goes:
+
+1. **Check.** `flurry-sync update check` fetches `/download/latest.json` (at most 64 KB) from the public
+   service (`FLURRY_UPDATE_BASE` replaces the address for tests; https only, except localhost). Every
+   field is validated and a manifest with any bad field is refused whole.
+2. **Rollout.** Each Mac makes a random number from 1 to 100 once, kept in `updates/bucket` and never
+   sent anywhere. The automatic path installs only when that number is at most the manifest's `rollout`
+   percentage. `flurry update` by hand ignores it. `make rollout PERCENT=0` halts a rollout.
+3. **Fetch.** `flurry-sync update fetch` downloads the zip named by the manifest (a `/download/` path on
+   the same host), holds it to the manifest's size while streaming, checks its SHA-256, unpacks it with
+   `ditto` and requires exactly one `Flurry.app`. Anything wrong deletes it. Nothing from the download is run.
+4. **Trust.** The new bundle must have the running app's bundle identifier, the version the manifest
+   names, a valid strict deep code signature, and must satisfy the running app's own designated
+   requirement. No other key is embedded. The automatic path requires all of it.
+5. **Back up.** The write-ahead log is folded in and the database is copied with `VACUUM INTO` to
+   `backups/flurry-before-<version>-<UTC time>.sqlite` (the newest 3 are kept). A fingerprint (row count and
+   the sum of every numeric column, per stats table) of the live database must equal the backup's.
+6. **Swap.** The agent is asked to quit (it flushes first; 10 seconds). The old app moves to
+   `updates/previous/Flurry.app` and the new one takes its place. The agent starts again without being
+   brought to the front and must report in within 20 seconds, or the old app is put back.
+7. **Check the stats.** Every table's rows and sums must be at least the backup's and no row from the
+   backup may be missing. If not, the agent is stopped, the backup is restored, the old app is put back
+   and the version is recorded as failed, loudly. A failed version is not retried automatically.
+
+The agent waits until there has been no key event for 5 minutes before it starts `flurry update --auto`, in
+a session of its own so it outlives the agent. A Mac that cannot update itself (`autoUpdate` off, or an
+ad-hoc copy) shows one quiet line in the menu-bar panel, "Version X is available · flurry update". After an
+update the agent posts "Flurry updated to X" if notifications are already allowed (it never asks), and the
+panel says so for the rest of the day. If Input Monitoring was granted before an update and is not after
+it, `flurry status` says "NOT measuring: the update dropped the Input Monitoring permission", the panel
+shows its needs-permission state, and a notification is posted.
+
+A database written by a newer Flurry is refused by an older build ("this database was written by a newer
+Flurry; update Flurry"), which is why a rollback restores the backup if the new version had migrated it.
+
+**Everything the updater reads or writes can be redirected for tests:** `FLURRY_DB` (the data folder is its
+folder), `FLURRY_APP` (the app to inspect and replace), `FLURRY_UPDATE_BASE`, and the test hook
+`FLURRY_UPDATE_TEST_FORCE_MISMATCH=1`.
+
+### How a release is signed
+
+There is no Apple Developer account, so no Developer ID and no notarization. Every release is instead signed
+with one self-signed certificate, "Flurry Release Signing". macOS ties the Input Monitoring grant to an
+app's designated requirement (bundle identifier plus the certificate's hash), and an ad-hoc build's
+requirement is its code hash, which changes with every build. Releases signed with the same certificate
+therefore share a requirement, so an update from one to the next keeps the grant. **This has only been
+observed on the developer's own Mac; it has not been shown on any other.** The same certificate is the
+update's trust anchor. A copy installed before signed releases is ad hoc: it cannot update itself
+automatically, `flurry update` by hand does a reduced check (SHA-256, valid signature, bundle id, version)
+and warns first that macOS will ask for Input Monitoring once more.
+
+```sh
+scripts/release-signing.sh                  # once: make the identity in its own keychain
+scripts/release-signing.sh --export <dir>   # back it up: a password-protected .p12 and the password
+make release                                # signs with it; FAILS if it does not exist
+ROLLOUT=10 RELEASE_NOTES="One line." make release   # offer it to about 10% of Macs
+make rollout PERCENT=50                     # rewrites only `rollout` in server/public/download/latest.json; 0 halts
+```
+
+`make release` refuses to build without the identity. `FLURRY_ALLOW_ADHOC_RELEASE=1` permits an ad-hoc
+release with a loud warning that updates from it drop the permission. **Back up the key.** Losing it means a
+new certificate, a different requirement, and every user re-grants Input Monitoring once. `make rollout`
+and `make release` change files only; deploying the site is what publishes them.
+
+`scripts/update-e2e.sh` proves the update path on throwaway identities in a scratch folder.
 
 ## Leaderboards
 
@@ -474,7 +556,8 @@ what was tried and what the system said.
 - The database carries a schema version (`PRAGMA user_version`). Rows saved by the first schema
   have no clean-character count or session time; their net WPM shows as "–", not 0.
 - Network code lives in one target, `flurry-sync`. The agent, the CLI, the dashboard and the
-  libraries they link contain none, and `NetworkBoundaryTests` greps them to keep it so.
+  libraries they link contain none, and `NetworkBoundaryTests` greps them to keep it so. That includes
+  updates: the agent starts `flurry-sync update check` and `fetch` as child processes.
 
 ## Status (as of 2026-12-10)
 
@@ -563,7 +646,18 @@ what was tried and what the system said.
   write there, sandboxed or not. This is why the snapshot is a file beside the database, reached
   through a sandbox read exception for that single path.
 
+- Updates, on throwaway identities in a scratch folder (`scripts/update-e2e.sh`): update A to B with the
+  stats fingerprint unchanged, the backup, the same designated requirement, a tampered zip, another
+  identity, an ad-hoc B, a downgrade, rollout 0, an unwritable folder, a forced mismatch and a newer-schema
+  database. Unit tests for version comparison, manifest validation, the bucket, fingerprints, backup
+  rotation, the schema guard, the swap and its rollbacks.
+
 **Written but not verified:**
+
+- Updates in the running agent: the agent's schedule, quitting and relaunching around a swap, its idle
+  wait, its notifications and panel lines have never run. No update has been made on a real install, with
+  the real agent, and no Input Monitoring grant has been seen to survive one. Nothing has been tried on a
+  second Mac. The widgets, the editor extension and the Intel half are not part of that check either.
 
 - Leaderboards on the hosted service (Vercel and MongoDB Atlas): the released app's `flurry board`
   commands run against it with two simulated databases: register, a taken handle refused, join,
@@ -639,7 +733,7 @@ what was tried and what the system said.
 - Avatars, player reports and bans on the leaderboards.
 - iCloud sync through CloudKit (folder sync stands in), Focus filter modes, Apple Shortcuts actions.
 - A published Homebrew tap (the cask generator exists; publishing needs a notarized build),
-  notarization, `flurry update`.
+  notarization.
 
 ## Where this build differs from the PRD
 

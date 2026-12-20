@@ -2,6 +2,7 @@ import AppKit
 import FlurryCore
 import FlurryStore
 import FlurryUI
+import FlurryUpdate
 import SwiftUI
 
 /// The menu-bar item: live net WPM while typing, today's active time when idle, a dot in the mode's colour.
@@ -17,6 +18,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
     var onOpenDashboard: ((_ showStore: Bool) -> Void)?
     var onGrantPermission: (() -> Void)?
+    /// The update lines for the panel: a version waiting for `flurry update`, and the note after an update.
+    var updateLines: () -> (available: String?, updated: String?) = { (nil, nil) }
 
     /// A burst must run this long before its speed is shown; earlier the number jumps around.
     private static let liveAfterSeconds = 2.0
@@ -218,6 +221,10 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         if capture.state.composingInputSource { notes.append("A composing input method is on: speed is counted from keystrokes, words are not.") }
         if let error = capture.state.lastError { notes.append(error) }
         snapshot.notes = notes
+        let lines = updateLines()
+        snapshot.updateAvailable = lines.available
+        snapshot.updatedNote = lines.updated
+        snapshot.permissionDroppedByUpdate = (try? UpdateFiles.loadState(UpdatePaths.current))?.permissionDropped == true
         panel.snapshot = snapshot
     }
 

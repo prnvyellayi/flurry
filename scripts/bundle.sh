@@ -11,20 +11,28 @@
 #                            build/release, so a release build never replaces the app you run.
 #   FLURRY_BUNDLE_ID        The app's bundle identifier (default app.flurry.Flurry). A copy built
 #                            under another identifier can be registered beside an installed Flurry.
+#   FLURRY_VERSION, FLURRY_BUILD
+#                           Override the two constants above (tests need two versions). Release
+#                            versions are bumped by editing the defaults, not by these.
+#   FLURRY_SKIP_EXTENSION   Set to anything to leave the editor extension out (tests; avoids npm).
+#   FLURRY_SIGN_KEYCHAIN    Keychain file holding FLURRY_SIGN_IDENTITY, when it is not in the search list.
 #   FLURRY_WIDGET_SNAPSHOT  Where the widget extension reads its snapshot, relative to the home
 #                            folder (default: beside the database). Only for a copy whose agent is
 #                            run with FLURRY_DB pointing somewhere else.
 set -eu
 cd "$(dirname "$0")/.."
 
-VERSION="0.1.9"
-BUILD="10"
+VERSION="${FLURRY_VERSION:-0.2.0}"
+BUILD="${FLURRY_BUILD:-11}"
 APP="${FLURRY_APP_DIR:-build}/Flurry.app"
 BUNDLE_ID="${FLURRY_BUNDLE_ID:-app.flurry.Flurry}"
 WIDGET_SNAPSHOT="${FLURRY_WIDGET_SNAPSHOT:-Library/Application Support/Flurry/widget.json}"
 WIDGETS="$APP/Contents/PlugIns/FlurryWidgets.appex"
 
 # Both values go into property lists as they are.
+case "$VERSION$BUILD" in
+    *[!0-9.]*) echo "bundle.sh: FLURRY_VERSION is digits and dots, FLURRY_BUILD digits" >&2; exit 2 ;;
+esac
 case "$BUNDLE_ID$WIDGET_SNAPSHOT" in
     *[\<\>\&]*) echo "bundle.sh: FLURRY_BUNDLE_ID and FLURRY_WIDGET_SNAPSHOT must not contain <, > or &" >&2; exit 2 ;;
 esac
@@ -75,7 +83,7 @@ mkdir -p "$APP/Contents/Resources"
 # typeface, which the app registers for itself at launch.
 cp Resources/Flurry.icns "$APP/Contents/Resources/Flurry.icns"
 cp Resources/Fonts/BricolageGrotesque-ExtraBold.ttf Resources/Fonts/OFL.txt "$APP/Contents/Resources/"
-if command -v npm >/dev/null 2>&1; then
+if [ -z "${FLURRY_SKIP_EXTENSION:-}" ] && command -v npm >/dev/null 2>&1; then
     (cd editor-extension && { [ -d node_modules ] || npm install --no-audit --no-fund >/dev/null 2>&1; } && npm run package >/dev/null 2>&1)
 fi
 VSIX="$(ls editor-extension/flurry-editor-*.vsix 2>/dev/null | tail -1 || true)"
@@ -143,11 +151,14 @@ if [ -z "$SIGN_ID" ]; then
         SIGN_ID="-"
     fi
 fi
+# FLURRY_SIGN_KEYCHAIN names the keychain file holding the identity, for a build signed by an identity that is not in the search list.
+KEYCHAIN_ARGS=""
+if [ -n "${FLURRY_SIGN_KEYCHAIN:-}" ]; then KEYCHAIN_ARGS="--keychain $FLURRY_SIGN_KEYCHAIN"; fi
 # Inside out: the app's signature seals the extension's.
-codesign --force --sign "$SIGN_ID" "$APP/Contents/MacOS/flurry"
-codesign --force --sign "$SIGN_ID" "$APP/Contents/MacOS/flurry-sync"
-codesign --force --sign "$SIGN_ID" --entitlements "$ENTITLEMENTS" "$WIDGETS"
-codesign --force --sign "$SIGN_ID" "$APP"
+codesign --force --sign "$SIGN_ID" $KEYCHAIN_ARGS "$APP/Contents/MacOS/flurry"
+codesign --force --sign "$SIGN_ID" $KEYCHAIN_ARGS "$APP/Contents/MacOS/flurry-sync"
+codesign --force --sign "$SIGN_ID" $KEYCHAIN_ARGS --entitlements "$ENTITLEMENTS" "$WIDGETS"
+codesign --force --sign "$SIGN_ID" $KEYCHAIN_ARGS "$APP"
 codesign --verify --strict --deep "$APP"
 codesign --verify --strict "$WIDGETS"
 echo "Built $APP"

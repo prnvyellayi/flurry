@@ -1,6 +1,20 @@
 import Foundation
 import FlurryCore
 
+/// Why a database could not be opened.
+public enum StoreError: Error, CustomStringConvertible, Equatable {
+    /// The file's `user_version` is higher than this build's schema: a newer Flurry wrote it, and
+    /// an older one must not write to it.
+    case newerSchema(found: Int, supported: Int)
+
+    public var description: String {
+        switch self {
+        case .newerSchema(let found, let supported):
+            return "this database was written by a newer Flurry (schema \(found); this build reads up to \(supported)); update Flurry"
+        }
+    }
+}
+
 public struct KeyStatRow: Equatable, Sendable {
     public var keyCode: UInt16
     public var char: String
@@ -90,6 +104,9 @@ public final class Store {
             at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
         )
         db = try Database(path: url.path)
+        // Before anything is written, not even the journal mode: a database from a newer Flurry is left alone.
+        let found = try schemaVersion()
+        guard found <= Self.schemaVersion else { throw StoreError.newerSchema(found: found, supported: Self.schemaVersion) }
         try db.execute("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA secure_delete=ON;")
         try migrate()
         // Readable by the owner only. SQLite creates the -wal and -shm side files with the process

@@ -84,6 +84,7 @@ public enum HelpScreen {
         ]),
         ("Housekeeping", [
             ("flurry store", "Show exactly what is stored; --delete-all removes it"),
+            ("flurry update [check|status|on|off]", "Check for a newer Flurry and install it, stats backed up first; on|off sets the daily automatic update"),
             ("flurry uninstall", "Remove the app, its login item and all local data"),
         ]),
     ]
