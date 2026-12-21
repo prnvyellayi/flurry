@@ -27,6 +27,10 @@ public struct PanelSnapshot {
     public var notes: [String] = []
     /// A quiet line: a newer version that will not install by itself, with the command that does.
     public var updateAvailable: String?
+    /// A newer version this copy can install by itself: the panel offers it with a button.
+    public var updateButton: String?
+    /// The button was pressed: the install is under way and Flurry is about to restart.
+    public var updating = false
     /// "Flurry updated to X", shown for the rest of the day after an update.
     public var updatedNote: String?
     /// The permission was granted before an update and is not now.
@@ -48,6 +52,7 @@ public struct PanelActions {
     public var openDashboard: () -> Void = {}
     public var openStore: () -> Void = {}
     public var quit: () -> Void = {}
+    public var installUpdate: () -> Void = {}
 
     public init() {}
 }
@@ -128,6 +133,19 @@ public struct MenuBarPanelView: View {
             }
             if let available = s.updateAvailable {
                 Label(available, systemImage: "arrow.down.circle").font(.caption).foregroundStyle(Brand.muted)
+            }
+            if let version = s.updateButton {
+                HStack(spacing: 8) {
+                    Label(s.updating ? "Updating to \(version). Flurry restarts in a moment." : "Flurry \(version) is available",
+                          systemImage: "arrow.down.circle")
+                        .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if !s.updating {
+                        Button("Update now") { actions.installUpdate() }
+                            .buttonStyle(.plain).font(.caption.weight(.semibold)).foregroundStyle(Brand.emberText)
+                            .help("Backs up your stats, installs the update and restarts Flurry")
+                    }
+                }
             }
             ForEach(s.notes, id: \.self) { note in
                 Label(note, systemImage: "exclamationmark.triangle.fill")

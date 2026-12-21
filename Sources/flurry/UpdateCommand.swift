@@ -11,7 +11,7 @@ private let updateUsage = """
 Usage: flurry update                 Check, show what changes, confirm, install
        flurry update check           Look for a newer version; install nothing
        flurry update status          Automatic updates on or off, versions, last check and result, backups kept
-       flurry update on|off          Turn the daily automatic update on or off
+       flurry update on|off          Turn the automatic update on or off
        flurry update --auto          What the agent runs: no prompts, full trust check, quiet unless it fails
 """
 
@@ -57,7 +57,10 @@ private func makeUpdater(app: URL, version: String, paths: UpdatePaths) -> Updat
 }
 
 func updateCommand() throws -> Int32 {
-    let auto = flag("--auto")
+    // "Update now" in the menu-bar panel: an automatic run the person asked for, so a version that
+    // failed before is tried again.
+    let clicked = flag("--clicked")
+    let auto = flag("--auto") || clicked
     let paths = UpdatePaths.current
     switch arguments.first {
     case "on", "off":
@@ -76,7 +79,7 @@ func updateCommand() throws -> Int32 {
         // Run by the old CLI after a swap when no agent was running: opening the store migrates it.
         _ = try Store()
         return 0
-    case nil: return try updateInstall(paths, auto: auto)
+    case nil: return try updateInstall(paths, auto: auto, clicked: clicked)
     default: throw CLIError(message: updateUsage, code: 2)
     }
 }
@@ -143,7 +146,7 @@ private func recordFailure(_ paths: UpdatePaths, version: String?, _ message: St
     }
 }
 
-private func updateInstall(_ paths: UpdatePaths, auto: Bool) throws -> Int32 {
+private func updateInstall(_ paths: UpdatePaths, auto: Bool, clicked: Bool = false) throws -> Int32 {
     guard let app = locateApp(nil), let current = appVersion(app) else {
         throw CLIError(message: "Can't find Flurry.app, so there is nothing to update.")
     }
@@ -159,7 +162,7 @@ private func updateInstall(_ paths: UpdatePaths, auto: Bool) throws -> Int32 {
     let manifest = available.manifest
     let bucket = try UpdateFiles.bucket(paths)
     let failed = try UpdateFiles.loadState(paths).failedVersions
-    switch UpdateDecision.evaluate(manifest: manifest, running: current, bucket: bucket, failed: failed, manual: !auto) {
+    switch UpdateDecision.evaluate(manifest: manifest, running: current, bucket: bucket, failed: clicked ? [] : failed, manual: !auto) {
     case .notNewer:
         if auto { recordFailure(paths, version: nil, "up to date (\(current))", markFailed: false); return 0 }
         if json { try emit(["updated": false, "current": current, "available": manifest.version]) } else { print(Term.ok("Flurry \(current) is up to date.")) }

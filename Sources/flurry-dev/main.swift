@@ -345,6 +345,14 @@ func renderAll(databasePath: String, outputDirectory: String) throws {
         try render(MenuBarPanelView(model: model, actions: PanelActions()),
                    size: NSSize(width: MenuBarPanelView.width, height: 230), to: output.appendingPathComponent("\(name).png"))
     }
+    // A newer version on offer, and the same after "Update now" was pressed.
+    for (name, updating) in [("panel-update", false), ("panel-updating", true)] {
+        let model = try panelModel(store: store, live: false)
+        model.snapshot.updateButton = "0.2.9"
+        model.snapshot.updating = updating
+        try render(MenuBarPanelView(model: model, actions: PanelActions()),
+                   size: NSSize(width: MenuBarPanelView.width, height: 500), dark: true, to: output.appendingPathComponent("\(name).png"))
+    }
     // The Boards section as someone who never registered sees it: a data folder with no rankings.
     let empty = output.appendingPathComponent("no-boards", isDirectory: true)
     try? FileManager.default.removeItem(at: empty)

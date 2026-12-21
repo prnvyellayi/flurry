@@ -19,7 +19,10 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     var onOpenDashboard: ((_ showStore: Bool) -> Void)?
     var onGrantPermission: (() -> Void)?
     /// The update lines for the panel: a version waiting for `flurry update`, and the note after an update.
-    var updateLines: () -> (available: String?, updated: String?) = { (nil, nil) }
+    var updateLines: () -> PanelUpdateLines = { PanelUpdateLines() }
+    /// The panel was opened; "Update now" was pressed.
+    var onPanelOpened: (() -> Void)?
+    var onInstallUpdate: (() -> Void)?
 
     /// A burst must run this long before its speed is shown; earlier the number jumps around.
     private static let liveAfterSeconds = 2.0
@@ -36,6 +39,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         actions.openDashboard = { [weak self] in self?.closePanel(); self?.onOpenDashboard?(false) }
         actions.openStore = { [weak self] in self?.closePanel(); self?.onOpenDashboard?(true) }
         actions.quit = { NSApp.terminate(nil) }
+        actions.installUpdate = { [weak self] in self?.onInstallUpdate?(); self?.reloadPanelData() }
 
         popover.behavior = .transient
         popover.animates = true
@@ -165,6 +169,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     /// app being measured stays the active one.
     func showPanel() {
         guard let button = item.button, !popover.isShown else { return }
+        onPanelOpened?()
         reloadPanelData()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         // A click anywhere else closes it, as a menu would.
@@ -224,6 +229,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         let lines = updateLines()
         snapshot.updateAvailable = lines.available
         snapshot.updatedNote = lines.updated
+        snapshot.updateButton = lines.button
+        snapshot.updating = lines.updating
         snapshot.permissionDroppedByUpdate = (try? UpdateFiles.loadState(UpdatePaths.current))?.permissionDropped == true
         panel.snapshot = snapshot
     }

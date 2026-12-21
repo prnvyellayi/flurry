@@ -54,7 +54,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let updates = UpdateScheduler(capture: capture)
         updates.start()
         self.updates = updates
-        statusItem.updateLines = { [weak updates] in updates?.panelLines() ?? (nil, nil) }
+        statusItem.updateLines = { [weak updates] in updates?.panelLines() ?? PanelUpdateLines() }
+        statusItem.onPanelOpened = { [weak updates] in updates?.panelOpened() }
+        statusItem.onInstallUpdate = { [weak updates] in updates?.installNow() }
 
         // ⌃⌥⌘P pauses and resumes from anywhere.
         hotKey = GlobalHotKey(keyCode: UInt32(kVK_ANSI_P), modifiers: UInt32(controlKey | optionKey | cmdKey)) { [weak statusItem] in

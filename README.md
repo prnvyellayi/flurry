@@ -129,7 +129,9 @@ nothing is sent until the person submits it. Setup points to it when it stops, a
 ## Updates
 
 Flurry updates itself, in steps that keep your stats intact. The agent asks `flurry-boards.vercel.app` every few
-hours (5 minutes after launch, then about every 4 hours, by the clock, so sleep does not delay it) whether a newer version exists. The
+hours (5 minutes after launch, then about every 4 hours, by the clock, so sleep does not delay it, and
+when the menu-bar panel is opened, at most every half hour) whether a newer version exists. A newer
+version shows in the panel with an "Update now" button, which installs it without waiting for a quiet keyboard. The
 request carries nothing about you or your typing: a plain GET with the user agent `Flurry`, no identifier
 and no version. `flurry update off` stops it. `flurry update` does the same by hand.
 
