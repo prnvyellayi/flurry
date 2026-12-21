@@ -279,8 +279,10 @@ final class CaptureController {
         }
         let paused = settings.isPaused()
         let resolution = settings.rules.resolve(bundleID: frontmostBundleID)
+        // A drill open in the terminal in front: its keys are practice, not work, exactly as in the dashboard's own window.
+        let practising = settings.holdsPractice(frontmost: frontmostBundleID)
         var mode: Mode?
-        if case .mode(let resolved) = resolution, tap.isInstalled, granted, !paused { mode = resolved }
+        if case .mode(let resolved) = resolution, tap.isInstalled, granted, !paused, !practising { mode = resolved }
 
         let burstWasOpen = engine.liveBurst != nil
         tap.setEnabled(mode != nil)
@@ -297,7 +299,7 @@ final class CaptureController {
         state.modeID = mode?.id
         state.frontmostExcluded = resolution == .excluded
         state.paused = paused
-        captureWanted = granted && consented && !paused && resolution != .excluded
+        captureWanted = granted && consented && !paused && resolution != .excluded && !practising
         state.composingInputSource = engine.wordLogicPaused
         writeState()
         onChange?()

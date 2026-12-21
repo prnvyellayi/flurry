@@ -47,7 +47,7 @@ public enum HelpScreen {
             ("flurry week", "The last seven days; --full for peak hours and letter pairs"),
             ("flurry report", "Last complete week against the one before, with one tip"),
             ("flurry report notify [on|off]", "Post that report as a notification once a week, from Monday 09:00"),
-            ("flurry practice", "Letter pairs to practise, and whether practice shows in real work"),
+            ("flurry practice [<pair>|stats]", "Type drills for the letter pairs that cost you most; `stats` prints the pairs and whether it carries over"),
             ("flurry card [--out <path>] [--dark]", "Write last week's totals as a PNG to share (default flurry-week.png)"),
             ("flurry keyboards [--days N]", "Speed and accuracy per keyboard and keyboard layout"),
             ("flurry coach [--days N]", "Shortcuts that would replace long runs of arrow keys and deletes in code"),

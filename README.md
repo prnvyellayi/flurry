@@ -447,8 +447,15 @@ around the pair.
   first practice next to its rate from the day after onwards. It says lower, higher or the same
   only when both sides have at least 50 uses, and never that practice caused it: the PRD notes no
   study shows drills improve everyday typing.
-- `flurry practice` prints the pairs and that table. There is no drill in the terminal: typing
-  there is captured as real work.
+- `flurry practice` runs the same drill in a terminal (`flurry practice th` for a pair you pick;
+  Tab skips to the next pair, Esc ends). Keys typed in a terminal are normally captured as real
+  work, so while the drill is open it keeps a short-lived `practiceHold` in the settings (renewed
+  every 3 seconds, 10 seconds long, dropped a minute after the last key) naming the app in front,
+  and the agent switches its key tap off while that app is in front. If the agent does not answer
+  within two seconds the drill says, in red, that the lines will also count as terminal typing.
+  The typed characters are compared with the line in memory and dropped, as in the dashboard.
+- `flurry practice stats`, and `flurry practice` on a pipe, with `NO_COLOR` or with `--json`,
+  print the pairs and that table.
 
 ## Shareable card
 

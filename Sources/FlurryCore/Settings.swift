@@ -1,5 +1,28 @@
 import Foundation
 
+/// A short-lived request from `flurry practice` to leave the keyboard alone while a drill is typed in a
+/// terminal. It names the app the drill runs in and applies only while that app is in front. The drill
+/// renews it every few seconds, so one left behind by a crash runs out by itself.
+public struct PracticeHold: Codable, Equatable, Sendable {
+    /// How long one request lasts.
+    public static let lifetime: TimeInterval = 10
+
+    public var until: Date
+    /// The app in front when the drill began. Nil when it could not be told: the hold then applies everywhere.
+    public var bundleID: String?
+
+    public init(until: Date, bundleID: String?) {
+        self.until = until
+        self.bundleID = bundleID
+    }
+
+    public func applies(frontmost: String?, at now: Date = Date()) -> Bool {
+        guard now < until else { return false }
+        guard let bundleID else { return true }
+        return frontmost?.lowercased() == bundleID.lowercased()
+    }
+}
+
 /// User settings, shared by the agent, the dashboard and the CLI.
 public struct UserSettings: Codable, Equatable, Sendable {
     public static let gapRange: ClosedRange<Double> = 2...10
@@ -23,6 +46,8 @@ public struct UserSettings: Codable, Equatable, Sendable {
     public var weeklyReportNotification = false
     /// Look every few hours for a newer Flurry and install it, with the stats backed up first. On unless turned off.
     public var autoUpdate = true
+    /// Set by `flurry practice` while a drill is open in a terminal, so its keys are not counted as real work.
+    public var practiceHold: PracticeHold?
 
     public init() {}
 
@@ -41,6 +66,12 @@ public struct UserSettings: Codable, Equatable, Sendable {
         fatigueNudges = try c.decodeIfPresent(Bool.self, forKey: .fatigueNudges) ?? false
         weeklyReportNotification = try c.decodeIfPresent(Bool.self, forKey: .weeklyReportNotification) ?? false
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
+        practiceHold = (try? c.decodeIfPresent(PracticeHold.self, forKey: .practiceHold)) ?? nil
+    }
+
+    /// True while a terminal drill is open and its app is in front: capture stands aside.
+    public func holdsPractice(frontmost bundleID: String?, at now: Date = Date()) -> Bool {
+        practiceHold?.applies(frontmost: bundleID, at: now) ?? false
     }
 
     public func isPaused(at now: Date = Date()) -> Bool {

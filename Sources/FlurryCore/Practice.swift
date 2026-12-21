@@ -149,6 +149,51 @@ public enum DrillScorer {
     }
 }
 
+/// One line being typed, key by key. It holds the attempt in memory while the line is open, to mark
+/// wrong characters; what leaves it is counts and seconds. The same rules as the dashboard's drill box.
+public struct DrillAttempt: Equatable, Sendable {
+    public let target: [Character]
+    public private(set) var typed: [Character] = []
+    /// Characters typed, corrected slips included.
+    public private(set) var keystrokes = 0
+    /// Characters that did not match the line when typed.
+    public private(set) var errors = 0
+    public private(set) var startedAt: Date?
+
+    public init(target: String) {
+        self.target = Array(target)
+    }
+
+    public var isComplete: Bool { !target.isEmpty && typed.count >= target.count }
+
+    /// Takes one typed character. Anything past the end of the line is ignored.
+    public mutating func type(_ character: Character, at time: Date) {
+        guard typed.count < target.count else { return }
+        if startedAt == nil { startedAt = time }
+        if character != target[typed.count] { errors += 1 }
+        keystrokes += 1
+        typed.append(character)
+    }
+
+    public mutating func backspace() {
+        guard !typed.isEmpty, !isComplete else { return }
+        typed.removeLast()
+    }
+
+    public func seconds(at time: Date) -> Double {
+        startedAt.map { max(0, time.timeIntervalSince($0)) } ?? 0
+    }
+
+    public func score(at time: Date) -> DrillScore {
+        DrillScorer.score(target: String(target), attempt: String(typed), seconds: seconds(at: time))
+    }
+
+    /// What is filed for a finished line.
+    public func stat(at time: Date) -> PracticeStat {
+        PracticeStat(drills: 1, chars: keystrokes, errors: errors, seconds: seconds(at: time))
+    }
+}
+
 /// What is stored about practice, per day and pair. Counts and seconds only.
 public struct PracticeStat: Equatable, Sendable {
     /// Lines typed to the end.

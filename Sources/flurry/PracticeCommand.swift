@@ -1,6 +1,180 @@
+import AppKit
+import Darwin
 import Foundation
+import FlurryCLI
 import FlurryCore
 import FlurryStore
+
+// MARK: - The drill, typed in the terminal
+
+/// Reads keys in pieces of half a second, so the drill can renew its hold and redraw between keys.
+private func readKeys() -> [UInt8] {
+    var buffer = [UInt8](repeating: 0, count: 64)
+    let count = read(0, &buffer, buffer.count)
+    return count > 0 ? Array(buffer[0..<count]) : []
+}
+
+/// `flurry practice` on a terminal: lines to type for the letter pairs that cost the most.
+///
+/// The characters typed are compared with the line in memory and dropped; counts and seconds are
+/// saved, as in the dashboard. While the drill is open it asks the agent to leave the keyboard alone
+/// (`PracticeHold`), so practice does not count as terminal work.
+private func practiceDrill(store: Store, only: String?) throws {
+    var pairs = try store.pairsToPractise()
+    if let only {
+        guard DrillBuilder.isDrillable(only) else {
+            throw CLIError(message: "`\(only)` is not a pair of two letters from a to z. Try `flurry practice th`.")
+        }
+        let known = try store.bigrams(in: .last(7)).first { $0.bigram == only }
+        pairs = [(bigram: only, stat: known?.stat ?? BigramStat())]
+    }
+    guard !pairs.isEmpty else {
+        print("")
+        print(Term.title("Practice"))
+        print("")
+        print("  Nothing to practise yet: no letter pair has at least \(DrillBuilder.minimumPairCount) uses and one error in the last 7 days.")
+        print(Term.hint("Pick a pair yourself: flurry practice th"))
+        print("")
+        return
+    }
+    let wanted = pairs.map(\.bigram)
+    let vocabulary = DrillBuilder.systemVocabulary().filter { word in wanted.contains { word.contains($0) } }
+    // Lines continue from the ones already typed for a pair, so a sitting does not replay the last one.
+    var rounds = Dictionary(uniqueKeysWithValues: try store.practisedPairs().map { ($0.pair, $0.stat.drills) })
+    let clock = DayClock()
+    let dayNumber = UInt64(clock.day(Date()).filter(\.isNumber)) ?? 0
+
+    guard TerminalControl.enterRaw() else {
+        throw CLIError(message: "The drill needs a terminal to read keys from. `flurry practice stats` prints the pairs instead.")
+    }
+    // Half-second reads instead of waiting for a key for ever.
+    var mode = termios()
+    if tcgetattr(0, &mode) == 0 {
+        withUnsafeMutableBytes(of: &mode.c_cc) { bytes in
+            bytes[Int(VMIN)] = 0
+            bytes[Int(VTIME)] = 5
+        }
+        tcsetattr(0, TCSANOW, &mode)
+    }
+    TerminalControl.hideCursor()
+
+    // The hold: renewed every few seconds while keys arrive, dropped a minute after the last one.
+    let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    var lastRenewal = Date.distantPast
+    var lastKey = Date()
+    func renewHold(force: Bool = false) {
+        let now = Date()
+        guard force || (now.timeIntervalSince(lastRenewal) >= 3 && now.timeIntervalSince(lastKey) < 60) else { return }
+        lastRenewal = now
+        _ = try? store.updateSettings { $0.practiceHold = PracticeHold(until: now.addingTimeInterval(PracticeHold.lifetime), bundleID: front) }
+        Store.notifySettingsChanged()
+    }
+    func dropHold() {
+        _ = try? store.updateSettings { $0.practiceHold = nil }
+        Store.notifySettingsChanged()
+    }
+
+    var notice = ""
+    renewHold(force: true)
+    // A running agent answers by switching its key tap off. If it has not within two seconds, say so.
+    if let agent = try? store.loadAgentState(), agentIsAlive(agent), agent.tapRunning {
+        var held = false
+        for _ in 0..<14 where !held {
+            Thread.sleep(forTimeInterval: 0.15)
+            held = (try? store.loadAgentState())?.tapRunning == false
+        }
+        if !held { notice = "Flurry is STILL counting keys: these lines will also count as terminal typing." }
+    }
+
+    let style = Term.screenStyle
+    var drawn = 0
+    func draw(_ lines: [String]) {
+        var out = drawn > 0 ? "\u{1B}[\(drawn)A" : ""
+        out += "\r\u{1B}[J" + lines.joined(separator: "\n") + "\n"
+        FileHandle.standardOutput.write(Data(out.utf8))
+        drawn = lines.count
+    }
+
+    var total = PracticeStat()
+    var byPair: [String: PracticeStat] = [:]
+    var order: [String] = []
+    var last = ""
+    var index = 0
+    var finished = false
+
+    func add(_ stat: PracticeStat, to sum: inout PracticeStat) {
+        sum.drills += stat.drills
+        sum.chars += stat.chars
+        sum.errors += stat.errors
+        sum.seconds += stat.seconds
+    }
+
+    while !finished {
+        let entry = pairs[index]
+        let pair = entry.bigram
+        let drill = DrillBuilder.drill(pair: pair, vocabulary: vocabulary, seed: dayNumber &* 1000 &+ UInt64(rounds[pair] ?? 0))
+        var attempt = DrillAttempt(target: drill.text)
+        var detail = ""
+        if entry.stat.count > 0 {
+            detail = "\(entry.stat.errors) \(entry.stat.errors == 1 ? "error" : "errors") in \(entry.stat.count) uses this week · \(Format.duration(entry.stat.costSeconds)) lost"
+        }
+        var skipped = false
+
+        func frame() -> [String] {
+            let score = attempt.score(at: Date())
+            return PracticeScreen(
+                pair: pair, pairDetail: detail, position: pairs.count > 1 ? "pair \(index + 1) of \(pairs.count)" : "",
+                target: attempt.target, typed: attempt.typed, wpm: attempt.typed.isEmpty ? nil : score.wpm,
+                accuracy: attempt.keystrokes > 0 ? max(0, 1 - Double(attempt.errors) / Double(attempt.keystrokes)) : nil,
+                last: last, sitting: total.drills > 0 ? PracticeSummary.figures(total) : "", notice: notice
+            ).lines(style)
+        }
+
+        draw(frame())
+        while !attempt.isComplete, !skipped, !finished {
+            let keys = DrillKey.parse(readKeys())
+            if !keys.isEmpty {
+                lastKey = Date()
+                // After a minute away the hold has run out: ask again before this key's line goes on.
+                if lastKey.timeIntervalSince(lastRenewal) >= PracticeHold.lifetime { renewHold(force: true) }
+            }
+            renewHold()
+            for key in keys {
+                switch key {
+                case .character(let character): attempt.type(character, at: Date())
+                case .backspace: attempt.backspace()
+                case .skip: skipped = true
+                case .done: finished = true
+                }
+                if attempt.isComplete || skipped || finished { break }
+            }
+            draw(frame())
+        }
+
+        if attempt.isComplete {
+            let stat = attempt.stat(at: Date())
+            do {
+                try store.addPractice(day: clock.day(Date()), pair: pair, stat)
+                add(stat, to: &total)
+                if byPair[pair] == nil { order.append(pair) }
+                add(stat, to: &byPair[pair, default: PracticeStat()])
+                last = Style.pad(pair, 5) + [stat.wpm.map { Format.wpm($0) + " wpm" } ?? "– wpm", stat.accuracy.map { Format.percent($0, digits: 0) } ?? "–"].joined(separator: "   ")
+                if notice.hasPrefix("The last line") { notice = "" }
+            } catch {
+                notice = "The last line was NOT saved: \(error)"
+            }
+            rounds[pair, default: 0] += 1
+        }
+        if !finished { index = (index + 1) % pairs.count }
+    }
+
+    dropHold()
+    TerminalControl.restore()
+    draw(PracticeSummary.lines(style, total: total, byPair: order.map { (pair: $0, stat: byPair[$0] ?? PracticeStat()) }))
+    if !notice.isEmpty { print("  " + Term.bad(notice) + "\n") }
+}
+
+// MARK: - The pairs and the carry-over table
 
 private func printPracticeStyled(_ pairs: [(bigram: String, stat: BigramStat)], _ transfer: [PracticeTransfer], _ today: PracticeStat) {
     print(Term.title("Pairs to practise", "costliest of the last 7 days"))
@@ -18,7 +192,7 @@ private func printPracticeStyled(_ pairs: [(bigram: String, stat: BigramStat)], 
         print("")
         print("  Today: \(Term.bold("\(today.drills) \(today.drills == 1 ? "line" : "lines")")), \(Format.wpm(today.wpm)) wpm, \(Format.percent(today.accuracy, digits: 0)) accurate.")
     }
-    print(Term.hint("Drills are typed in the dashboard (`flurry open`, Practice), where typing is never captured."))
+    print(Term.hint("Type them here with `flurry practice`, or in the dashboard (`flurry open`, Practice). Practice is never counted as real work."))
 
     print(Term.section("Is it carrying over?", "error rate in real work"))
     if transfer.isEmpty {
@@ -38,10 +212,16 @@ private func printPracticeStyled(_ pairs: [(bigram: String, stat: BigramStat)], 
     printNote(PracticeTransfer.caveat)
 }
 
-/// `flurry practice`: the pairs to practise and whether practice shows in real work. The drills
-/// themselves are typed in the dashboard, whose window capture leaves out; a terminal is captured.
+/// `flurry practice`: on a terminal, the drill; `flurry practice <pair>` drills one pair of your choosing.
+/// `flurry practice stats`, a pipe, NO_COLOR and `--json` print the pairs to practise and whether
+/// practice shows in real work, as this command always did.
 func practiceCommand() throws {
     let store = try openStore(mustExist: true)
+    let wantsStats = arguments.first == "stats"
+    if !wantsStats, !json, Term.styled, isatty(0) != 0 {
+        try practiceDrill(store: store, only: arguments.first?.lowercased())
+        return
+    }
     let pairs = try store.pairsToPractise()
     let transfer = try store.practiceTransfer()
     let today = try store.practiceTotals(in: .today())

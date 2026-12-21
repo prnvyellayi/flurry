@@ -12,7 +12,7 @@ flurry: typing stats from real work. Counts and timings only; never what you typ
   flurry week                  7-day summary with peak hours and the costliest letter pairs
   flurry report                Last complete week against the one before, with one tip
   flurry report notify [on|off]  Post that report as a notification once a week, from Monday 09:00
-  flurry practice              Letter pairs to practise, and whether practice shows in real work
+  flurry practice [<pair>|stats]  Type drills for the letter pairs that cost you most; `stats` prints the pairs and whether it carries over
   flurry card [--out <path>] [--dark]   Write last week's totals as a PNG to share (default flurry-week.png)
   flurry goal                  Daily goal, today's progress and streak
   flurry goal minutes <n>      Aim for n minutes of active typing a day; `words <n>` for correct words; `off` to clear

@@ -143,4 +143,43 @@ final class PracticeTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(PracticeTransfer.windows(firstDay: "2026-12-10", today: "2026-12-10", calendar: calendar)).since)
         XCTAssertNil(PracticeTransfer.windows(firstDay: "garbage", today: "2026-12-10", calendar: calendar))
     }
+
+    // MARK: - A line typed key by key
+
+    func testAnAttemptCountsEverySlipIncludingCorrectedOnes() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var attempt = DrillAttempt(target: "the")
+        attempt.type("t", at: start)
+        attempt.type("x", at: start.addingTimeInterval(1))
+        attempt.backspace()
+        attempt.type("h", at: start.addingTimeInterval(2))
+        XCTAssertFalse(attempt.isComplete)
+        attempt.type("e", at: start.addingTimeInterval(3))
+        XCTAssertTrue(attempt.isComplete)
+        // Past the end nothing counts, and a finished line cannot be edited.
+        attempt.type("z", at: start.addingTimeInterval(4))
+        attempt.backspace()
+        XCTAssertEqual(attempt.typed, Array("the"))
+        XCTAssertEqual(attempt.stat(at: start.addingTimeInterval(3)), PracticeStat(drills: 1, chars: 4, errors: 1, seconds: 3))
+        XCTAssertEqual(attempt.score(at: start.addingTimeInterval(3)).wrongPositions, [])
+    }
+
+    func testAPracticeHoldAppliesOnlyToItsAppAndRunsOut() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        let hold = PracticeHold(until: now.addingTimeInterval(10), bundleID: "com.apple.Terminal")
+        XCTAssertTrue(hold.applies(frontmost: "com.apple.terminal", at: now))
+        XCTAssertFalse(hold.applies(frontmost: "com.apple.Safari", at: now))
+        XCTAssertFalse(hold.applies(frontmost: nil, at: now))
+        XCTAssertFalse(hold.applies(frontmost: "com.apple.Terminal", at: now.addingTimeInterval(10)))
+        XCTAssertTrue(PracticeHold(until: now.addingTimeInterval(10), bundleID: nil).applies(frontmost: "com.apple.Safari", at: now))
+
+        var settings = UserSettings()
+        XCTAssertFalse(settings.holdsPractice(frontmost: "com.apple.Terminal", at: now))
+        settings.practiceHold = hold
+        XCTAssertTrue(settings.holdsPractice(frontmost: "com.apple.Terminal", at: now))
+        let decoded = try! JSONDecoder().decode(UserSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(decoded.practiceHold, hold)
+        // Settings written before this field existed still load.
+        XCTAssertNil(try! JSONDecoder().decode(UserSettings.self, from: Data("{}".utf8)).practiceHold)
+    }
 }
