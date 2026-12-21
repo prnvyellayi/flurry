@@ -111,10 +111,22 @@ private func quitAgent(_ state: AgentState?) {
     for _ in 0..<20 where agentIsAlive(state) { Thread.sleep(forTimeInterval: 0.25) }
 }
 
+/// How often setup restarts the agent while it waits for Input Monitoring. macOS tells a running app
+/// that it has the permission only after the app is quit and reopened (its own "Quit & Reopen" box says
+/// so, and "Later" leaves the app blind), so a switch turned on in System Settings is seen by a fresh
+/// agent and never by the one that was running.
+private let permissionRecheck = 6
+
 /// Starts the app without bringing it to the front. `tick` runs every quarter second until macOS answers.
-private func launchAgent(_ app: URL, tick: () -> Void = {}) -> Error? {
+/// `askPermission: false` is for a restart during setup: the first start already asked macOS, and asking
+/// again on every restart could put the system's question up again.
+private func launchAgent(_ app: URL, askPermission: Bool = true, tick: () -> Void = {}) -> Error? {
     let configuration = NSWorkspace.OpenConfiguration()
     configuration.activates = false
+    if !askPermission {
+        configuration.environment = ["FLURRY_NO_PERMISSION_REQUEST": "1"]
+        configuration.createsNewApplicationInstance = false
+    }
     let launched = DispatchSemaphore(value: 0)
     var launchError: Error?
     NSWorkspace.shared.openApplication(at: app, configuration: configuration) { _, error in
@@ -199,10 +211,12 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
         exit(1)
     }
 
-    func waitFor(_ seconds: Int, step: Int, label: String = "waiting", _ condition: (AgentState) -> Bool) throws -> Bool {
-        let started = Date()
+    /// `since` is where the clock beside the step counts from, when one wait is made of several.
+    func waitFor(_ seconds: Int, step: Int, label: String = "waiting", since: Date? = nil, _ condition: (AgentState) -> Bool) throws -> Bool {
+        let begun = Date()
+        let started = since ?? begun
         var round = 0
-        while Date().timeIntervalSince(started) < Double(seconds) {
+        while Date().timeIntervalSince(begun) < Double(seconds) {
             // The database is read every half second, the spinner turns every quarter.
             if round % 2 == 0 {
                 state = try store.loadAgentState()
@@ -258,9 +272,21 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
             + (cleared ? ["The switch an older copy left on was cleared: macOS asks once more."] : [])
             + ["Can't find it?  " + Term.link("/help/permission")]
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
-        guard try waitFor(300, step: permissionStep, { $0.permissionGranted }) else {
+        // The running agent cannot see the switch being turned on: look, restart it, look again.
+        let waitingSince = Date()
+        var granted = false
+        while !granted, Date().timeIntervalSince(waitingSince) < 300 {
+            granted = try waitFor(permissionRecheck, step: permissionStep, since: waitingSince, { $0.permissionGranted })
+            if granted { break }
+            let old = state?.pid
+            quitAgent(state)
+            if launchAgent(app, askPermission: false, tick: { list.tick() }) == nil {
+                _ = try waitFor(10, step: permissionStep, since: waitingSince, { $0.pid != old })
+            }
+        }
+        guard granted else {
             abort(permissionStep, "NOT granted after \(Checklist.elapsed(300))",
-                  fix: ["turn on Flurry in Input Monitoring,", "then run flurry setup again", "If it is on already, quit and reopen Flurry first."])
+                  fix: ["turn on Flurry in Input Monitoring,", "then run flurry setup again"])
         }
         list.hint = []
         list.set(permissionStep, .done, "granted")
@@ -374,7 +400,17 @@ private func setupPlain(store: Store, app: URL, state initial: AgentState?) thro
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
         print(inputMonitoringSteps)
         print(Term.step("Waiting for the permission (up to 5 minutes; Ctrl-C to stop) …"))
-        guard try waitFor(300, { $0.permissionGranted }) else {
+        // The running agent cannot see the switch being turned on: look, restart it, look again.
+        let waitingSince = Date()
+        var granted = false
+        while !granted, Date().timeIntervalSince(waitingSince) < 300 {
+            granted = try waitFor(permissionRecheck, { $0.permissionGranted })
+            if granted { break }
+            let old = state?.pid
+            quitAgent(state)
+            if launchAgent(app, askPermission: false) == nil { _ = try waitFor(10, { $0.pid != old }) }
+        }
+        guard granted else {
             throw CLIError(message: "Input Monitoring was not granted. Flurry stays in its waiting state; run `flurry setup` again when ready.\n\(inputMonitoringSteps)\nIf you did turn it on, macOS may need Flurry to be quit and reopened.")
         }
     }

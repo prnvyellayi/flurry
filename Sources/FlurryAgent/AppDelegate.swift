@@ -84,8 +84,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         if capture.settings.consentedAt == nil {
             if ProcessInfo.processInfo.environment["FLURRY_NO_ONBOARDING_WINDOW"] == nil { showOnboarding() }
-        } else if !capture.state.permissionGranted {
+        } else if !capture.state.permissionGranted, ProcessInfo.processInfo.environment["FLURRY_NO_PERMISSION_REQUEST"] == nil {
             // Consent was given earlier (for example in `flurry setup`); ask macOS for the permission.
+            // Setup restarts the agent while it waits for the switch, and those restarts do not ask again.
             capture.consentAndRequestPermission()
         }
     }
