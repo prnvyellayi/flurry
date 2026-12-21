@@ -7,19 +7,24 @@ import UserNotifications
 /// Finds, fetches and verifies updates for the agent, and hands the install to `flurry update --auto`.
 /// This process links no network code: the check and the download are `flurry-sync` child processes.
 ///
-/// Five minutes after launch, then about every 24 hours (plus or minus an hour): when `autoUpdate` is on,
+/// Five minutes after launch, then about every 4 hours (plus or minus 20 minutes): when `autoUpdate` is on,
 /// check; if a newer version exists, this Mac is in its rollout, the version has not failed before and
 /// macOS is new enough, fetch and verify it. Once it is staged and trusted, wait until there has been no
 /// key event for five minutes, then start `flurry update --auto` in a session of its own, so it outlives this agent.
+/// The next check is a wall-clock time looked at by the 30-second poll, not a long timer: a timer's
+/// countdown can stand still while the Mac sleeps, and a laptop that sleeps most of the day would then
+/// go days between checks. A check that could not reach the site is tried again after half an hour.
 /// Main thread only, except for the work sent to its queue.
 final class UpdateScheduler {
     static let firstDelay: TimeInterval = 300
-    static let interval: TimeInterval = 24 * 3600
+    static let interval: TimeInterval = 4 * 3600
+    static let jitter: TimeInterval = 20 * 60
+    static let retryAfterFailure: TimeInterval = 30 * 60
     static let idleNeeded: TimeInterval = 300
 
     private let capture: CaptureController
     private let queue = DispatchQueue(label: "app.flurry.update", qos: .utility)
-    private var checkTimer: Timer?
+    private var nextCheck = Date.distantFuture
     private var pollTimer: Timer?
     private var busy = false
     private var readyVersion: String?
@@ -36,22 +41,12 @@ final class UpdateScheduler {
     func start() {
         // Outside an app bundle there is nothing to update.
         guard appURL != nil, runningVersion != nil else { return }
-        scheduleCheck(after: Self.firstDelay)
+        nextCheck = Date().addingTimeInterval(Self.firstDelay)
         let poll = Timer(timeInterval: 30, repeats: true) { [weak self] _ in self?.poll() }
         poll.tolerance = 5
         RunLoop.main.add(poll, forMode: .common)
         pollTimer = poll
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.poll() }
-    }
-
-    private func scheduleCheck(after delay: TimeInterval) {
-        checkTimer?.invalidate()
-        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
-            self?.check()
-            self?.scheduleCheck(after: Self.interval + .random(in: -3600...3600))
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        checkTimer = timer
     }
 
     private func check() {
@@ -61,7 +56,15 @@ final class UpdateScheduler {
         let paths = UpdatePaths.current
         queue.async { [weak self] in
             var ready: String?
-            defer { DispatchQueue.main.async { self?.busy = false; self?.readyVersion = ready } }
+            var unreachable = false
+            defer {
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.busy = false
+                    self.readyVersion = ready
+                    if unreachable { self.nextCheck = min(self.nextCheck, Date().addingTimeInterval(Self.retryAfterFailure)) }
+                }
+            }
             func fail(_ message: String, version: String? = nil) {
                 NSLog("Flurry: automatic update: %@", message)
                 _ = try? UpdateFiles.updateState(paths) {
@@ -72,7 +75,8 @@ final class UpdateScheduler {
             }
             let checked = SyncTool.run(["update", "check"], databaseURL: databaseURL, capture: true)
             guard checked.status == 0, let available = UpdateFiles.loadAvailable(paths) else {
-                fail("the daily check failed: \(checked.output.split(separator: "\n").first.map(String.init) ?? "no reason given")")
+                unreachable = true
+                fail("the check for a newer version failed: \(checked.output.split(separator: "\n").first.map(String.init) ?? "no reason given")")
                 return
             }
             let manifest = available.manifest
@@ -84,6 +88,7 @@ final class UpdateScheduler {
             if !FileManager.default.fileExists(atPath: staged.path) {
                 let fetched = SyncTool.run(["update", "fetch"], databaseURL: databaseURL, capture: true)
                 guard fetched.status == 0 else {
+                    unreachable = true
                     fail("fetching \(manifest.version) failed: \(fetched.output.split(separator: "\n").first.map(String.init) ?? "no reason given")")
                     return
                 }
@@ -101,6 +106,10 @@ final class UpdateScheduler {
     /// Every 30 seconds: start the install once the keyboard has been quiet, notify, and clear a permission warning that no longer holds.
     private func poll() {
         let paths = UpdatePaths.current
+        if Date() >= nextCheck {
+            nextCheck = Date().addingTimeInterval(Self.interval + .random(in: -Self.jitter...Self.jitter))
+            check()
+        }
         if let version = readyVersion, !spawned, capture.settings.autoUpdate, capture.secondsSinceLastKey >= Self.idleNeeded {
             spawned = true
             readyVersion = nil

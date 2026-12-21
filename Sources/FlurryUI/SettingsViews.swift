@@ -95,7 +95,7 @@ struct AppsView: View {
                     get: { model.settings.autoUpdate },
                     set: { value in model.update { $0.autoUpdate = value } }
                 ))
-                Text("Checks flurry-boards.vercel.app once a day. Your stats are backed up first.")
+                Text("Checks flurry-boards.vercel.app every few hours. Your stats are backed up first.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

@@ -66,7 +66,7 @@ func updateCommand() throws -> Int32 {
         try store.updateSettings { $0.autoUpdate = on }
         Store.notifySettingsChanged()
         if json { try emit(["auto_update": on]) } else {
-            print(Term.ok(on ? "Automatic updates are on. Flurry asks flurry-boards.vercel.app once a day; your stats are backed up first."
+            print(Term.ok(on ? "Automatic updates are on. Flurry asks flurry-boards.vercel.app every few hours; your stats are backed up first."
                              : "Automatic updates are off. Flurry no longer asks the website for new versions; `flurry update` still works."))
         }
         return 0

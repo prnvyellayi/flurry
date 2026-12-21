@@ -118,8 +118,8 @@ Set `FLURRY_DB` to point every binary at a different file.
 
 ## Updates
 
-Flurry updates itself, in steps that keep your stats intact. The agent asks `flurry-boards.vercel.app` once
-a day (5 minutes after launch, then every 24 hours give or take one) whether a newer version exists. The
+Flurry updates itself, in steps that keep your stats intact. The agent asks `flurry-boards.vercel.app` every few
+hours (5 minutes after launch, then about every 4 hours, by the clock, so sleep does not delay it) whether a newer version exists. The
 request carries nothing about you or your typing: a plain GET with the user agent `Flurry`, no identifier
 and no version. `flurry update off` stops it. `flurry update` does the same by hand.
 
