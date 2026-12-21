@@ -336,6 +336,11 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
     }
     list.finish()
 
+    // The last step: a minute of typing, sent at once, so the person is on the board when setup ends.
+    if handle != nil, state?.permissionGranted == true {
+        firstRank(store: store)
+    }
+
     setupSummary()
     if !fixes.isEmpty {
         print("")
@@ -449,6 +454,47 @@ private func setupPlain(store: Store, app: URL, state initial: AgentState?) thro
     }
 
     setupSummary()
+}
+
+// MARK: - The first rank
+
+/// Setup's last step for someone signed in: a minute of words typed for real, sent to the board, and
+/// the board shown with where they start. Skipping it loses nothing: a rank comes from their own
+/// typing as soon as there is a minute of it.
+private func firstRank(store: Store) {
+    print("")
+    guard setupWarmUp(store: store) else {
+        print("  " + Term.dim("Warm-up skipped. Your rank shows once you have \(Boards.minimumActiveText) of typing."))
+        return
+    }
+    // The agent saves a burst when it ends, three seconds after the last key; then it can be sent.
+    let wait = SetupChecklist(["Sending your first minute to the board"])
+    wait.start()
+    wait.set(0, .active, "saving")
+    for _ in 0..<18 { wait.tick(); Thread.sleep(forTimeInterval: 0.25) }
+    wait.steps[0].detail = "sending"
+    wait.tick()
+    let pushed = SyncTool.run(["push"], databaseURL: Store.defaultURL, capture: true)
+    let fetched = pushed.status == 0 ? SyncTool.run(["ranks"], databaseURL: Store.defaultURL, capture: true) : pushed
+    guard fetched.status == 0, let cache = BoardsFiles().loadCache(), let credentials = try? BoardsFiles().loadCredentials() else {
+        wait.set(0, .failed, "NOT sent")
+        wait.finish()
+        let why = (pushed.status != 0 ? pushed.output : fetched.output).split(separator: "\n").first.map(String.init) ?? "no reason given"
+        print(Term.row("Why", why, width: 8))
+        print(Term.row("Fix", Term.bold("flurry board push") + Term.dim("  then  ") + Term.bold("flurry board"), width: 8))
+        return
+    }
+    wait.set(0, .done, "sent")
+    wait.finish()
+    Term.printLines(BoardScreen.lines(Term.screenStyle, cache: cache, serverLink: Term.style.link("/board?you=" + (credentials.handle ?? ""), base: credentials.server)))
+    let you = cache.boards.first { $0.code == Boards.globalBoard }?.view(week: cache.week, mode: "all", metric: "speed")?.you
+    if let you, you.ranked, let rank = you.rank, let value = you.value {
+        let ranked = cache.boards.first { $0.code == Boards.globalBoard }?.view(week: cache.week, mode: "all", metric: "speed")?.rows.count ?? 0
+        print("  " + Term.bold(Term.ember("You start at #\(rank)" + (ranked > 1 ? " of \(ranked)" : ""))) + " on this week's board, at \(Format.wpm(value)) wpm. It moves with your real typing from here.")
+    } else {
+        print("  " + Term.caution("You are NOT ranked yet: " + (you?.reason ?? "the board did not say why") + "."))
+        print("  " + Term.dim("The rank follows your own typing; `flurry board` shows it."))
+    }
 }
 
 // MARK: - The end of setup

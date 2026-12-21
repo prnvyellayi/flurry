@@ -91,6 +91,13 @@ struct AppsView: View {
                 }
                 FatigueToggle(model: model)
                 Divider()
+                Toggle("Tell me my place on the board each morning", isOn: Binding(
+                    get: { model.settings.boardNotification },
+                    set: { value in model.update { $0.boardNotification = value } }
+                ))
+                Text("A notification once a day from 09:00, for anyone signed in to the board. macOS asks once whether Flurry may notify you.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Divider()
                 Toggle("Update automatically", isOn: Binding(
                     get: { model.settings.autoUpdate },
                     set: { value in model.update { $0.autoUpdate = value } }

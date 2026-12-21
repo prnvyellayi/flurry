@@ -350,6 +350,7 @@ func printStatusStyled(settings: UserSettings, state: AgentState?, alive: Bool, 
     if let minutes = settings.breakAfterMinutes { reminderNames.append("breaks \(minutes)m") }
     if settings.fatigueNudges { reminderNames.append("fatigue") }
     if settings.weeklyReportNotification { reminderNames.append("weekly") }
+    if settings.boardNotification, (try? BoardsFiles().loadCredentials())?.isRegistered == true { reminderNames.append("board 9am") }
     let reminderProblem = breakWarning(settings, state, alive: alive) != nil
         || notificationWarning("Fatigue nudges", on: settings.fatigueNudges, state, alive: alive) != nil
         || notificationWarning("Weekly report notifications", on: settings.weeklyReportNotification, state, alive: alive) != nil

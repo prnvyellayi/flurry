@@ -183,7 +183,8 @@ final class CaptureController {
         writeWidgetSnapshot()
         applyLoginItem()
         // At launch the permission to notify is only read, never asked for.
-        breakNotifier.settingChanged(enabled: Self.wantsNotifications(settings), turnedOn: false)
+        onBoard = Self.readOnBoard(store.url)
+        breakNotifier.settingChanged(enabled: wantsNotifications(settings), turnedOn: false)
         state.breakReminderStatus = breakNotifier.status
         apply()
     }
@@ -230,8 +231,8 @@ final class CaptureController {
         breaks.thresholdMinutes = settings.breakAfterMinutes
         // Going from off to on is the person turning a notification on: the moment to ask macOS.
         let turnedOn = Self.notificationsOn(settings).subtracting(Self.notificationsOn(before))
-        if !turnedOn.isEmpty || Self.wantsNotifications(settings) != Self.wantsNotifications(before) {
-            breakNotifier.settingChanged(enabled: Self.wantsNotifications(settings), turnedOn: !turnedOn.isEmpty)
+        if !turnedOn.isEmpty || wantsNotifications(settings) != wantsNotifications(before) {
+            breakNotifier.settingChanged(enabled: wantsNotifications(settings), turnedOn: !turnedOn.isEmpty)
             state.breakReminderStatus = breakNotifier.status
         }
         apply()
@@ -246,8 +247,18 @@ final class CaptureController {
         return on
     }
 
-    private static func wantsNotifications(_ settings: UserSettings) -> Bool {
-        !notificationsOn(settings).isEmpty
+    /// The board notification counts as wanted only for someone signed in to the board: nobody else
+    /// has a place to hear about.
+    private func wantsNotifications(_ settings: UserSettings) -> Bool {
+        !Self.notificationsOn(settings).isEmpty || (settings.boardNotification && onBoard)
+    }
+
+    /// Signed in to the leaderboard with a handle. Read from `boards.json`, which `flurry-sync` writes.
+    private var onBoard = false
+    private var lastOnBoardCheck = Date.distantPast
+    private var lastBoardNoticeTry = Date.distantPast
+    private static func readOnBoard(_ databaseURL: URL) -> Bool {
+        (try? BoardsFiles(databaseURL: databaseURL).loadCredentials())?.isRegistered == true
     }
 
     /// The menu-bar item appeared or was pushed off; `flurry status` says so, since a hidden item is
@@ -290,7 +301,10 @@ final class CaptureController {
         // A drill open in the terminal in front: its keys are practice, not work, exactly as in the dashboard's own window.
         let practising = settings.holdsPractice(frontmost: frontmostBundleID)
         var mode: Mode?
-        if case .mode(let resolved) = resolution, tap.isInstalled, granted, !paused, !practising { mode = resolved }
+        if case .mode(let resolved) = resolution, tap.isInstalled, granted, !paused, !practising {
+            // Setup's warm-up is real typing of words, measured as the mode it names wherever it is typed.
+            mode = settings.warmUpMode(frontmost: frontmostBundleID).flatMap { settings.rules.mode(id: $0) } ?? resolved
+        }
 
         let burstWasOpen = engine.liveBurst != nil
         tap.setEnabled(mode != nil)
@@ -322,7 +336,16 @@ final class CaptureController {
         }
         if Date().timeIntervalSince(lastFlush) >= Self.flushInterval { flush() }
         // Notifications can be switched off in System Settings at any time; look once a minute.
-        if Self.wantsNotifications(settings), Date().timeIntervalSince(lastBreakStatusCheck) >= 60 {
+        if Date().timeIntervalSince(lastOnBoardCheck) >= 60 {
+            lastOnBoardCheck = Date()
+            let now = Self.readOnBoard(store.url)
+            if now != onBoard {
+                onBoard = now
+                breakNotifier.settingChanged(enabled: wantsNotifications(settings), turnedOn: false)
+                state.breakReminderStatus = breakNotifier.status
+            }
+        }
+        if wantsNotifications(settings), Date().timeIntervalSince(lastBreakStatusCheck) >= 60 {
             lastBreakStatusCheck = Date()
             breakNotifier.refresh()
         }
@@ -339,6 +362,7 @@ final class CaptureController {
         }
         pollMicrophone()
         postWeeklyReportIfDue()
+        postBoardNoticeIfDue()
         // A keyboard plugged in or removed is noticed here, within one housekeeping interval.
         attachedKeyboards = KeyboardProbe.attachedKeyboards()
         if tap.eventsSeen >= 50, tap.eventsSynthetic == tap.eventsSeen {
@@ -364,6 +388,35 @@ final class CaptureController {
             if let body = WeeklyReportNotice.body(report) { breakNotifier.postWeeklyReport(body: body) }
         } catch {
             fail("Could not prepare the weekly report's notification: \(error)")
+        }
+    }
+
+    // MARK: - Board notification
+
+    /// Posts where the person stands on the board, the first time this runs on or after 09:00 on a day
+    /// not yet notified for. Only for someone signed in, with the notification on. The first time it
+    /// is due and macOS has not been asked, it asks, once; a day is marked done only when a
+    /// notification could be shown, or when there was nothing fresh to say by the end of it.
+    private func postBoardNoticeIfDue() {
+        guard settings.boardNotification, onBoard, Date().timeIntervalSince(lastBoardNoticeTry) >= 60 else { return }
+        lastBoardNoticeTry = Date()
+        do {
+            guard let day = BoardNotice.dayDue(now: Date(), lastNotifiedDay: try store.boardNoticeDay()) else { return }
+            guard breakNotifier.status == "on" else {
+                if try !store.boardNoticeAsked() {
+                    try store.setBoardNoticeAsked()
+                    breakNotifier.settingChanged(enabled: true, turnedOn: true)
+                    state.breakReminderStatus = breakNotifier.status
+                }
+                return
+            }
+            // Rankings from before the hourly fetch, or last week's on a Monday morning: wait for fresh ones.
+            guard let standing = BoardNotice.standing(cache: BoardsFiles(databaseURL: store.url).loadCache(), now: Date()) else { return }
+            try store.setBoardNoticeDay(day)
+            let variety = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 0
+            breakNotifier.postBoard(body: BoardNotice.body(standing, variety: variety))
+        } catch {
+            fail("Could not prepare the board notification: \(error)")
         }
     }
 

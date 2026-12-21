@@ -8,12 +8,17 @@ public struct PracticeHold: Codable, Equatable, Sendable {
     public static let lifetime: TimeInterval = 10
 
     public var until: Date
+    /// Nil for a drill: nothing typed in it is counted. A mode id for the warm-up at the end of setup:
+    /// what is typed in it is real typing and is measured as that mode (a terminal would otherwise
+    /// count it in lines), so a first minute of words puts a new person on the board.
+    public var countAs: String?
     /// The app in front when the drill began. Nil when it could not be told: the hold then applies everywhere.
     public var bundleID: String?
 
-    public init(until: Date, bundleID: String?) {
+    public init(until: Date, bundleID: String?, countAs: String? = nil) {
         self.until = until
         self.bundleID = bundleID
+        self.countAs = countAs
     }
 
     public func applies(frontmost: String?, at now: Date = Date()) -> Bool {
@@ -44,6 +49,9 @@ public struct UserSettings: Codable, Equatable, Sendable {
     public var fatigueNudges = false
     /// Post the weekly report as a notification, once a week from Monday 09:00.
     public var weeklyReportNotification = false
+    /// Post where the person stands on the global board as a notification, once a day from 09:00.
+    /// On unless turned off; it only ever fires for someone signed in to the board.
+    public var boardNotification = true
     /// Look every few hours for a newer Flurry and install it, with the stats backed up first. On unless turned off.
     public var autoUpdate = true
     /// Set by `flurry practice` while a drill is open in a terminal, so its keys are not counted as real work.
@@ -65,13 +73,21 @@ public struct UserSettings: Codable, Equatable, Sendable {
         breakAfterMinutes = try c.decodeIfPresent(Int.self, forKey: .breakAfterMinutes).map(BreakTracker.clamp)
         fatigueNudges = try c.decodeIfPresent(Bool.self, forKey: .fatigueNudges) ?? false
         weeklyReportNotification = try c.decodeIfPresent(Bool.self, forKey: .weeklyReportNotification) ?? false
+        boardNotification = try c.decodeIfPresent(Bool.self, forKey: .boardNotification) ?? true
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
         practiceHold = (try? c.decodeIfPresent(PracticeHold.self, forKey: .practiceHold)) ?? nil
     }
 
     /// True while a terminal drill is open and its app is in front: capture stands aside.
     public func holdsPractice(frontmost bundleID: String?, at now: Date = Date()) -> Bool {
-        practiceHold?.applies(frontmost: bundleID, at: now) ?? false
+        guard let hold = practiceHold, hold.countAs == nil else { return false }
+        return hold.applies(frontmost: bundleID, at: now)
+    }
+
+    /// The mode that typing in the app in front is measured as while setup's warm-up runs there. Nil otherwise.
+    public func warmUpMode(frontmost bundleID: String?, at now: Date = Date()) -> String? {
+        guard let hold = practiceHold, let mode = hold.countAs, hold.applies(frontmost: bundleID, at: now) else { return nil }
+        return mode
     }
 
     public func isPaused(at now: Date = Date()) -> Bool {

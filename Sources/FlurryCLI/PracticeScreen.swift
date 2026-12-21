@@ -179,3 +179,57 @@ public enum PracticeSummary {
         return lines
     }
 }
+
+/// The warm-up at the end of setup: a minute of everyday words, typed for real, so a new person has
+/// a place on the board from the first day. Unlike a drill, this typing is counted.
+public struct WarmUpScreen: Equatable, Sendable {
+    /// Seconds of typing the warm-up asks for: a little over the minute the board needs.
+    public static let goalSeconds = 64.0
+
+    public var target: [Character]
+    public var typed: [Character]
+    /// Seconds of typing so far, pauses left out.
+    public var seconds: Double
+    public var wpm: Double?
+    public var accuracy: Double?
+    public var notice: String
+
+    public init(target: [Character], typed: [Character] = [], seconds: Double = 0, wpm: Double? = nil, accuracy: Double? = nil, notice: String = "") {
+        self.target = target
+        self.typed = typed
+        self.seconds = seconds
+        self.wpm = wpm
+        self.accuracy = accuracy
+        self.notice = notice
+    }
+
+    public func lines(_ style: Style) -> [String] {
+        let columns = style.columns > 0 ? style.columns : 80
+        let width = min(PracticeScreen.widestLine, columns - 4)
+        let margin = Style.margin
+        let left = max(0, Int((Self.goalSeconds - seconds).rounded(.up)))
+        var lines: [String] = [""]
+        lines.append(margin + [style.textMark, style.bold("One minute to get on the board")].filter { !$0.isEmpty }.joined(separator: "  "))
+        lines.append(margin + style.dim("Type the words. This is real typing: it counts, and it gives you your first rank."))
+        lines.append("")
+        let drawing = PracticeScreen(pair: "", target: target, typed: typed)
+        for row in PracticeScreen.rows(target, width: width) {
+            lines.append(margin + row.map { drawing.cell($0, style: style, inPair: false) }.joined())
+        }
+        lines.append("")
+        var figures: [String] = []
+        let progress = min(1, seconds / Self.goalSeconds)
+        figures.append(style.styled ? style.bar(progress, width: PracticeScreen.barWidth) : "\(Int((progress * 100).rounded()))%")
+        figures.append(left > 0 ? style.bold("\(left)s") + style.dim(" to go") : style.good("done"))
+        figures.append(wpm.map { style.bold(Format.wpm($0)) + style.dim(" wpm") } ?? style.dim("– wpm"))
+        figures.append(accuracy.map { style.bold(Format.percent($0, digits: 0)) + style.dim(" accurate") } ?? style.dim("– accurate"))
+        lines.append(margin + figures.joined(separator: "   "))
+        lines.append("")
+        if !notice.isEmpty {
+            lines.append(margin + style.bad(notice))
+            lines.append("")
+        }
+        lines.append(margin + style.dim("⌫ fix · esc skip, and get a rank later from your own typing"))
+        return lines
+    }
+}

@@ -116,6 +116,21 @@ Releases use a separate identity, see [Updates](#updates).
 Data lives in `~/Library/Application Support/Flurry/flurry.sqlite`, readable by the owner only.
 Set `FLURRY_DB` to point every binary at a different file.
 
+## The first rank, and the morning notification
+
+- **Setup ends with a minute of typing.** For someone signed in, `flurry setup` finishes with a
+  warm-up: lines of everyday words until 64 seconds of typing have gone by (Esc skips). It is real
+  typing and it is counted: while it runs the CLI keeps a `practiceHold` with `countAs: "prose"`, and
+  the agent measures the terminal as prose instead of in lines. Setup then waits for the burst to be
+  saved, runs `flurry-sync push` and `ranks`, prints the board and says "You start at #N". A drill
+  (`flurry practice`) is the opposite: its hold has no `countAs` and nothing typed in it is counted.
+- **A notification each morning.** The first time the agent runs on or after 09:00 it posts the
+  person's place on the global board this week (speed, all typing), in one of a few wordings, made
+  from ranks and speeds alone: it names nobody. Only for someone signed in whose rank is not hidden,
+  and only from rankings fetched in the last 3 hours for the current week. It is on by default
+  (`flurry board notify off`, or the switch under Apps & modes); the first time it is due, the agent
+  asks macOS once for permission to notify.
+
 ## Reporting a problem
 
 Flurry sends no error reports, so a failure on someone's Mac is only known when they say so.

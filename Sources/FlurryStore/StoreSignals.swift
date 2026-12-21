@@ -83,4 +83,25 @@ extension Store {
     public func setWeeklyReportNotifiedWeek(_ week: String) throws {
         try setValue("weekly_report_notified", week)
     }
+
+    // MARK: - Board notification
+
+    /// The day the board notification was last posted for.
+    public func boardNoticeDay() throws -> String? {
+        guard let data = try value("board_notice_day") else { return nil }
+        return try JSONDecoder().decode(String.self, from: data)
+    }
+
+    public func setBoardNoticeDay(_ day: String) throws {
+        try setValue("board_notice_day", day)
+    }
+
+    /// Whether macOS has been asked once, on the board notification's behalf, for permission to notify.
+    public func boardNoticeAsked() throws -> Bool {
+        try value("board_notice_asked") != nil
+    }
+
+    public func setBoardNoticeAsked() throws {
+        try setValue("board_notice_asked", true)
+    }
 }

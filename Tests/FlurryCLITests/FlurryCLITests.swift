@@ -291,7 +291,7 @@ final class ScreenTests: XCTestCase {
 
     func testThePlainHelpTextHasNotMoved() {
         let digest = SHA256.hash(data: Data(PlainHelp.text.utf8)).map { String(format: "%02x", $0) }.joined()
-        XCTAssertEqual(digest, "163f641647b0e9e12075f95dbc3c2c7cceb4879c04199200f0e77745d2fc839c")
+        XCTAssertEqual(digest, "dee40242a3f73faa514748e1cdfeac8f9b3aafb38f06a3c0bbe081dd33b61925")
     }
 
     func testPlainStyleDrawsNoMarksOrColour() {
