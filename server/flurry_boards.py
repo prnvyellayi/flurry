@@ -49,7 +49,7 @@ GLOBAL_BOARD = "global"
 
 MAX_BODY_BYTES = 8 * 1024
 MAX_CLOCK_SKEW_SECONDS = 300
-# Active minutes a member needs in the week (or in all time, for the all-time view) to be ranked.
+# Active minutes a member needs in the period (a day, a week, a month or all time) to be ranked.
 MIN_ACTIVE_MINUTES = 5
 # A board answer lists at most this many rows; the caller's own figure is always in `you`.
 MAX_ROWS = 100
@@ -62,6 +62,7 @@ RHYTHM_CHECK_MINUTES = 30
 HANDLE = re.compile(r"[A-Za-z0-9_-]{3,24}")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 WEEK = re.compile(r"(\d{4})-W(\d{2})")
+MONTH = re.compile(r"(\d{4})-(\d{2})")
 # Letters that are hard to tell apart (0/o, 1/l/i) are left out of board codes.
 CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 CODE_LENGTH = 8
@@ -665,6 +666,29 @@ def week_range(text):
     return monday.isoformat(), (monday + datetime.timedelta(days=6)).isoformat()
 
 
+def period_range(text):
+    """A board's period to its first and last day, and the first and last day of the period before
+    it: a week (`yyyy-Www`), a day (`yyyy-mm-dd`) or a month (`yyyy-mm`)."""
+    one = datetime.timedelta(days=1)
+    if WEEK.fullmatch(text):
+        first, last = (datetime.date.fromisoformat(d) for d in week_range(text))
+        earlier = (first - 7 * one, first - one)
+    elif DAY.fullmatch(text):
+        first = last = parse_day(text)
+        earlier = (first - one, first - one)
+    elif MONTH.fullmatch(text):
+        try:
+            first = datetime.date(int(text[:4]), int(text[5:]), 1)
+        except ValueError:
+            raise ApiError(400, "month is not a real month")
+        last = (first.replace(day=28) + 4 * one).replace(day=1) - one
+        before = first - one
+        earlier = (before.replace(day=1), before)
+    else:
+        raise ApiError(400, "the period must be a week (yyyy-Www), a day (yyyy-mm-dd), a month (yyyy-mm) or all")
+    return first.isoformat(), last.isoformat(), earlier[0].isoformat(), earlier[1].isoformat()
+
+
 def current_week(today=None):
     year, week, _ = (today or datetime.datetime.now(datetime.timezone.utc).date()).isocalendar()
     return f"{year}-W{week:02d}"
@@ -724,13 +748,48 @@ def standing(days, mode, metric):
     return {"value": value, "active_minutes": active, "unranked_days": unranked_days, "reason": reason}
 
 
+def ranked_rows(members, days, mode, metric):
+    """The visible, ranked members in order, each with its rank. Equal values share a rank; the
+    next rank skips, as 1, 1, 3."""
+    visible = []
+    for member in members:
+        if member["hidden"]:
+            continue
+        s = standing(days.get(member["id"], []), mode, metric)
+        if s["reason"] is None:
+            visible.append({"id": member["id"], "handle": member["handle"], "value": s["value"]})
+    visible.sort(key=lambda r: (-r["value"], r["handle"].lower()))
+    rows = []
+    for index, row in enumerate(visible):
+        rank = rows[-1]["rank"] if rows and rows[-1]["value"] == row["value"] else index + 1
+        rows.append(dict(row, rank=rank))
+    return rows
+
+
+def period_detail(member_days, first_day, last_day, mode):
+    """What the public table shows beside a member's figure for a period: which of its days, first
+    to last, had ranked typing in the mode, and the speed and accuracy over the period."""
+    start = datetime.date.fromisoformat(first_day)
+    length = (datetime.date.fromisoformat(last_day) - start).days + 1
+    ranked = [d for d in member_days if not d["unranked"]]
+    typed = [False] * length
+    for d in ranked:
+        active = sum(m["active_minutes"] for name, m in d["modes"].items() if mode == "all" or name == mode)
+        offset = (datetime.date.fromisoformat(d["day"]) - start).days
+        if active > 0 and 0 <= offset < length:
+            typed[offset] = True
+    mode_rows = [m for d in ranked for name, m in d["modes"].items() if mode == "all" or name == mode]
+    return {"days": typed, "speed": figure("speed", mode_rows, 0), "accuracy": figure("accuracy", mode_rows, 0)}
+
+
 def board_view(store, caller, board, week, mode, metric):
     """The board as one person sees it. `caller` is None for the public page, which gets the
     rows and no `you`."""
+    # `week` names the period: a week, and since the board gained days and months, a day or a month.
     if week == "all":
         first_day = last_day = None
     else:
-        first_day, last_day = week_range(week)
+        first_day, last_day, earlier_first, earlier_last = period_range(week)
     members = store.members(board["code"])
     days = store.board_days(board["code"], first_day, last_day)
 
@@ -765,6 +824,16 @@ def board_view(store, caller, board, week, mode, metric):
         waiting.sort(key=lambda r: (-r["active_minutes"], r["handle"].lower()))
         view["waiting"] = waiting[:MAX_ROWS]
         view["minimum_active_minutes"] = MIN_ACTIVE_MINUTES
+        if first_day is not None:
+            # For a day, a week or a month the public table also shows, per row: the days typed, the
+            # period's speed and accuracy, and the rank held in the period before (None for someone
+            # not ranked then).
+            by_handle = {member["handle"]: member["id"] for member in members}
+            earlier = store.board_days(board["code"], earlier_first, earlier_last)
+            previous = {r["handle"]: r["rank"] for r in ranked_rows(members, earlier, mode, metric)}
+            for row in view["rows"]:
+                row.update(period_detail(days.get(by_handle[row["handle"]], []), first_day, last_day, mode))
+                row["previous_rank"] = previous.get(row["handle"])
         return view
 
     member, s = own
@@ -1218,7 +1287,8 @@ class Service:
         return 200, {"left": board["code"], "days_deleted": days_deleted}
 
     def view(self, store, caller, board, query):
-        week = query.get("week", [current_week()])[0]
+        # One period: `day=yyyy-mm-dd`, `month=yyyy-mm`, or `week=yyyy-Www|all` (this week when none is given).
+        week = (query.get("day") or query.get("month") or query.get("week") or [current_week()])[0]
         mode = query.get("mode", ["all"])[0]
         metric = query.get("metric", ["speed"])[0]
         if mode != "all" and mode not in MODES:

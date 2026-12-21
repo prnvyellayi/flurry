@@ -3,14 +3,50 @@
 (function () {
   "use strict";
   var F = window.Flurry, el = F.el, make = F.make, MS_DAY = F.MS_DAY;
-  var state = { metric: "speed", mode: "all", monday: F.mondayOf(new Date()) };
-  var thisMonday = state.monday;
-
-  var explain = {
-    speed: "Speed is the typical words per minute of your typing bursts over the week.",
-    accuracy: "Accuracy is the share of keystrokes that did not need correcting, weighted by time typing.",
-    consistency: "Consistency is the number of days in the week you met your own daily goal."
+  // The board is ranked over a day, a week or a month. `at` is the UTC midnight the period starts on.
+  function startOf(period, time) {
+    var d = new Date(time);
+    if (period === "week") return F.mondayOf(d);
+    if (period === "month") return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  }
+  function step(period, at, by) {
+    if (period === "week") return at + by * 7 * MS_DAY;
+    if (period === "day") return at + by * MS_DAY;
+    var d = new Date(at);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + by, 1);
+  }
+  function pad2(n) { return n < 10 ? "0" + n : String(n); }
+  // The period as the service names it: 2026-W52, 2026-12-21 or 2026-12.
+  function keyOf(period, at) {
+    if (period === "week") return F.isoWeek(at);
+    var d = new Date(at), month = d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1);
+    return period === "month" ? month : month + "-" + pad2(d.getUTCDate());
+  }
+  function shortLabel(period, at) {
+    if (period === "week") return "W" + F.isoWeek(at).split("-W")[1];
+    var options = period === "month" ? { month: "short", year: "numeric", timeZone: "UTC" } : { day: "numeric", month: "short", timeZone: "UTC" };
+    return new Intl.DateTimeFormat(undefined, options).format(new Date(at));
+  }
+  var now = Date.now();
+  var state = { metric: "speed", mode: "all", period: "week", at: startOf("week", now) };
+  function current() { return startOf(state.period, now); }
+  var words = {
+    day: { noun: "day", here: "today", this_: "Today's board. ", last: "Yesterday's board. ", that: "that day" },
+    week: { noun: "week", here: "this week", this_: "This week's board. ", last: "Last week's board. ", that: "that week" },
+    month: { noun: "month", here: "this month", this_: "This month's board. ", last: "Last month's board. ", that: "that month" }
   };
+  // Who is looking, when the link says so (`flurry board` prints it with ?you=): their row is marked.
+  var you = "";
+  try { you = (new URLSearchParams(location.search).get("you") || "").toLowerCase(); } catch (e) { you = ""; }
+
+  function explain(metric) {
+    var noun = words[state.period].noun;
+    if (metric === "speed") return "Speed is the typical words per minute of your typing bursts over the " + noun + ".";
+    if (metric === "accuracy") return "Accuracy is the share of keystrokes that did not need correcting, weighted by time typing.";
+    return state.period === "day" ? "Consistency is whether you met your own daily goal that day."
+      : "Consistency is the number of days in the " + noun + " you met your own daily goal.";
+  }
   var units = { speed: "wpm", accuracy: "accurate", consistency: "met the daily goal" };
   var heads = { speed: "wpm", accuracy: "accuracy", consistency: "goal days" };
 
@@ -31,6 +67,36 @@
     box.style.minHeight = "";
   }
 
+  function isYou(row) { return you !== "" && String(row.handle).toLowerCase() === you; }
+  // The figure shown beside the one the board is ranked by: accuracy, or speed when accuracy ranks it.
+  function second(row) {
+    if (state.metric === "accuracy") {
+      return typeof row.speed === "number" ? { head: "wpm", text: row.speed.toFixed(1) + " wpm" } : null;
+    }
+    return typeof row.accuracy === "number" ? { head: "accuracy", text: (row.accuracy * 100).toFixed(1) + "%" } : null;
+  }
+  // One square per day of the period, lit on the days with typing.
+  function daySquares(days) {
+    var box = make("span", "dsq" + (days.length > 7 ? " m" : ""));
+    var typed = days.filter(Boolean).length;
+    box.setAttribute("role", "img");
+    box.setAttribute("aria-label", "Typed on " + typed + " of " + days.length + " days");
+    days.forEach(function (on) { box.appendChild(make("i", on ? "on" : "")); });
+    return box;
+  }
+  // The move since the period before: up, down, the same, or new to the ranks.
+  function movement(row) {
+    var cell = make("td", "num mv");
+    if (row.previous_rank === undefined) return cell;
+    if (row.previous_rank === null) { cell.textContent = "new"; return cell; }
+    var by = row.previous_rank - row.rank;
+    if (by === 0) { cell.textContent = "—"; cell.appendChild(make("span", "sr", " no change")); return cell; }
+    cell.className += by > 0 ? " up" : " down";
+    cell.appendChild(make("span", "sr", by > 0 ? "Up " : "Down "));
+    cell.appendChild(document.createTextNode((by > 0 ? "▲ " : "▼ ") + Math.abs(by)));
+    return cell;
+  }
+
   function podium(rows) {
     var section = make("section");
     section.setAttribute("aria-label", "Top three");
@@ -48,12 +114,14 @@
       li.appendChild(top);
       var who = make("p", "who");
       who.textContent = row.handle;
+      if (isYou(row)) who.appendChild(make("span", "youmark", "← you"));
       li.appendChild(who);
       var val = make("p", "val");
       val.appendChild(make("b", "", figure(state.metric, row.value)));
       val.appendChild(make("span", "", units[state.metric]));
       li.appendChild(val);
-      li.appendChild(make("p", "meta", mins(row.active_minutes) + " active min"));
+      var other = second(row);
+      li.appendChild(make("p", "meta", mins(row.active_minutes) + " active min" + (other ? " · " + other.text : "")));
       list.appendChild(li);
     });
     section.appendChild(list);
@@ -69,7 +137,16 @@
     wrap.setAttribute("aria-label", "Ranks 4 and below, scrolls sideways on narrow screens");
     var t = make("table", "rank-table");
     var head = make("tr");
-    [["rank", ""], ["handle name", ""], ["active", "num"], [heads[state.metric], "num"]].forEach(function (h) {
+    var detailed = rows.some(function (r) { return Array.isArray(r.days); });
+    var showDays = detailed && state.period !== "day";
+    var otherHead = detailed ? (state.metric === "accuracy" ? "wpm" : "accuracy") : null;
+    var columns = [["rank", ""], ["handle name", ""]];
+    if (showDays) columns.push([state.period === "week" ? "mon → sun" : "1st → last", ""]);
+    columns.push(["active", "num"]);
+    if (otherHead) columns.push([otherHead, "num"]);
+    columns.push([heads[state.metric], "num"]);
+    if (detailed) columns.push(["vs last", "num"]);
+    columns.forEach(function (h) {
       var th = make("th", h[1], h[0]);
       th.scope = "col";
       head.appendChild(th);
@@ -77,15 +154,23 @@
     t.appendChild(make("thead")).appendChild(head);
     var body = make("tbody");
     rows.forEach(function (row) {
-      var tr = make("tr");
+      var tr = make("tr", isYou(row) ? "you" : "");
       tr.appendChild(make("td", "rk", two(row.rank)));
       var who = make("th", "", row.handle);
       who.scope = "row";
+      if (isYou(row)) who.appendChild(make("span", "youmark", "← you"));
       tr.appendChild(who);
+      if (showDays) {
+        var days = make("td", "dy");
+        if (Array.isArray(row.days)) days.appendChild(daySquares(row.days));
+        tr.appendChild(days);
+      }
       tr.appendChild(make("td", "num act", mins(row.active_minutes) + " min"));
+      if (otherHead) { var other = second(row); tr.appendChild(make("td", "num act", other ? other.text.replace(" wpm", "") : "–")); }
       var val = make("td", "num val", figure(state.metric, row.value));
       if (state.metric === "speed") val.appendChild(make("small", "", "wpm"));
       tr.appendChild(val);
+      if (detailed) tr.appendChild(movement(row));
       body.appendChild(tr);
     });
     t.appendChild(body);
@@ -100,7 +185,7 @@
     card.appendChild(make("p", "eyebrow", "// not ranked yet · under " + minimum + " active minutes" +
       (state.mode === "all" ? "" : " in this kind of typing") + ", or no figure for this measure"));
     if (!waiting.length) {
-      card.appendChild(make("p", "wait-note", "Nobody is waiting for a rank this week."));
+      card.appendChild(make("p", "wait-note", "Nobody is waiting for a rank " + (state.at === current() ? words[state.period].here : words[state.period].that) + "."));
       return card;
     }
     var list = make("div", "wait-list");
@@ -122,32 +207,32 @@
   }
 
   function title() {
-    var node = el("boardTitle");
-    if (state.monday === thisMonday) node.textContent = "This week's board. ";
-    else if (state.monday === thisMonday - 7 * MS_DAY) node.textContent = "Last week's board. ";
-    else node.textContent = "The board for " + F.isoWeek(state.monday) + ". ";
+    var node = el("boardTitle"), w = words[state.period];
+    if (state.at === current()) node.textContent = w.this_;
+    else if (state.at === step(state.period, current(), -1)) node.textContent = w.last;
+    else node.textContent = "The board for " + (state.period === "week" ? F.isoWeek(state.at) : shortLabel(state.period, state.at)) + ". ";
     node.appendChild(make("i", "", "Fun, not prizes."));
   }
 
   function render(body) {
     var rows = body.rows || [], waiting = body.waiting || [], minimum = body.minimum_active_minutes || 5;
     el("ranked").textContent = " · " + (body.ranked === undefined ? rows.length : body.ranked) + " ranked";
+    var w = words[state.period], isCurrent = state.at === current();
     if (!rows.length && !waiting.length) {
-      var current = state.monday === thisMonday;
       var link = make("a", "btn btn-ember", "See how to get on the board");
       link.href = "/#join";
-      var detail = "Ranks need " + minimum + " active minutes in the week" + (state.mode === "all" ? "." : ", in this kind of typing.");
-      return show(F.notice(current ? "Nobody is on the board for this week yet." : "Nobody was on the board for that week.",
-        detail + (current ? " Be the first." : ""), link));
+      var detail = "Ranks need " + minimum + " active minutes in the " + w.noun + (state.mode === "all" ? "." : ", in this kind of typing.");
+      return show(F.notice(isCurrent ? "Nobody is on the board for " + w.here + " yet." : "Nobody was on the board for " + w.that + ".",
+        detail + (isCurrent ? " Be the first." : ""), link));
     }
     var parts = [];
     if (rows.length) {
       parts.push(podium(rows));
       var rest = rows.slice(3);
       if (rest.length) parts.push(table(rest));
-      else parts.push(make("p", "none", "// nobody below third yet this week" + (state.monday === thisMonday ? "" : " that week")));
+      else parts.push(make("p", "none", "// nobody below third " + (isCurrent ? "yet " + w.here : w.that)));
     } else {
-      parts.push(make("p", "none", "// nobody is ranked yet for this week and measure"));
+      parts.push(make("p", "none", "// nobody is ranked yet for " + (isCurrent ? w.here : w.that) + " and this measure"));
     }
     parts.push(waitingCard(waiting, minimum));
     show(parts);
@@ -156,11 +241,13 @@
   var request = 0;
   function load() {
     var mine = ++request;
-    var week = F.isoWeek(state.monday);
-    el("weekNo").textContent = "W" + week.split("-W")[1];
-    el("weekFull").textContent = week;
-    el("next").disabled = state.monday >= thisMonday;
-    el("explain").textContent = explain[state.metric];
+    var key = keyOf(state.period, state.at);
+    el("weekNo").textContent = shortLabel(state.period, state.at);
+    el("weekFull").textContent = key;
+    el("next").disabled = state.at >= current();
+    el("prev").setAttribute("aria-label", "Earlier " + words[state.period].noun);
+    el("next").setAttribute("aria-label", "Later " + words[state.period].noun);
+    el("explain").textContent = explain(state.metric);
     el("ranked").textContent = "";
     title();
     var results = el("results");
@@ -174,7 +261,7 @@
       results.textContent = "";
       results.appendChild(F.loader("Loading the board…"));
     }
-    F.getJSON("/v1/public/global?week=" + week + "&mode=" + state.mode + "&metric=" + state.metric).then(function (result) {
+    F.getJSON("/v1/public/global?" + state.period + "=" + key + "&mode=" + state.mode + "&metric=" + state.metric).then(function (result) {
       if (mine !== request) return;
       if (!result.ok) return failed(result.body && result.body.error);
       render(result.body);
@@ -203,7 +290,16 @@
     Array.prototype.forEach.call(el("mode").children, function (b) { b.setAttribute("aria-pressed", String(b === button)); });
     load();
   });
-  el("prev").addEventListener("click", function () { state.monday -= 7 * MS_DAY; load(); });
-  el("next").addEventListener("click", function () { if (state.monday < thisMonday) { state.monday += 7 * MS_DAY; load(); } });
+  el("prev").addEventListener("click", function () { state.at = step(state.period, state.at, -1); load(); });
+  el("next").addEventListener("click", function () { if (state.at < current()) { state.at = step(state.period, state.at, 1); load(); } });
+  el("period").addEventListener("click", function (event) {
+    var button = event.target.closest("button");
+    if (!button || button.getAttribute("data-v") === state.period) return;
+    state.period = button.getAttribute("data-v");
+    // Each switch lands on the period that holds today.
+    state.at = current();
+    Array.prototype.forEach.call(el("period").children, function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+    load();
+  });
   load();
 })();

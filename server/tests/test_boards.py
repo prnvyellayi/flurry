@@ -468,7 +468,50 @@ class PublicBoard(BoardsTestCase):
         self.assertEqual([(r["rank"], r["handle"], r["value"]) for r in view["rows"]], [(1, "bob", 80.0), (2, "ada", 70.0)])
         self.assertEqual(view["ranked"], 2)
         for row in view["rows"]:
+            self.assertEqual(set(row), {"rank", "handle", "value", "active_minutes", "days", "speed", "accuracy", "previous_rank"})
+
+    def test_a_week_shows_days_typed_both_figures_and_last_weeks_rank(self):
+        ada, bob, cy = self.member("ada"), self.member("bob"), self.member("cyd")
+        # The week before (W49): ada first, bob second, cy not ranked.
+        self.ok(self.put(ada, "2026-12-01", prose=mode(minutes=30, median=90.0)))
+        self.ok(self.put(bob, "2026-12-01", prose=mode(minutes=30, median=60.0)))
+        # This week (W50, Monday 2026-12-07): bob first, cy second, ada third.
+        self.ok(self.put(bob, "2026-12-07", prose=mode(minutes=20, median=80.0, accuracy=0.9)))
+        self.ok(self.put(bob, "2026-12-09", coding=mode(minutes=20, median=80.0, accuracy=0.8)))
+        self.now += 6 * 86400   # the week has run its course
+        self.ok(self.put(cy, "2026-12-13", prose=mode(minutes=30, median=75.0)))
+        self.ok(self.put(ada, "2026-12-08", prose=mode(minutes=30, median=70.0)))
+        rows = {r["handle"]: r for r in self.ok(self.public())["rows"]}
+        self.assertEqual([rows[h]["rank"] for h in ("bob", "cyd", "ada")], [1, 2, 3])
+        self.assertEqual([rows[h]["previous_rank"] for h in ("bob", "cyd", "ada")], [2, None, 1])
+        self.assertEqual(rows["bob"]["days"], [True, False, True, False, False, False, False])
+        self.assertEqual(rows["cyd"]["days"], [False] * 6 + [True])
+        self.assertEqual((rows["bob"]["speed"], rows["bob"]["accuracy"]), (80.0, 0.85))
+        # A mode filter narrows the days and the figures with it.
+        coding = {r["handle"]: r for r in self.ok(self.public(f"?week={WEEK}&mode=coding"))["rows"]}
+        self.assertEqual(coding["bob"]["days"], [False, False, True, False, False, False, False])
+        self.assertEqual(coding["bob"]["accuracy"], 0.8)
+        # A day and a month rank the same way, each against the period before it.
+        day = {r["handle"]: r for r in self.ok(self.public("?day=2026-12-07"))["rows"]}
+        self.assertEqual(list(day), ["bob"])
+        self.assertEqual((day["bob"]["days"], day["bob"]["previous_rank"]), ([True], None))
+        month = self.ok(self.public("?month=2026-12"))
+        self.assertEqual(month["week"], "2026-12")
+        rows = {r["handle"]: r for r in month["rows"]}
+        # Medians over the whole month: bob 80, cyd 75, ada 70 (the lower of her 90 and 70).
+        self.assertEqual([r["handle"] for r in month["rows"]], ["bob", "cyd", "ada"])
+        self.assertEqual(len(rows["ada"]["days"]), 31)
+        self.assertEqual([i + 1 for i, on in enumerate(rows["ada"]["days"]) if on], [1, 8])
+        self.assertEqual(rows["ada"]["previous_rank"], None)
+        self.assertEqual(len(self.ok(self.public("?month=2026-02"))["rows"]), 0)
+        for bad in ("?day=2026-13-40", "?month=2026-13", "?month=nope", "?week=2026-12-07x"):
+            self.refused(self.public(bad), 400)
+        # All time has no week to draw: the rows stay as they were.
+        for row in self.ok(self.public("?week=all"))["rows"]:
             self.assertEqual(set(row), {"rank", "handle", "value", "active_minutes"})
+        # A hidden member's days are in no row.
+        self.ok(bob.call("PUT", "/v1/me", {"hidden": True}))
+        self.assertNotIn("bob", [r["handle"] for r in self.ok(self.public())["rows"]])
 
     def test_hidden_members_and_short_weeks_are_not_shown(self):
         ada, bob = self.member("ada"), self.member("bob")

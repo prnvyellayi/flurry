@@ -437,6 +437,20 @@ h1 i, h2 i, h3 i, .h1 i, .h2 i { font-weight: 500; }
 .rank-table td.act { font-family: var(--mono); font-size: 14px; color: var(--body); white-space: nowrap; }
 .rank-table td.val { font-size: 26px; font-weight: 300; letter-spacing: -0.02em; white-space: nowrap; }
 .rank-table td.val small { font-family: var(--mono); font-size: 12px; letter-spacing: 0; color: var(--mut); margin-left: 6px; }
+.rank-table td.dy { width: 1%; padding-right: 32px; white-space: nowrap; }
+.dsq { display: inline-flex; gap: 5px; vertical-align: middle; }
+.dsq i { width: 14px; height: 14px; border-radius: 3px; background: var(--cap-bg); box-shadow: inset 0 0 0 1px var(--line); }
+.dsq i.on { background: var(--fg); box-shadow: none; }
+.dsq.m { gap: 2px; }
+.dsq.m i { width: 7px; height: 14px; border-radius: 2px; }
+.rank-table tr.you > * { background: var(--cell); }
+.rank-table tr.you td.rk { box-shadow: inset 3px 0 0 var(--ember); padding-left: 14px; }
+.rank-table tr.you .dsq i.on { background: var(--ember); }
+.youmark { margin-left: 10px; font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--ember-t); white-space: nowrap; }
+.rank-table td.mv { width: 1%; padding-left: 28px; font-family: var(--mono); font-size: 12px; color: var(--mut); white-space: nowrap; }
+.rank-table td.mv.up { color: var(--ember-t); }
+.chips2.period { border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+.chips2.period button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 .rank-wrap { overflow-x: auto; }
 .rank-wrap:focus-visible { outline-offset: -2px; }
 .none { padding: 24px 0; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 14px; color: var(--com); }

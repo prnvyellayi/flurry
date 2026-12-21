@@ -212,7 +212,10 @@ and `make release` change files only; deploying the site is what publishes them.
 ## Leaderboards
 
 Off until you sign in. The app uses the public service at
-`https://flurry-boards.vercel.app`, whose `/board` page shows the global board (the front page shows its top rows). You join by signing
+`https://flurry-boards.vercel.app`, whose `/board` page shows the global board (the front page shows its top rows), ranked over a day, a week
+or a month (`?day=yyyy-mm-dd`, `?week=yyyy-Www`, `?month=yyyy-mm` on `/v1/public/global`). Each ranked row carries the
+days of the period with typing, the speed and accuracy over it, and the rank held in the period before;
+`/board?you=<handle>` marks that row, and `flurry board` prints the link that way. You join by signing
 in with GitHub or Google. `flurry setup` requires it as its second step, before anything is
 switched on: it keeps asking until you are signed in, and typing `quit` there stops setup with
 nothing changed (run without a terminal, or with `--yes`, setup cannot sign in and says so).

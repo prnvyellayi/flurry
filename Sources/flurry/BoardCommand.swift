@@ -52,7 +52,7 @@ private func boardRanksStyled() throws -> Int32 {
         throw CLIError(message: "The rankings were fetched but could not be read back from boards.json.")
     }
     let onGlobal = cache.boards.contains { $0.code == Boards.globalBoard }
-    Term.printLines(BoardScreen.lines(Term.screenStyle, cache: cache, serverLink: onGlobal ? Term.style.link("/board", base: credentials.server) : nil))
+    Term.printLines(BoardScreen.lines(Term.screenStyle, cache: cache, serverLink: onGlobal ? Term.style.link("/board?you=" + (credentials.handle ?? ""), base: credentials.server) : nil))
     return 0
 }
 
