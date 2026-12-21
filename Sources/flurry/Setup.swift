@@ -194,6 +194,7 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
         if let why { print(Term.row("Why", why, width: 8)) }
         for (index, line) in fix.enumerated() { print(Term.row(index == 0 ? "Fix" : "", line, width: 8)) }
         if help { print(Term.row("Help", Term.link("/help/permission"), width: 8)) }
+        print(Term.row("Report", "flurry feedback", width: 8))
         print("")
         exit(1)
     }

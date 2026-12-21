@@ -112,7 +112,7 @@ private func practiceDrill(store: Store, only: String?) throws {
     while !finished {
         let entry = pairs[index]
         let pair = entry.bigram
-        let drill = DrillBuilder.drill(pair: pair, vocabulary: vocabulary, seed: dayNumber &* 1000 &+ UInt64(rounds[pair] ?? 0))
+        let drill = DrillBuilder.drill(pair: pair, vocabulary: vocabulary, common: CommonWords.all, seed: dayNumber &* 1000 &+ UInt64(rounds[pair] ?? 0))
         var attempt = DrillAttempt(target: drill.text)
         var detail = ""
         if entry.stat.count > 0 {

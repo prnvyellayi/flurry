@@ -182,4 +182,27 @@ final class PracticeTests: XCTestCase {
         // Settings written before this field existed still load.
         XCTAssertNil(try! JSONDecoder().decode(UserSettings.self, from: Data("{}".utf8)).practiceHold)
     }
+
+    // MARK: - Everyday words first
+
+    func testEverydayWordsAreUsableAndUnique() {
+        XCTAssertGreaterThan(CommonWords.all.count, 1500)
+        XCTAssertEqual(Set(CommonWords.all).count, CommonWords.all.count)
+        XCTAssertEqual(DrillBuilder.vocabulary(fromWordList: CommonWords.all.joined(separator: "\n")), CommonWords.all)
+    }
+
+    func testADrillPrefersEverydayWordsAndFillsFromTheWordList() {
+        let obscure = ["athymy", "thocht", "thewness", "theroid", "unthrob", "kithless", "sowlth", "gothite", "barth"]
+        let full = DrillBuilder.drill(pair: "th", vocabulary: obscure, common: CommonWords.all, seed: 4)
+        XCTAssertEqual(full.words.count, DrillBuilder.wordsPerLine)
+        XCTAssertTrue(full.words.allSatisfy { CommonWords.all.contains($0) && $0.contains("th") }, "\(full.words)")
+        XCTAssertFalse(full.usesPatterns)
+        XCTAssertEqual(full, DrillBuilder.drill(pair: "th", vocabulary: obscure, common: CommonWords.all, seed: 4))
+
+        // Three everyday words: they are all used, the word list fills the line, and no word repeats.
+        let short = DrillBuilder.drill(pair: "th", vocabulary: obscure + ["the"], common: ["the", "that", "with", "cat"], seed: 4)
+        XCTAssertEqual(Set(short.words.prefix(3)), ["the", "that", "with"])
+        XCTAssertEqual(Set(short.words).count, DrillBuilder.wordsPerLine)
+        XCTAssertFalse(short.usesPatterns)
+    }
 }

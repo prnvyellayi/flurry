@@ -62,4 +62,15 @@ final class PracticeScreenTests: XCTestCase {
         let lines = plain(PracticeSummary.lines(color, total: stat, byPair: [(pair: "th", stat: stat)])).joined(separator: "\n")
         XCTAssertTrue(lines.contains("th   2 lines   60 wpm   95%"), lines)
     }
+
+    func testFeedbackCarriesTheDetailsAndHidesTheHomeFolder() throws {
+        XCTAssertEqual(Feedback.withoutHome("/Users/someone/Applications/Flurry.app", home: "/Users/someone"), "~/Applications/Flurry.app")
+        let url = try XCTUnwrap(Feedback.newIssueURL(details: ["Flurry 0.2.6 (17), release signed", "Agent: NOT running"]))
+        XCTAssertTrue(url.absoluteString.hasPrefix("https://github.com/prnvyellayi/flurry/issues/new?body="))
+        let body = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "body" }?.value)
+        XCTAssertTrue(body.contains("Flurry 0.2.6 (17), release signed\nAgent: NOT running"))
+        let lines = plain(Feedback.lines(color, details: ["Agent: NOT running"])).joined(separator: "\n")
+        XCTAssertTrue(lines.contains("github.com/prnvyellayi/flurry/issues"))
+        XCTAssertTrue(lines.contains("    Agent: NOT running"))
+    }
 }

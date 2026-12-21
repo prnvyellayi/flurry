@@ -74,11 +74,19 @@ public enum DrillBuilder {
         ]
     }
 
-    /// A drill for the pair. The same pair, vocabulary and seed always give the same line.
-    public static func drill(pair: String, vocabulary: [String], seed: UInt64) -> Drill {
+    /// A drill for the pair. The same pair, word lists and seed always give the same line.
+    ///
+    /// Words come from `common` first (everyday words, see `CommonWords`), then from `vocabulary` (the
+    /// system word list, many of whose words are obscure) when the everyday ones run short, then made-up
+    /// patterns.
+    public static func drill(pair: String, vocabulary: [String], common: [String] = [], seed: UInt64) -> Drill {
         var random = SeededRandom(seed: seed ^ fingerprint(pair))
-        var candidates = vocabulary.filter { $0.contains(pair) }
         var words: [String] = []
+        var everyday = common.filter { $0.contains(pair) }
+        while words.count < wordsPerLine, !everyday.isEmpty {
+            words.append(everyday.remove(at: Int.random(in: 0..<everyday.count, using: &random)))
+        }
+        var candidates = vocabulary.filter { $0.contains(pair) && !words.contains($0) }
         while words.count < wordsPerLine, !candidates.isEmpty {
             words.append(candidates.remove(at: Int.random(in: 0..<candidates.count, using: &random)))
         }

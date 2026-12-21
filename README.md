@@ -116,6 +116,16 @@ Releases use a separate identity, see [Updates](#updates).
 Data lives in `~/Library/Application Support/Flurry/flurry.sqlite`, readable by the owner only.
 Set `FLURRY_DB` to point every binary at a different file.
 
+## Reporting a problem
+
+Flurry sends no error reports, so a failure on someone's Mac is only known when they say so.
+`flurry feedback` prints where to report it (this repository's issues) and a few lines about the
+install to send along: versions, how the app is signed, the permission, whether the agent runs, the
+count of key events, the last update's result. Nothing typed, no stats, no handle, and the home
+folder is written as `~`. `flurry feedback open` opens the new-issue page with those lines filled in;
+nothing is sent until the person submits it. Setup points to it when it stops, and so does
+`flurry update status` after a failed update.
+
 ## Updates
 
 Flurry updates itself, in steps that keep your stats intact. The agent asks `flurry-boards.vercel.app` every few
@@ -429,7 +439,8 @@ feed the main numbers.
 
 The dashboard's Practice section builds short drills from the five letter pairs that cost the most
 time in the last 7 days (the same ranking as "Costliest pairs": at least 5 uses and one error).
-Each drill is a line of 8 words holding the pair, drawn from `/usr/share/dict/words` (lowercase,
+Each drill is a line of 8 words holding the pair, drawn first from Flurry's own list of everyday words
+(`CommonWords`, about 1,750) and then from `/usr/share/dict/words` (lowercase,
 3 to 8 letters) with a seeded generator, so the same day and round give the same line. That list
 is an old dictionary and many of its words are obscure. Without it, the line is made-up patterns
 around the pair.

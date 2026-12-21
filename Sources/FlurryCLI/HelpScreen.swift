@@ -30,6 +30,7 @@ public enum HelpScreen {
         lines.append("")
         lines.append(Style.margin + style.dim(Style.pad("Every command", 16)) + "flurry help all")
         lines.append(Style.margin + style.dim(Style.pad("Guide", 16)) + style.link("/guide"))
+        lines.append(Style.margin + style.dim(Style.pad("Something broken", 16)) + " flurry feedback")
         lines.append("")
         return lines
     }
@@ -85,6 +86,7 @@ public enum HelpScreen {
         ("Housekeeping", [
             ("flurry store", "Show exactly what is stored; --delete-all removes it"),
             ("flurry update [check|status|on|off]", "Check for a newer Flurry and install it, stats backed up first; on|off sets the daily automatic update"),
+            ("flurry feedback [open]", "Where to report a problem, with details of this install to send along"),
             ("flurry uninstall", "Remove the app, its login item and all local data"),
         ]),
     ]

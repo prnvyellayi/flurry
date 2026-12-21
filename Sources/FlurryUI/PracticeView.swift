@@ -81,7 +81,7 @@ public final class PracticeSession: ObservableObject {
         let pair = pairs[index].bigram
         // The day and how many lines this pair has had: the same sitting replays the same lines.
         let dayNumber = UInt64(day.filter(\.isNumber)) ?? 0
-        drill = DrillBuilder.drill(pair: pair, vocabulary: vocabulary ?? [], seed: dayNumber &* 1000 &+ UInt64(rounds[pair] ?? 0))
+        drill = DrillBuilder.drill(pair: pair, vocabulary: vocabulary ?? [], common: CommonWords.all, seed: dayNumber &* 1000 &+ UInt64(rounds[pair] ?? 0))
     }
 
     private func resetAttempt() {

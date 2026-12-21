@@ -1314,6 +1314,7 @@ do {
     case "open": try openDashboard()
     case "board": exit(try boardCommand())
     case "update": exit(try updateCommand())
+    case "feedback": try feedbackCommand()
     case "help", "--help", "-h":
         if Term.styled {
             if bare {

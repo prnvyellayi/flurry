@@ -124,7 +124,10 @@ private func updateStatus(_ paths: UpdatePaths) throws -> Int32 {
     row("Available", available.map { $0.manifest.version + (AppVersion($0.manifest.version).flatMap { v in current.flatMap(AppVersion.init).map { v > $0 } } == true ? "" : " (not newer)") } ?? "unknown: no check yet")
     if let date = state.lastCheck ?? available?.checkedAt { row("Last check", date.formatted(date: .abbreviated, time: .shortened)) } else { row("Last check", "never") }
     row("Last result", state.lastResult ?? "none")
-    if !state.failedVersions.isEmpty { row("Failed", state.failedVersions.joined(separator: ", ") + " (not retried automatically)") }
+    if !state.failedVersions.isEmpty {
+        row("Failed", state.failedVersions.joined(separator: ", ") + " (not retried automatically)")
+        row("Report", "flurry feedback")
+    }
     row("Backups", backups.isEmpty ? "none kept" : "\(backups.count) kept in \(paths.backups.path)")
     if adHoc == true { row("This copy", "ad-hoc signed: it cannot update itself automatically") }
     if state.permissionDropped { warnLoud("The last update dropped the Input Monitoring permission. Run `flurry setup`.") }
