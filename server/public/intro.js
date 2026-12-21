@@ -7,6 +7,13 @@
   try { reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { reduced = true; }
   if (reduced || !window.requestAnimationFrame) return;
 
+  // Once per visitor: the browser remembers that the opening has played. Where it cannot remember
+  // (storage blocked or private), the opening is skipped rather than shown on every visit.
+  try {
+    if (localStorage.getItem("flurry-opening") === "1") return;
+    localStorage.setItem("flurry-opening", "1");
+  } catch (e) { return; }
+
   root.classList.add("opening-on");
   var ended = false;
   function end() {
