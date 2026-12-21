@@ -589,6 +589,16 @@ h1 i, h2 i, h3 i, .h1 i, .h2 i { font-weight: 500; }
   .pair > div { flex-basis: 100%; padding: 22px; }
 }
 
+/* ---------- the home page's opening: the loader, then ones and zeros dissolving into the page ---------- */
+.opening { display: none; }
+.opening-on body { overflow: hidden; }
+.opening-on .opening { display: flex; position: fixed; inset: 0; z-index: 1000; align-items: center; justify-content: center; background: var(--bg); }
+.opening canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.opening .loader { transition: opacity .3s ease; }
+/* The canvas now covers the page cell by cell, so the sheet behind it goes. */
+.opening-go .opening { background: transparent; pointer-events: none; }
+.opening-go .opening .loader { opacity: 0; }
+
 /* ---------- reduced motion: no falling keys, no loader, no smooth scrolling ---------- */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

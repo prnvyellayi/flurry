@@ -980,7 +980,7 @@ class PageAndCaching(OverHTTP):
             self.assertIn(b'href="/guide#install"' if path != "/guide" and path != "/" else b'href="#install"', body, path)
 
     def test_the_pages_load_nothing_from_another_host_and_have_nothing_inline(self):
-        for path in self.PAGE_FILES + ("/site.css", "/site.js", "/theme.js", "/home.js", "/board.js", "/stats.js"):
+        for path in self.PAGE_FILES + ("/site.css", "/site.js", "/theme.js", "/intro.js", "/home.js", "/board.js", "/stats.js"):
             text = self.raw(path)[2].decode()
             self.assertNotRegex(text, r"(?i)(src|href)=[\"']https?://(?!github\.com/prnvyellayi/flurry)", path)
             self.assertNotRegex(text, r"(?i)url\(\s*[\"']?(https?:)?//", path)
@@ -992,7 +992,7 @@ class PageAndCaching(OverHTTP):
                 self.assertNotRegex(text, r"(?i)practice\.sh|counts\.md|modes\.ts|board\.(ts|json)", path)
 
     def test_the_stylesheet_and_scripts_are_served_with_their_types(self):
-        types = {"/site.css": "text/css", "/site.js": "text/javascript", "/theme.js": "text/javascript",
+        types = {"/site.css": "text/css", "/site.js": "text/javascript", "/theme.js": "text/javascript", "/intro.js": "text/javascript",
                  "/home.js": "text/javascript", "/board.js": "text/javascript", "/stats.js": "text/javascript"}
         for path, kind in types.items():
             status, headers, body = self.raw(path)

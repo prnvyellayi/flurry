@@ -1282,6 +1282,7 @@ SITE_FILES = {
     for name, kind in (
         ("site.css", "text/css; charset=utf-8"),
         ("site.js", "text/javascript; charset=utf-8"), ("theme.js", "text/javascript; charset=utf-8"),
+        ("intro.js", "text/javascript; charset=utf-8"),
         ("home.js", "text/javascript; charset=utf-8"), ("board.js", "text/javascript; charset=utf-8"),
         ("stats.js", "text/javascript; charset=utf-8"),
     )
