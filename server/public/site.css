@@ -589,6 +589,11 @@ h1 i, h2 i, h3 i, .h1 i, .h2 i { font-weight: 500; }
   .pair > div { flex-basis: 100%; padding: 22px; }
 }
 
+/* ---------- the board's results: room kept for them, and the old ones dimmed while new ones load ---------- */
+#results { min-height: 440px; }
+#results > * { transition: opacity .15s ease; }
+#results.stale > * { opacity: .35; pointer-events: none; }
+
 /* ---------- the home page's opening: the loader, then ones and zeros dissolving into the page ---------- */
 .opening { display: none; }
 .opening-on body { overflow: hidden; }

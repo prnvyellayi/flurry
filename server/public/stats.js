@@ -56,6 +56,8 @@
     box.textContent = "";
     [].concat(nodes).forEach(function (n) { box.appendChild(n); });
     box.setAttribute("aria-busy", "false");
+    box.classList.remove("stale");
+    box.style.minHeight = "";
     el("join-card").hidden = !joinCard;
   }
   function block(title, sub) {
@@ -203,8 +205,14 @@
     el("next").disabled = state.all || state.monday >= thisMonday;
     var box = el("results");
     box.setAttribute("aria-busy", "true");
-    box.textContent = "";
-    box.appendChild(F.loader("Loading the stats…"));
+    if (box.firstChild && !box.querySelector(".waiting")) {
+      // Keep what is on show, dimmed, at its height until the answer arrives.
+      box.style.minHeight = box.offsetHeight + "px";
+      box.classList.add("stale");
+    } else {
+      box.textContent = "";
+      box.appendChild(F.loader("Loading the stats…"));
+    }
     el("join-card").hidden = true;
     F.getJSON("/v1/public/stats?week=" + (state.all ? "all" : F.isoWeek(state.monday))).then(function (result) {
       if (mine !== request) return;

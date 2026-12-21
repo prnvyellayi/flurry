@@ -27,6 +27,8 @@
     box.textContent = "";
     [].concat(nodes).forEach(function (n) { box.appendChild(n); });
     box.setAttribute("aria-busy", "false");
+    box.classList.remove("stale");
+    box.style.minHeight = "";
   }
 
   function podium(rows) {
@@ -163,8 +165,15 @@
     title();
     var results = el("results");
     results.setAttribute("aria-busy", "true");
-    results.textContent = "";
-    results.appendChild(F.loader("Loading the board…"));
+    if (results.firstChild && !results.querySelector(".waiting")) {
+      // Something is on show: keep it, dimmed, at its height until the answer arrives, so the page
+      // does not grow for a loader and then shrink again.
+      results.style.minHeight = results.offsetHeight + "px";
+      results.classList.add("stale");
+    } else {
+      results.textContent = "";
+      results.appendChild(F.loader("Loading the board…"));
+    }
     F.getJSON("/v1/public/global?week=" + week + "&mode=" + state.mode + "&metric=" + state.metric).then(function (result) {
       if (mine !== request) return;
       if (!result.ok) return failed(result.body && result.body.error);

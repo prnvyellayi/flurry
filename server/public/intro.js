@@ -19,10 +19,9 @@
   // Whatever happens, the page is shown within six seconds.
   var failsafe = setTimeout(end, 6000);
 
-  // The first load of a visit holds the loader a little longer; later ones go straight to the transition.
-  var seen = false;
-  try { seen = sessionStorage.getItem("flurry-intro") === "1"; sessionStorage.setItem("flurry-intro", "1"); } catch (e) { /* no storage */ }
-  var HOLD = seen ? 350 : 1300, GROW = 420, CLEAR = 900;
+  // The loader's animation runs once: its cycle is 2.8 s, and the transition starts as the cycle ends,
+  // while the four keys still sit together (they come apart again in the cycle's last tenth).
+  var HOLD = 2500, GROW = 420, CLEAR = 900;
   var CELL_W = 11, CELL_H = 18;
 
   function start() {
