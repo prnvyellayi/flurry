@@ -428,7 +428,7 @@ func setupSummary() {
         print("")
         print("  " + Term.bold("You're set.") + " Flurry is in your menu bar.")
         print("")
-        print(Term.row("Board", Term.style.link("", base: board), width: 8))
+        print(Term.row("Board", Term.style.link("/board", base: board), width: 8))
         print(Term.row("Guide", Term.link("/guide"), width: 8))
         if signedInAs == nil {
             print("")
@@ -451,7 +451,7 @@ func setupSummary() {
         ("flurry help", "everything else"),
     ]
     print("\nDone. Click the Flurry item in the menu bar, or run `flurry today`.")
-    print("The global board: \(board)")
+    print("The global board: \(board)/board")
     print(signedInAs.map { "You are on it as \($0). A rank shows once you have \(Boards.minimumActiveMinutes) active minutes in the week." }
           ?? "You are not signed in, so you are not on it yet: flurry board signin")
     print("\nCommands:")
