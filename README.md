@@ -210,7 +210,7 @@ and `make release` change files only; deploying the site is what publishes them.
 ## Leaderboards
 
 Off until you sign in. The app uses the public service at
-`https://flurry-boards.vercel.app`, whose front page shows the global board. You join by signing
+`https://flurry-boards.vercel.app`, whose `/board` page shows the global board (the front page shows its top rows). You join by signing
 in with GitHub or Google. `flurry setup` requires it as its second step, before anything is
 switched on: it keeps asking until you are signed in, and typing `quit` there stops setup with
 nothing changed (run without a terminal, or with `--yes`, setup cannot sign in and says so).

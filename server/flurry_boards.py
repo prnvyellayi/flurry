@@ -1267,6 +1267,7 @@ PAGE_PATH = os.path.join(PUBLIC_DIR, "index.html")
 # The pages served from a path of their own, by that path.
 PAGES = {
     "/": PAGE_PATH,
+    "/board": os.path.join(PUBLIC_DIR, "board.html"),
     "/stats": os.path.join(PUBLIC_DIR, "stats.html"), "/stats.html": os.path.join(PUBLIC_DIR, "stats.html"),
     "/privacy": os.path.join(PUBLIC_DIR, "privacy.html"),
     "/guide": os.path.join(PUBLIC_DIR, "guide.html"),
@@ -1274,6 +1275,17 @@ PAGES = {
 }
 # Files served as they are, by path. The favicon is the app icon.
 ASSETS = {"/favicon.svg": (os.path.join(PUBLIC_DIR, "favicon.svg"), "image/svg+xml")}
+# The site's one stylesheet and its scripts, by exact path and nothing else. They are checked on
+# every load, like the pages, so a change shows at once.
+SITE_FILES = {
+    f"/{name}": (os.path.join(PUBLIC_DIR, name), kind)
+    for name, kind in (
+        ("site.css", "text/css; charset=utf-8"),
+        ("site.js", "text/javascript; charset=utf-8"), ("theme.js", "text/javascript; charset=utf-8"),
+        ("home.js", "text/javascript; charset=utf-8"), ("board.js", "text/javascript; charset=utf-8"),
+        ("stats.js", "text/javascript; charset=utf-8"),
+    )
+}
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "fonts")
 # Only plain lowercase names: no slashes, dots or traversal can match.
 FONT_PATH = re.compile(r"^/fonts/([a-z0-9-]+\.woff2)$")
@@ -1330,6 +1342,10 @@ def make_handler(service, serve_page=True):
             if page_path:
                 with open(page_path, "rb") as page:
                     return self.send(200, page.read(), "text/html; charset=utf-8", "no-cache")
+            site_file = SITE_FILES.get(urlsplit(self.path).path) if serve_page and self.command == "GET" else None
+            if site_file:
+                with open(site_file[0], "rb") as data:
+                    return self.send(200, data.read(), site_file[1], "no-cache")
             asset = ASSETS.get(urlsplit(self.path).path) if serve_page and self.command == "GET" else None
             if asset:
                 with open(asset[0], "rb") as data:

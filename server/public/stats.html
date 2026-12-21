@@ -5,510 +5,65 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flurry stats</title>
 <meta name="description" content="Community-wide Flurry typing statistics for a week: hours typed, words, bursts, where the typing went, and the week's award winners. Flurry counts keys and timings and never keeps what you typed.">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="dark light">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<style>
-  @font-face { font-family: "Bricolage Grotesque"; src: url(/fonts/bricolage.woff2) format("woff2"); font-weight: 500 800; font-style: normal; font-display: swap; }
-  @font-face { font-family: "Geist"; src: url(/fonts/geist.woff2) format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
-  @font-face { font-family: "Geist Mono"; src: url(/fonts/geist-mono.woff2) format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
-
-  :root {
-    color-scheme: light;
-    --navy: #0B1220; --navy-2: #131C30; --navy-3: #1B2742; --navy-line: #2A3854;
-    --paper: #F4F7FB; --white: #FFFFFF; --mist: #E1E8F2; --mist-2: #E6ECF5; --mist-3: #EDF1F7; --rule: #D5DDEA;
-    --orange: #FF6A3D; --orange-ink: #B93A15;
-    --ink-2: #3A475E; --ink-3: #51607A;
-    --on-navy: #C3CFE2; --on-navy-2: #9FB0CC;
-    --display: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
-    --sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    --gutter: clamp(16px, 4vw, 32px);
-    --focus: var(--orange-ink);
-  }
-  * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--paper); color: var(--navy); font-family: var(--sans); font-size: 16px; line-height: 1.5; overflow-x: hidden; }
-  a { color: inherit; text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  button { font: inherit; cursor: pointer; }
-  h1, h2, h3, p, ol, ul { margin: 0; }
-  ol, ul { padding: 0; list-style: none; }
-  a:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-  .dark { --focus: var(--orange); }
-  .wrap { max-width: 1180px; margin: 0 auto; padding-inline: var(--gutter); position: relative; }
-  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; padding: 0; }
-
-  /* header */
-  .hero { background: var(--navy); color: var(--paper); }
-  .nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 22px 0; }
-  .brand { display: flex; align-items: center; gap: 10px; }
-  .brand span { font-family: var(--display); font-weight: 800; font-size: 24px; letter-spacing: -0.02em; }
-  .nav ul { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; font-size: 15px; color: var(--on-navy); }
-  .nav ul a { display: inline-block; padding: 6px 0; }
-  .nav ul a[aria-current="page"] { color: #fff; font-weight: 500; box-shadow: inset 0 -2px 0 var(--orange); }
-
-  /* head */
-  .stats { padding-block: 40px 24px; display: flex; flex-direction: column; gap: 28px; }
-  .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px; }
-  .head > div:first-child { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .week { font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
-  h1.title { font-family: var(--display); font-weight: 800; font-size: clamp(38px, 8vw, 52px); line-height: 1; letter-spacing: -0.03em; }
-  .controls { display: flex; flex-wrap: wrap; gap: 12px; }
-  .seg { display: flex; padding: 4px; background: var(--mist); border-radius: 12px; gap: 2px; }
-  .seg button { border: 0; border-radius: 9px; padding: 0 16px; min-height: 44px; font-size: 15px; font-weight: 600; background: transparent; color: var(--ink-2); }
-  .seg button:hover { background: rgba(11,18,32,0.06); }
-  .seg button[aria-pressed="true"] { background: var(--navy); color: var(--paper); }
-  .seg button.step { width: 44px; padding: 0; font-size: 22px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
-  .seg button.step:disabled { opacity: 0.35; cursor: default; background: transparent; }
-
-  /* sections */
-  #results { display: flex; flex-direction: column; gap: 44px; }
-  .block { display: flex; flex-direction: column; gap: 16px; }
-  .block > h2 { font-family: var(--display); font-weight: 800; font-size: clamp(24px, 4.4vw, 30px); line-height: 1.1; letter-spacing: -0.025em; }
-  .block > p.sub { margin-top: -10px; font-size: 14px; color: var(--ink-3); }
-  .card { background: var(--white); border: 1px solid var(--rule); border-radius: 20px; padding: clamp(18px, 3vw, 28px); }
-
-  /* big numbers */
-  .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
-  .tile { background: var(--white); border: 1px solid var(--rule); box-shadow: inset 0 3px 0 var(--navy); border-radius: 16px; padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .tile.hot { box-shadow: inset 0 3px 0 var(--orange); }
-  .tile .k { font-size: 14px; font-weight: 600; color: var(--ink-2); }
-  .tile .v { font-family: var(--display); font-weight: 800; font-size: 42px; line-height: 1.05; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; margin-top: 6px; overflow-wrap: anywhere; }
-  .tile .v.long { font-size: 33px; }
-  .tile .h { font-size: 13px; color: var(--ink-3); line-height: 1.35; }
-
-  /* awards */
-  .awards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-  .awards .award:last-child:nth-child(4n+3) { grid-column: span 2; }
-  .award { border-radius: 20px; padding: 22px 24px 24px; display: flex; flex-direction: column; min-height: 230px; min-width: 0; }
-  .award.a-ember { background: var(--orange); color: var(--navy); --sub: #3B1608; }
-  .award.a-navy { background: var(--navy); color: var(--paper); --sub: #B7C4DC; }
-  .award.a-white { background: var(--white); color: var(--navy); --sub: #3A475E; border: 1px solid var(--rule); }
-  .award .top { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 800; font-size: 20px; letter-spacing: -0.01em; }
-  .award .top svg { flex: none; }
-  .award .who { margin-top: 26px; font-family: var(--display); font-weight: 800; font-size: clamp(28px, 3.2vw, 34px); line-height: 1.05; letter-spacing: -0.03em; overflow-wrap: anywhere; }
-  .award .val { margin-top: 8px; font-family: var(--mono); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .award .val small { font-size: 14px; font-weight: 400; color: var(--sub); }
-  .award .blurb { margin-top: auto; padding-top: 16px; font-size: 13px; line-height: 1.45; color: var(--sub); }
-
-  /* where the typing went */
-  .bar { display: flex; gap: 2px; height: 32px; border-radius: 10px; overflow: hidden; background: var(--mist-3); }
-  .bar i { display: block; min-width: 4px; height: 100%; }
-  .legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 14px 28px; margin-top: 22px; }
-  .legend li { display: grid; grid-template-columns: 14px 1fr; column-gap: 10px; align-items: baseline; min-width: 0; }
-  .legend .sw { width: 14px; height: 14px; border-radius: 4px; align-self: center; }
-  .legend .n { font-weight: 600; }
-  .legend .d { grid-column: 2; font-family: var(--mono); font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-
-  /* weekdays */
-  .chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(6px, 2vw, 18px); align-items: end; }
-  .col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; height: 182px; }
-  .col .n { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .col .b { width: 100%; max-width: 72px; border-radius: 8px 8px 3px 3px; background: var(--navy); }
-  .col.top .b { background: var(--orange); }
-  .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(6px, 2vw, 18px); margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); text-align: center; font-size: 13px; color: var(--ink-2); }
-
-  .notes { display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--ink-3); max-width: 78ch; }
-
-  /* states */
-  .empty { border: 2px dashed var(--rule); border-radius: 20px; background: var(--white); padding: clamp(32px, 6vw, 60px) 24px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; }
-  .empty h2 { font-family: var(--display); font-weight: 700; font-size: clamp(24px, 4vw, 30px); line-height: 1.15; letter-spacing: -0.02em; max-width: 24ch; text-wrap: balance; }
-  .empty p { max-width: 46ch; color: var(--ink-2); }
-  .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 12px; border: 0; background: var(--navy); color: var(--paper); font-weight: 600; font-size: 15px; }
-  .btn:hover { background: #1B2742; text-decoration: none; }
-  .btn.alt { background: var(--mist); color: var(--navy); }
-  .btn.alt:hover { background: #D5DDEA; }
-  .btn.hot { background: var(--orange); color: var(--navy); }
-  .btn.hot:hover { background: #FF7C55; }
-
-  .skel { background: linear-gradient(90deg, var(--mist-2) 25%, var(--mist-3) 50%, var(--mist-2) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: 16px; }
-  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
-  .skel.tile-s { height: 124px; }
-  .skel.award-s { height: 230px; border-radius: 20px; }
-  .skel.big-s { height: 190px; border-radius: 20px; }
-
-  /* call to action */
-  .join { padding-block: 24px 40px; }
-  .joinCard { background: var(--navy); color: var(--paper); border-radius: 28px; padding: clamp(24px, 5vw, 40px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
-  .joinCard h2 { font-family: var(--display); font-weight: 800; font-size: clamp(28px, 5vw, 36px); line-height: 1.05; letter-spacing: -0.03em; }
-  .joinCard p { margin-top: 10px; max-width: 52ch; line-height: 1.55; color: var(--on-navy); }
-
-  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding-block: 12px 56px; font-size: 14px; color: var(--ink-3); }
-  footer ul { display: flex; gap: 20px; }
-  footer a { text-decoration: underline; }
-
-  @media (max-width: 999px) {
-    .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-    .tile { grid-column: span 2; }
-    .tile:nth-child(n+4) { grid-column: span 3; }
-  }
-  @media (max-width: 999px) {
-    .awards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .awards .award:last-child:nth-child(4n+3) { grid-column: auto; }
-    .awards .award:last-child:nth-child(odd) { grid-column: span 2; }
-  }
-  @media (max-width: 599px) {
-    .awards { grid-template-columns: minmax(0, 1fr); }
-    .awards .award:last-child:nth-child(odd) { grid-column: auto; }
-  }
-  @media (max-width: 560px) {
-    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-    .tile, .tile:nth-child(n+4) { grid-column: span 1; }
-    .tile:last-child { grid-column: span 2; }
-    .tile { padding: 16px 14px 14px; }
-    .tile .v { font-size: 30px; }
-    .tile .v.long { font-size: 24px; }
-    .seg button { padding: 0 12px; font-size: 14px; }
-    .col { height: 182px; }
-    .col .n { font-size: 11px; }
-    .days { font-size: 12px; }
-  }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
-</style>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/site.css">
+<script src="/site.js" defer></script>
+<script src="/stats.js" defer></script>
 </head>
-<body id="top">
-
-<header class="hero dark">
-  <div class="wrap">
-    <nav class="nav" aria-label="Main">
-      <a class="brand" href="/">
-        <svg width="34" height="34" viewBox="0 0 120 120" role="img" aria-label="Flurry logo"><rect x="9" y="20" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="9" y="12" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="9" y="72" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="9" y="64" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="63" y="72" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="63" y="64" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="63" y="20" width="48" height="44" rx="11" fill="#B93A15"/><rect x="63" y="4" width="48" height="44" rx="11" fill="#FF6A3D"/></svg>
-        <span>flurry</span>
-      </a>
-      <ul>
-        <li><a href="/">Global board</a></li>
-        <li><a href="/stats" aria-current="page">Stats</a></li>
-        <li><a href="/guide">Guide</a></li>
-        <li><a href="/privacy">Privacy</a></li>
-        <li><a href="https://github.com/prnvyellayi/flurry">GitHub</a></li>
-      </ul>
-    </nav>
-  </div>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="/"><svg class="mark" width="26" height="26" viewBox="0 0 30 30" aria-hidden="true"><rect class="a" x="3" y="5" width="11" height="11" rx="3"/><rect class="b" x="3" y="3" width="11" height="11" rx="3"/><rect class="d" x="16" y="5" width="11" height="11" rx="3"/><rect class="e" x="16" y="3" width="11" height="11" rx="3"/><rect class="a" x="3" y="18" width="11" height="11" rx="3"/><rect class="b" x="3" y="16" width="11" height="11" rx="3"/><rect class="a" x="16" y="18" width="11" height="11" rx="3"/><rect class="b" x="16" y="16" width="11" height="11" rx="3"/></svg><span>flurry</span></a>
+<nav class="nav" aria-label="Site">
+<a href="/board">Board</a>
+<a href="/#how">How it works</a>
+<a href="/guide">Guide</a>
+<a href="/privacy">Privacy</a>
+<span class="theme"><span aria-hidden="true">// theme</span><button type="button" class="switch" role="switch" aria-checked="false" aria-label="Light theme" data-theme-switch><span></span></button></span>
+<a class="btn btn-ember" href="/guide#install">Install Flurry</a>
+</nav>
+</div>
 </header>
-
-<main>
-  <section class="wrap stats" aria-labelledby="title">
-    <div class="head">
-      <div>
-        <div class="week" id="weekLabel" aria-live="polite"></div>
-        <h1 class="title" id="title">Stats</h1>
-      </div>
-      <div class="controls">
-        <div class="seg" id="span" role="group" aria-label="Period">
-          <button type="button" data-v="week" aria-pressed="true">This week</button>
-          <button type="button" data-v="all" aria-pressed="false">All time</button>
-        </div>
-        <div class="seg" role="group" aria-label="Week">
-          <button type="button" class="step" id="prev" aria-label="Earlier week">&#8249;</button>
-          <button type="button" class="step" id="next" aria-label="Later week">&#8250;</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="results" aria-live="polite" aria-busy="true">
-      <div role="status" aria-label="Loading the stats">
-        <div class="skel tile-s" style="height:124px"></div>
-      </div>
-    </div>
-
-    <div class="notes">
-      <p><strong>What is counted.</strong> Everyone on the global board who has sent at least one day. Members who hide their rank are left out of everything here, and so are days that look machine-typed.</p>
-      <p><strong>Who is named.</strong> The totals are anonymous. An award shows its winner's handle and the winning figure, and needs at least 5 active minutes in the period.</p>
-      <p id="notice">Boards are for fun, not prizes.</p>
-    </div>
-  </section>
-
-  <section class="wrap join" id="join-card" aria-labelledby="joinTitle" hidden>
-    <div class="joinCard dark">
-      <div>
-        <h2 id="joinTitle">Want to be in the stats?</h2>
-        <p>Sign in with GitHub or Google, pick a handle, and your daily totals count here. You can hide your rank or delete everything you sent at any time.</p>
-      </div>
-      <a class="btn hot" href="/#join">Get on the board</a>
-    </div>
-  </section>
+<main id="main">
+<section class="wrap board-top" aria-labelledby="title">
+<div class="row">
+<div>
+<p class="kicker"><span id="weekLabel" aria-live="polite"></span></p>
+<h1 id="title">Stats. <i>Anonymous totals.</i></h1>
+</div>
+<div class="tools">
+<div class="pills" id="span" role="group" aria-label="Period">
+<button type="button" class="pill" data-v="week" aria-pressed="true">This week</button>
+<button type="button" class="pill" data-v="all" aria-pressed="false">All time</button>
+</div>
+<div class="stepper" role="group" aria-label="Week"><button type="button" id="prev" aria-label="Earlier week">‹</button><button type="button" id="next" aria-label="Later week" disabled>›</button></div>
+</div>
+</div>
+<div id="results" class="stats-body" aria-live="polite" aria-busy="true"></div>
+<noscript><p class="none">// the stats need JavaScript to load</p></noscript>
+<div class="notes">
+<p><strong>What is counted.</strong> Everyone on the global board who has sent at least one day. Members who hide their rank are left out of everything here, and so are days that look machine-typed.</p>
+<p><strong>Who is named.</strong> The totals are anonymous. An award shows its winner's handle and the winning figure, and needs at least 5 active minutes in the period.</p>
+<p id="notice">Boards are for fun, not prizes.</p>
+<p><a class="ember-link" href="/board">← back to this week's board</a></p>
+</div>
+<div class="join-cta" id="join-card" hidden>
+<div>
+<h2 class="h2 m">Want to be <i>in the stats?</i></h2>
+<p>Sign in with GitHub or Google, pick a handle, and your daily totals count here. You can hide your rank or delete everything you sent at any time.</p>
+</div>
+<a class="btn btn-ember btn-lg" href="/#join">Get on the board</a>
+</div>
+</section>
 </main>
-
-<footer>
-  <div class="wrap">
-    <p>Flurry. Awards need at least 5 active minutes in the period.</p>
-    <ul><li><a href="https://github.com/prnvyellayi/flurry">Source on GitHub</a></li><li><a href="/privacy">The privacy rules</a></li></ul>
-  </div>
+<footer class="site-footer">
+<div class="wrap">
+<span>// counts and timings only; never what you type</span>
+<nav aria-label="Footer"><a href="https://github.com/prnvyellayi/flurry">source on github</a><a href="/privacy">the privacy rules</a><a href="/guide">command guide</a><a href="/stats">weekly stats</a></nav>
+</div>
 </footer>
-
-<script>
-(function () {
-  var MS_DAY = 86400000;
-  var el = function (id) { return document.getElementById(id); };
-  var DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-  var MODES = {
-    coding: ["Coding", "#B44BD8"], prose: ["Prose", "#3B82F6"], chat: ["Chat", "#E8863A"], prompting: ["Prompting", "#6D5BE8"],
-    browser: ["Browser", "#1FA6B8"], terminal: ["Terminal", "#3FA75B"], other: ["Other", "#7A869A"]
-  };
-  // Small marks, drawn in the card's own text colour. Static markup only.
-  var MARKS = {
-    marathoner: '<circle cx="12" cy="13" r="8"/><path d="M12 8.5V13l3 2M9.5 2.5h5"/>',
-    wordsmith: '<path d="M4 7h16M4 12h11M4 17h14"/>',
-    sharpshooter: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
-    sprinter: '<path d="M13 2.5 5 13.5h6L10 21.5l9-12h-6z"/>',
-    metronome: '<path d="M8 21 10 4h4l2 17zM12 17 16.5 7"/>',
-    regular: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8.5 15l2.5 2.5 4.5-5"/>',
-    polyglot: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'
-  };
-
-  var state = { all: false, monday: mondayOf(new Date()) };
-  var thisMonday = state.monday;
-
-  // Monday (UTC) of the ISO week holding `date`.
-  function mondayOf(date) {
-    var d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-    return d.getTime();
-  }
-  function isoWeek(monday) {
-    var thursday = new Date(monday + 3 * MS_DAY);
-    var year = thursday.getUTCFullYear();
-    var week = 1 + Math.round((thursday.getTime() - mondayOf(new Date(Date.UTC(year, 0, 4))) - 3 * MS_DAY) / (7 * MS_DAY));
-    return year + "-W" + (week < 10 ? "0" : "") + week;
-  }
-  function label(monday) {
-    if (state.all) return "All time · every week so far";
-    var short = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
-    var full = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-    var range = short.format(new Date(monday)) + " – " + full.format(new Date(monday + 6 * MS_DAY));
-    return monday === thisMonday ? "This week · " + range : "Week of " + range;
-  }
-  function num(n) { return Math.round(n).toLocaleString(); }
-  function duration(minutes) {
-    var m = Math.round(minutes);
-    return m >= 60 ? Math.floor(m / 60).toLocaleString() + "h " + (m % 60) + "m" : m + "m";
-  }
-  // A short label for the top of a bar: 45m, 3.4h, 128h.
-  function compact(minutes) {
-    if (minutes < 60) return Math.round(minutes) + "m";
-    var h = minutes / 60;
-    return (h >= 100 ? Math.round(h) : h.toFixed(1).replace(/\.0$/, "")) + "h";
-  }
-  function percent(share) {
-    var p = share * 100;
-    return (p > 0 && p < 1 ? "<1" : String(Math.round(p))) + "%";
-  }
-  // All text goes in with textContent: handles come from other people.
-  function make(tag, cls, text) {
-    var node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-  function svg(inner, size, extra) {
-    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    s.setAttribute("width", size); s.setAttribute("height", size);
-    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
-    s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor");
-    s.setAttribute("stroke-width", "2"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round");
-    s.innerHTML = inner; // fixed strings from MARKS above, never data
-    return s;
-  }
-  function show(nodes, joinCard) {
-    var box = el("results");
-    box.textContent = "";
-    [].concat(nodes).forEach(function (n) { box.appendChild(n); });
-    box.setAttribute("aria-busy", "false");
-    el("join-card").hidden = !joinCard;
-  }
-  function block(title, sub) {
-    var section = make("section", "block");
-    section.appendChild(make("h2", "", title));
-    if (sub) section.appendChild(make("p", "sub", sub));
-    return section;
-  }
-
-  // -- states
-  function skeleton() {
-    var tiles = make("div", "tiles");
-    for (var i = 0; i < 5; i++) tiles.appendChild(make("div", "skel tile-s"));
-    var awards = make("div", "awards");
-    for (var j = 0; j < 3; j++) awards.appendChild(make("div", "skel award-s"));
-    var wrap = make("div");
-    wrap.setAttribute("role", "status");
-    wrap.setAttribute("aria-label", "Loading the stats");
-    wrap.style.display = "flex"; wrap.style.flexDirection = "column"; wrap.style.gap = "44px";
-    wrap.appendChild(tiles); wrap.appendChild(awards); wrap.appendChild(make("div", "skel big-s"));
-    return wrap;
-  }
-  function notice(title, detail, action) {
-    var box = make("div", "empty");
-    box.setAttribute("role", "status");
-    box.innerHTML = '<svg width="76" height="76" viewBox="0 0 120 120" aria-hidden="true"><rect x="9" y="20" width="48" height="44" rx="11" fill="#9FB0CC" opacity=".32"/><rect x="9" y="12" width="48" height="44" rx="11" fill="#9FB0CC"/><rect x="9" y="72" width="48" height="44" rx="11" fill="#9FB0CC" opacity=".32"/><rect x="9" y="64" width="48" height="44" rx="11" fill="#9FB0CC"/><rect x="63" y="72" width="48" height="44" rx="11" fill="#9FB0CC" opacity=".32"/><rect x="63" y="64" width="48" height="44" rx="11" fill="#9FB0CC"/><rect x="63" y="20" width="48" height="44" rx="11" fill="#B93A15"/><rect x="63" y="4" width="48" height="44" rx="11" fill="#FF6A3D"/></svg>';
-    box.appendChild(make("h2", "", title));
-    if (detail) box.appendChild(make("p", "", detail));
-    if (action) box.appendChild(action);
-    show(box, false);
-  }
-  function empty() {
-    var link = make("a", "btn", "See how to get on the board");
-    link.href = "/#join";
-    var current = !state.all && state.monday === thisMonday;
-    notice(state.all ? "No stats yet" : current ? "No stats for this week yet" : "No stats for that week",
-      current ? "Nobody on the global board has sent a day this week. Once someone has, the totals, awards and the week's rhythm appear here. Be the first."
-              : "Nobody on the global board sent a day in this period.", link);
-  }
-  function failed(detail) {
-    var retry = make("button", "btn alt", "Try again");
-    retry.type = "button";
-    retry.addEventListener("click", load);
-    notice("The stats could not be loaded", detail || "", retry);
-  }
-
-  // -- the stats
-  function tiles(data) {
-    var t = data.totals;
-    var items = [
-      ["Typists", num(data.typists), "sharing their totals"],
-      ["Words typed", num(t.clean_words), "clean words only"],
-      ["Hours of typing", duration(t.active_minutes), "active typing time"],
-      ["Typing bursts", num(t.bursts), "runs of steady typing"],
-      ["Days on goal", num(t.days_on_goal), "member-days that met a goal"]
-    ];
-    var grid = make("div", "tiles");
-    items.forEach(function (item, i) {
-      var tile = make("div", "tile" + (i === 0 ? " hot" : ""));
-      tile.appendChild(make("div", "k", item[0]));
-      tile.appendChild(make("div", "v" + (item[1].length > 6 ? " long" : ""), item[1]));
-      tile.appendChild(make("div", "h", item[2]));
-      grid.appendChild(tile);
-    });
-    return grid;
-  }
-  function figure(award) {
-    var v = award.value, unit = award.unit;
-    if (award.key === "marathoner") return [duration(v), ""];
-    if (unit === "%") return [v.toFixed(1) + "%", ""];
-    if (unit === "% variation") return [v.toFixed(1) + "%", " variation"];
-    if (unit === "wpm") return [v.toFixed(1), " wpm"];
-    if (v === 1) unit = unit.replace(/s$/, "");
-    return [num(v), " " + unit];
-  }
-  function awards(list) {
-    if (!list.length) return null;
-    var section = block("Awards", "Winners among members with at least 5 active minutes.");
-    var grid = make("ol", "awards");
-    list.forEach(function (award, i) {
-      var card = make("li", "award " + (i === 0 ? "a-ember" : i % 2 ? "a-navy" : "a-white"));
-      var top = make("div", "top");
-      top.appendChild(svg(MARKS[award.key] || "", 24));
-      top.appendChild(make("span", "", award.title));
-      var f = figure(award);
-      var val = make("div", "val", f[0]);
-      if (f[1]) val.appendChild(make("small", "", f[1]));
-      card.appendChild(top);
-      card.appendChild(make("div", "who", award.handle));
-      card.appendChild(val);
-      card.appendChild(make("p", "blurb", award.blurb + "."));
-      grid.appendChild(card);
-    });
-    section.appendChild(grid);
-    return section;
-  }
-  function modes(list) {
-    if (!list.length) return null;
-    var section = block("Where the typing went");
-    var card = make("div", "card");
-    var bar = make("div", "bar");
-    bar.setAttribute("aria-hidden", "true");
-    var legend = make("ul", "legend");
-    list.forEach(function (m) {
-      var known = MODES[m.mode] || MODES.other;
-      var seg = make("i");
-      seg.style.flex = m.share + " 1 0";
-      seg.style.background = known[1];
-      bar.appendChild(seg);
-      var li = make("li");
-      var sw = make("span", "sw");
-      sw.style.background = known[1];
-      sw.setAttribute("aria-hidden", "true");
-      li.appendChild(sw);
-      li.appendChild(make("span", "n", known[0]));
-      var parts = [percent(m.share), duration(m.active_minutes)];
-      if (typeof m.net_wpm === "number") parts.push(Math.round(m.net_wpm) + " wpm");
-      li.appendChild(make("span", "d", parts.join(" · ")));
-      legend.appendChild(li);
-    });
-    card.appendChild(bar);
-    card.appendChild(legend);
-    section.appendChild(card);
-    return section;
-  }
-  function rhythm(values) {
-    var section = block(state.all ? "The weekly rhythm" : "The week's rhythm",
-      state.all ? "Active minutes by day of the week, across every week." : "Active minutes on each day, Monday to Sunday.");
-    var card = make("div", "card");
-    var max = Math.max.apply(null, values), topIndex = values.indexOf(max);
-    var chart = make("div", "chart");
-    chart.setAttribute("role", "img");
-    chart.setAttribute("aria-label", "Active typing by day of the week: " + values.map(function (v, i) {
-      return DAYS[i] + " " + duration(v);
-    }).join(", ") + ".");
-    var days = make("div", "days");
-    days.setAttribute("aria-hidden", "true");
-    values.forEach(function (v, i) {
-      var col = make("div", "col" + (max > 0 && i === topIndex ? " top" : ""));
-      col.setAttribute("aria-hidden", "true");
-      col.appendChild(make("div", "n", compact(v)));
-      var b = make("div", "b");
-      b.style.height = Math.max(4, Math.round(max > 0 ? v / max * 150 : 0)) + "px";
-      col.appendChild(b);
-      chart.appendChild(col);
-      days.appendChild(make("div", "", DAYS[i].slice(0, 3)));
-    });
-    card.appendChild(chart);
-    card.appendChild(days);
-    section.appendChild(card);
-    return section;
-  }
-  function render(data) {
-    el("notice").textContent = data.notice || "";
-    if (!data.typists) return empty();
-    var parts = [tiles(data), awards(data.awards), modes(data.modes), rhythm(data.weekdays)];
-    show(parts.filter(Boolean), true);
-  }
-
-  // -- loading. A slow answer to an old request must not replace a newer one.
-  var request = 0;
-  function load() {
-    var mine = ++request;
-    el("weekLabel").textContent = label(state.monday);
-    el("prev").disabled = state.all;
-    el("next").disabled = state.all || state.monday >= thisMonday;
-    var box = el("results");
-    box.setAttribute("aria-busy", "true");
-    box.textContent = "";
-    box.appendChild(skeleton());
-    el("join-card").hidden = true;
-    var url = "/v1/public/stats?week=" + (state.all ? "all" : isoWeek(state.monday));
-    fetch(url).then(function (response) {
-      return response.json().then(function (body) { return { ok: response.ok, body: body }; });
-    }).then(function (result) {
-      if (mine !== request) return;
-      if (!result.ok) return failed(result.body && result.body.error);
-      render(result.body);
-    }).catch(function () {
-      if (mine === request) failed("Check your connection and try again.");
-    });
-  }
-
-  el("span").addEventListener("click", function (event) {
-    var button = event.target.closest("button");
-    if (!button) return;
-    state.all = button.dataset.v === "all";
-    if (!state.all) state.monday = thisMonday;
-    Array.prototype.forEach.call(el("span").children, function (b) { b.setAttribute("aria-pressed", String(b === button)); });
-    load();
-  });
-  el("prev").addEventListener("click", function () { if (!state.all) { state.monday -= 7 * MS_DAY; load(); } });
-  el("next").addEventListener("click", function () { if (!state.all && state.monday < thisMonday) { state.monday += 7 * MS_DAY; load(); } });
-  load();
-})();
-</script>
 </body>
 </html>

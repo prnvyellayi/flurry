@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flurry · This week's board</title>
+<meta name="description" content="The Flurry global typing board: weekly speed, accuracy and consistency of people who chose to share them. Flurry counts keys and timings and never keeps what you typed.">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/site.css">
+<script src="/site.js" defer></script>
+<script src="/board.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="/"><svg class="mark" width="26" height="26" viewBox="0 0 30 30" aria-hidden="true"><rect class="a" x="3" y="5" width="11" height="11" rx="3"/><rect class="b" x="3" y="3" width="11" height="11" rx="3"/><rect class="d" x="16" y="5" width="11" height="11" rx="3"/><rect class="e" x="16" y="3" width="11" height="11" rx="3"/><rect class="a" x="3" y="18" width="11" height="11" rx="3"/><rect class="b" x="3" y="16" width="11" height="11" rx="3"/><rect class="a" x="16" y="18" width="11" height="11" rx="3"/><rect class="b" x="16" y="16" width="11" height="11" rx="3"/></svg><span>flurry</span></a>
+<nav class="nav" aria-label="Site">
+<a href="/board" aria-current="page">Board</a>
+<a href="/#how">How it works</a>
+<a href="/guide">Guide</a>
+<a href="/privacy">Privacy</a>
+<span class="theme"><span aria-hidden="true">// theme</span><button type="button" class="switch" role="switch" aria-checked="false" aria-label="Light theme" data-theme-switch><span></span></button></span>
+<a class="btn btn-ember" href="/guide#install">Install Flurry</a>
+</nav>
+</div>
+</header>
+<main id="main">
+<section class="wrap board-top" aria-labelledby="board-h">
+<div class="row">
+<div>
+<p class="kicker">global board <span class="c">// <span id="weekFull" aria-live="polite"></span><span id="ranked"></span></span></p>
+<h1 id="board-h"><span id="boardTitle">This week's board. <i>Fun, not prizes.</i></span></h1>
+</div>
+<div class="tools">
+<a class="arrow-link" href="/stats">stats for the week →</a>
+<div class="stepper" role="group" aria-label="Week"><button type="button" id="prev" aria-label="Earlier week">‹</button><span id="weekNo" aria-live="polite">W</span><button type="button" id="next" aria-label="Later week" disabled>›</button></div>
+</div>
+</div>
+<div class="bar">
+<div class="pills" role="tablist" aria-label="Rank by" id="metric"><button type="button" role="tab" class="pill" id="tab-speed" data-v="speed" aria-selected="true" aria-controls="results">Speed</button><button type="button" role="tab" class="pill" id="tab-accuracy" data-v="accuracy" aria-selected="false" aria-controls="results">Accuracy</button><button type="button" role="tab" class="pill" id="tab-consistency" data-v="consistency" aria-selected="false" aria-controls="results">Consistency</button></div>
+<div class="chips2" role="group" aria-label="Kind of typing" id="mode"><button type="button" data-v="all" aria-pressed="true">all typing</button><button type="button" data-v="prose" aria-pressed="false">prose</button><button type="button" data-v="coding" aria-pressed="false">coding</button><button type="button" data-v="terminal" aria-pressed="false">terminal</button><button type="button" data-v="prompting" aria-pressed="false">prompting</button><button type="button" data-v="chat" aria-pressed="false">chat</button><button type="button" data-v="browser" aria-pressed="false">browser</button><button type="button" data-v="other" aria-pressed="false">other</button></div>
+</div>
+<p class="explain" id="explain"></p>
+</section>
+
+<section class="wrap" aria-label="The board">
+<div id="results" role="tabpanel" aria-labelledby="tab-speed" aria-live="polite" aria-busy="true"></div>
+<noscript><p class="none">// the board needs JavaScript to load</p></noscript>
+</section>
+
+<section class="wrap" aria-label="Your own week">
+<div class="pair">
+<div class="you">
+<p class="eyebrow">// your own week</p>
+<h2>See where you stand, <i>in Terminal.</i></h2>
+<p class="t"><code>flurry board</code> shows your rankings on every board you joined. Your handle is the only name the board shows.</p>
+<p class="tags"><span>flurry card</span><span>flurry board hide on</span><span>flurry board delete-me</span></p>
+</div>
+<div class="you">
+<p class="eyebrow">// the whole board, in numbers</p>
+<h2>Totals, awards <i>and the week's rhythm.</i></h2>
+<p class="t">The Stats page shows anonymous totals for everyone on the global board, and names the week's award winners by handle with the winning figure.</p>
+<p class="tags"><a class="btn btn-line" href="/stats">stats for the week →</a><a class="btn btn-line" href="/#join">get on the board</a></p>
+</div>
+</div>
+</section>
+
+<section class="wrap" aria-label="How ranking works">
+<div class="rules3">
+<p><span class="eyebrow">// 01 the cut</span>To be ranked you need 5 active minutes in the week. Below that you're listed as not ranked yet, with no figure.</p>
+<p><span class="eyebrow">// 02 the bots</span>Days that look machine-typed are left out of the rankings and the Stats totals.</p>
+<p><span class="eyebrow">// 03 your call</span>Hide your rank and you leave every list and the stats. Delete what you sent at any time. <a href="/privacy">The privacy rules</a>.</p>
+</div>
+</section>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<span>// counts and timings only; never what you type</span>
+<nav aria-label="Footer"><a href="https://github.com/prnvyellayi/flurry">source on github</a><a href="/privacy">the privacy rules</a><a href="/guide">command guide</a><a href="/stats">weekly stats</a></nav>
+</div>
+</footer>
+</body>
+</html>

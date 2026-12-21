@@ -926,43 +926,106 @@ class PageAndCaching(OverHTTP):
         finally:
             connection.close()
 
+    PAGE_FILES = ("/", "/board", "/stats", "/privacy", "/guide", "/help/permission")
+
     def test_the_page_is_served_at_the_root(self):
         status, headers, body = self.raw("/")
         self.assertEqual(status, 200)
         self.assertTrue(headers["Content-Type"].startswith("text/html"))
-        self.assertIn(b"/v1/public/global", body)
+        self.assertIn(b"How fast do you type", body)
+        self.assertIn(b'id="board"', body)       # old /#board links still land on the board strip
+        self.assertIn(b'id="how"', body)
+        self.assertIn(b'id="join"', body)
+        self.assertIn("/v1/public/global", self.raw("/home.js")[2].decode())
+
+    def test_the_board_page_is_served_at_board(self):
+        status, headers, body = self.raw("/board")
+        self.assertEqual(status, 200)
+        self.assertTrue(headers["Content-Type"].startswith("text/html"))
+        self.assertIn(b"<title>Flurry \xc2\xb7 This week's board</title>", body)
+        self.assertIn(b'href="/stats"', body)     # the stats page is linked from the board
+        self.assertIn("/v1/public/global", self.raw("/board.js")[2].decode())
+        self.assertEqual(self.raw("/board/")[0], 404)
+        self.assertEqual(self.raw("/board.html")[0], 404)
 
     def test_the_stats_page_is_served_at_stats_and_stats_html(self):
         for path in ("/stats", "/stats.html"):
             status, headers, body = self.raw(path)
             self.assertEqual(status, 200, path)
             self.assertTrue(headers["Content-Type"].startswith("text/html"), path)
-            self.assertIn(b"/v1/public/stats", body)
             self.assertIn(b"<title>Flurry stats</title>", body)
+        self.assertIn("/v1/public/stats", self.raw("/stats.js")[2].decode())
         self.assertEqual(self.raw("/stats/")[0], 404)
         self.assertEqual(self.raw("/stats.html/x")[0], 404)
 
     def test_the_privacy_guide_and_permission_pages_are_served(self):
-        pages = {"/privacy": b"The rules", "/guide": b"Setup in three steps", "/help/permission": b"Turning on Input Monitoring"}
+        pages = {"/privacy": b"What you type, never.", "/guide": b"Setup in <i>three steps", "/help/permission": b"Turning on Input Monitoring"}
         for path, heading in pages.items():
             status, headers, body = self.raw(path)
             self.assertEqual(status, 200, path)
             self.assertTrue(headers["Content-Type"].startswith("text/html"), path)
             self.assertIn(heading, body, path)
-            self.assertIn(b'rel="icon"', body, path)
-            self.assertNotIn(b"http://", body.replace(b"http://www.w3.org", b""), path)
-            self.assertNotIn(b"<script", body, path)
             self.assertEqual(self.raw(path + "/")[0], 404, path)
         self.assertEqual(self.raw("/help")[0], 404)
         self.assertEqual(self.raw("/help/other")[0], 404)
         self.assertEqual(self.raw("/privacy.html")[0], 404)
 
-    def test_every_page_has_the_same_navigation(self):
-        for path in ("/", "/stats", "/privacy", "/guide", "/help/permission"):
+    def test_every_page_has_the_same_navigation_and_the_basics(self):
+        for path in self.PAGE_FILES:
             body = self.raw(path)[2]
-            for link in (b'href="/stats"', b'href="/guide"', b'href="/privacy"', b"github.com/prnvyellayi/flurry"):
-                self.assertIn(link, body, path)
-            self.assertNotIn(b"skewX", body, path)           # the old five bars are gone
+            for link in (b'href="/board"', b'href="/#how"', b'href="/guide"', b'href="/privacy"', b'role="switch"',
+                         b"github.com/prnvyellayi/flurry", b'rel="icon"', b'name="description"', b"<title>"):
+                self.assertIn(link, body, (path, link))
+            self.assertEqual(body.count(b"<h1"), 1, path)
+            self.assertIn(b'href="/guide#install"' if path != "/guide" and path != "/" else b'href="#install"', body, path)
+
+    def test_the_pages_load_nothing_from_another_host_and_have_nothing_inline(self):
+        for path in self.PAGE_FILES + ("/site.css", "/site.js", "/theme.js", "/home.js", "/board.js", "/stats.js"):
+            text = self.raw(path)[2].decode()
+            self.assertNotRegex(text, r"(?i)(src|href)=[\"']https?://(?!github\.com/prnvyellayi/flurry)", path)
+            self.assertNotRegex(text, r"(?i)url\(\s*[\"']?(https?:)?//", path)
+            self.assertNotIn("@import", text, path)
+            if path in self.PAGE_FILES:
+                self.assertNotRegex(text, r"<script(?![^>]*\ssrc=)", path)          # no inline script
+                self.assertNotRegex(text, r"(?i)\son[a-z]+\s*=", path)             # no inline handlers
+                self.assertNotRegex(text, r"(?i)<style|\sstyle=", path)             # no inline style
+                self.assertNotRegex(text, r"(?i)practice\.sh|counts\.md|modes\.ts|board\.(ts|json)", path)
+
+    def test_the_stylesheet_and_scripts_are_served_with_their_types(self):
+        types = {"/site.css": "text/css", "/site.js": "text/javascript", "/theme.js": "text/javascript",
+                 "/home.js": "text/javascript", "/board.js": "text/javascript", "/stats.js": "text/javascript"}
+        for path, kind in types.items():
+            status, headers, body = self.raw(path)
+            self.assertEqual(status, 200, path)
+            self.assertTrue(headers["Content-Type"].startswith(kind), path)
+            self.assertEqual(headers["X-Content-Type-Options"], "nosniff", path)
+            self.assertTrue(body, path)
+        for path in ("/site.css/", "/server.js", "/flurry_boards.py", "/../flurry_boards.py", "/api/index.py", "/site.js.map"):
+            self.assertEqual(self.raw(path)[0], 404, path)
+
+    def test_security_headers_are_on_every_page(self):
+        for path in self.PAGE_FILES + ("/site.css", "/fonts/hanken-grotesk.woff2"):
+            headers = self.raw(path)[1]
+            self.assertEqual(headers["X-Content-Type-Options"], "nosniff", path)
+            self.assertEqual(headers["X-Frame-Options"], "DENY", path)
+            self.assertEqual(headers["Referrer-Policy"], "no-referrer", path)
+
+    def test_no_file_style_names_on_the_site(self):
+        for path in self.PAGE_FILES + ("/home.js",):
+            text = self.raw(path)[2].decode()
+            for name in ("counts.md", "modes.ts", "board.json", "practice.sh", "board.ts", "EXPLORER", "open a file"):
+                self.assertNotIn(name, text, (path, name))
+        home = self.raw("/")[2].decode()
+        for entry in ("counts", "modes", "board", "practice", "// rules", "// each one is a rule"):
+            self.assertIn(entry, home)
+
+    def test_vercel_routes_every_page(self):
+        with open(os.path.join(os.path.dirname(__file__), "..", "vercel.json")) as f:
+            rewrites = {r["source"]: r["destination"] for r in json.load(f)["rewrites"]}
+        for source, destination in (("/board", "/board.html"), ("/guide", "/guide.html"), ("/privacy", "/privacy.html"),
+                                    ("/stats", "/stats.html"), ("/help/permission", "/help-permission.html")):
+            self.assertEqual(rewrites.get(source), destination)
+            self.assertTrue(os.path.isfile(os.path.join(os.path.dirname(__file__), "..", "public", destination.lstrip("/"))))
 
     def test_the_favicon_is_served_as_svg(self):
         status, headers, body = self.raw("/favicon.svg")
@@ -976,14 +1039,14 @@ class PageAndCaching(OverHTTP):
             self.assertEqual(status, 404, path)
 
     def test_fonts_are_served_when_the_page_is(self):
-        status, headers, body = self.raw("/fonts/geist.woff2")
+        status, headers, body = self.raw("/fonts/hanken-grotesk.woff2")
         self.assertEqual(status, 200)
         self.assertEqual(headers["Content-Type"], "font/woff2")
         self.assertIn("max-age=31536000", headers["Cache-Control"])
         self.assertEqual(body[:4], b"wOF2")
 
     def test_nothing_but_woff2_fonts_is_served(self):
-        for path in ("/fonts/../flurry_boards.py", "/fonts/%2e%2e/flurry_boards.py", "/fonts/OFL-Geist.txt",
+        for path in ("/fonts/../flurry_boards.py", "/fonts/%2e%2e/flurry_boards.py", "/fonts/OFL-HankenGrotesk.txt",
                      "/fonts/missing.woff2", "/fonts/", "/fonts/..%2fflurry_boards.py"):
             status, headers, body = self.raw(path)
             self.assertEqual(status, 404, path)

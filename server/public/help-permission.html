@@ -5,165 +5,84 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flurry · Turning on Input Monitoring</title>
 <meta name="description" content="How to turn on the Input Monitoring permission Flurry needs, and what to do if setup still waits.">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="dark light">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<style>
-  @font-face { font-family: "Bricolage Grotesque"; src: url(/fonts/bricolage.woff2) format("woff2"); font-weight: 500 800; font-style: normal; font-display: swap; }
-  @font-face { font-family: "Geist"; src: url(/fonts/geist.woff2) format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
-  @font-face { font-family: "Geist Mono"; src: url(/fonts/geist-mono.woff2) format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
-
-  :root {
-    color-scheme: light;
-    --navy: #0B1220; --navy-2: #131C30; --navy-3: #1B2742; --navy-line: #2A3854;
-    --paper: #F4F7FB; --white: #FFFFFF; --mist: #E1E8F2; --mist-2: #E6ECF5; --mist-3: #EDF1F7; --rule: #D5DDEA;
-    --orange: #FF6A3D; --orange-ink: #B93A15;
-    --ink-2: #3A475E; --ink-3: #51607A;
-    --on-navy: #C3CFE2; --on-navy-2: #9FB0CC;
-    --display: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
-    --sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    --gutter: clamp(16px, 4vw, 32px);
-    --focus: var(--orange-ink);
-  }
-  * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--paper); color: var(--navy); font-family: var(--sans); font-size: 16px; line-height: 1.5; overflow-x: hidden; }
-  a { color: inherit; text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  h1, h2, h3, p, ol, ul, dl, dd, pre { margin: 0; }
-  ol, ul { padding: 0; list-style: none; }
-  a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-  .dark { --focus: var(--orange); }
-  .wrap { max-width: 1180px; margin: 0 auto; padding-inline: var(--gutter); position: relative; }
-  code, .mono { font-family: var(--mono); }
-
-  .hero { background: var(--navy); color: var(--paper); }
-  .nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 22px 0; }
-  .brand { display: flex; align-items: center; gap: 10px; }
-  .brand span { font-family: var(--display); font-weight: 800; font-size: 24px; letter-spacing: -0.02em; }
-  .nav ul { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; font-size: 15px; color: var(--on-navy); }
-  .nav ul a { display: inline-block; padding: 6px 0; }
-  .nav ul a[aria-current="page"] { color: #fff; font-weight: 500; box-shadow: inset 0 -2px 0 var(--orange); }
-
-  .doc { padding-block: 48px 40px; display: flex; flex-direction: column; gap: 44px; max-width: 760px; }
-  .kicker { font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
-  h1.title { font-family: var(--display); font-weight: 800; font-size: clamp(38px, 8vw, 52px); line-height: 1; letter-spacing: -0.03em; overflow-wrap: anywhere; }
-  .intro { display: flex; flex-direction: column; gap: 14px; }
-  .lede { font-size: 19px; line-height: 1.5; color: var(--ink-2); max-width: 60ch; }
-  section.part { display: flex; flex-direction: column; gap: 14px; border-top: 3px solid var(--navy); padding-top: 18px; }
-  section.part.hot { border-top-color: var(--orange); }
-  h2 { font-family: var(--display); font-weight: 700; font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; }
-  h3 { font-size: 16px; font-weight: 600; }
-  main p, main li, main dd { line-height: 1.6; color: var(--ink-2); }
-  main p a, main li a, main dd a { color: var(--orange-ink); text-decoration: underline; }
-  main p, main li, main dd, main dt { overflow-wrap: anywhere; }
-  ul.points { display: flex; flex-direction: column; gap: 10px; padding-left: 20px; list-style: disc; }
-  ul.points li::marker { color: var(--orange-ink); }
-  ol.steps { display: flex; flex-direction: column; gap: 14px; counter-reset: s; }
-  ol.steps li { display: grid; grid-template-columns: 36px 1fr; gap: 14px; align-items: start; counter-increment: s; }
-  ol.steps li::before { content: counter(s); width: 36px; height: 36px; border-radius: 50%; background: var(--navy); color: var(--paper); font-family: var(--mono); font-weight: 600; display: grid; place-items: center; }
-  ol.steps li > div { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; min-width: 0; }
-  ol.steps strong { color: var(--navy); font-weight: 600; }
-  code { background: var(--mist); color: var(--navy); border-radius: 6px; padding: 1px 6px; font-size: 0.9em; overflow-wrap: anywhere; }
-  .cmd { background: var(--navy-2); border: 1px solid var(--navy-line); border-radius: 12px; padding: 14px 16px; font-family: var(--mono); font-size: 14px; color: var(--paper); overflow-x: auto; max-width: 100%; white-space: pre; }
-  .cmd .prompt { color: var(--on-navy-2); user-select: none; }
-  .note { background: var(--white); border: 1px solid var(--rule); border-left: 4px solid var(--orange); border-radius: 12px; padding: 14px 16px; }
-  .note p { color: var(--ink-2); }
-  dl.cmds { display: flex; flex-direction: column; }
-  dl.cmds > div { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 4px 20px; padding: 11px 0; border-bottom: 1px solid var(--rule); }
-  dl.cmds > div:last-child { border-bottom: 0; }
-  dl.cmds dt { font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--navy); }
-  dl.cmds dd { font-size: 15px; }
-  .more { display: flex; flex-wrap: wrap; gap: 12px; }
-  .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 12px; background: var(--navy); color: var(--paper); font-weight: 600; font-size: 15px; }
-  .btn:hover { background: var(--navy-3); text-decoration: none; }
-  .btn.alt { background: var(--mist); color: var(--navy); }
-  .btn.alt:hover { background: var(--rule); }
-
-  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding-block: 12px 56px; font-size: 14px; color: var(--ink-3); }
-  footer ul { display: flex; gap: 20px; }
-  footer a { text-decoration: underline; }
-
-  @media (max-width: 560px) {
-    dl.cmds > div { grid-template-columns: minmax(0, 1fr); }
-    .lede { font-size: 17px; }
-  }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
-</style>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/site.css">
+<script src="/site.js" defer></script>
 </head>
 <body>
-
-<header class="hero dark">
-  <div class="wrap">
-    <nav class="nav" aria-label="Main">
-      <a class="brand" href="/">
-        <svg width="34" height="34" viewBox="0 0 120 120" role="img" aria-label="Flurry logo"><rect x="9" y="20" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="9" y="12" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="9" y="72" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="9" y="64" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="63" y="72" width="48" height="44" rx="11" fill="#F4F7FB" opacity=".32"/><rect x="63" y="64" width="48" height="44" rx="11" fill="#F4F7FB"/><rect x="63" y="20" width="48" height="44" rx="11" fill="#B93A15"/><rect x="63" y="4" width="48" height="44" rx="11" fill="#FF6A3D"/></svg>
-        <span>flurry</span>
-      </a>
-      <ul>
-        <li><a href="/">Global board</a></li>
-        <li><a href="/stats">Stats</a></li>
-        <li><a href="/guide">Guide</a></li>
-        <li><a href="/privacy">Privacy</a></li>
-        <li><a href="https://github.com/prnvyellayi/flurry">GitHub</a></li>
-      </ul>
-    </nav>
-  </div>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="/"><svg class="mark" width="26" height="26" viewBox="0 0 30 30" aria-hidden="true"><rect class="a" x="3" y="5" width="11" height="11" rx="3"/><rect class="b" x="3" y="3" width="11" height="11" rx="3"/><rect class="d" x="16" y="5" width="11" height="11" rx="3"/><rect class="e" x="16" y="3" width="11" height="11" rx="3"/><rect class="a" x="3" y="18" width="11" height="11" rx="3"/><rect class="b" x="3" y="16" width="11" height="11" rx="3"/><rect class="a" x="16" y="18" width="11" height="11" rx="3"/><rect class="b" x="16" y="16" width="11" height="11" rx="3"/></svg><span>flurry</span></a>
+<nav class="nav" aria-label="Site">
+<a href="/board">Board</a>
+<a href="/#how">How it works</a>
+<a href="/guide">Guide</a>
+<a href="/privacy">Privacy</a>
+<span class="theme"><span aria-hidden="true">// theme</span><button type="button" class="switch" role="switch" aria-checked="false" aria-label="Light theme" data-theme-switch><span></span></button></span>
+<a class="btn btn-ember" href="/guide#install">Install Flurry</a>
+</nav>
+</div>
 </header>
+<main id="main">
+<section class="page-head">
+<div class="wrap">
+<p class="kicker">// help · the permission</p>
+<h1>Turning on <i>Input Monitoring.</i></h1>
+<p class="lede">macOS requires the Input Monitoring permission for any app that measures typing in other apps. Only you can grant it, in System Settings.</p>
+</div>
+</section>
 
-<main>
-  <div class="wrap doc">
-    <div class="intro">
-      <p class="kicker">Help</p>
-      <h1 class="title">Turning on Input Monitoring</h1>
-      <p class="lede">macOS requires the Input Monitoring permission for any app that measures typing in other apps. Only you can grant it, in System Settings.</p>
-    </div>
+<section class="wrap help-top" aria-labelledby="steps-h">
+<div>
+<p class="eyebrow s">// steps</p>
+<h2 id="steps-h">Three steps, <i>in order.</i></h2>
+<ol class="help-steps">
+<li><span class="keyn" aria-hidden="true">1</span><div><h3>Open Input Monitoring</h3><p>System Settings, then Privacy &amp; Security, then Input Monitoring. Setup opens it for you.</p></div></li>
+<li><span class="keyn on" aria-hidden="true">2</span><div><h3>Turn on Flurry</h3><p>Switch on Flurry in the list.</p></div></li>
+<li><span class="keyn" aria-hidden="true">3</span><div><h3>Go back to Terminal</h3><p>Setup is waiting for the permission, for up to 5 minutes, and carries on by itself once it sees it.</p></div></li>
+</ol>
+</div>
+<div class="win-wrap">
+<div class="win" role="img" aria-label="Illustration of the Input Monitoring list in System Settings, with Flurry switched on.">
+<header><i></i><i></i><i></i><span>Privacy &amp; Security › Input Monitoring</span></header>
+<div class="inner">
+<div class="list">
+<div class="item"><span class="ic"></span><span class="nm">another app</span><span class="tog"></span></div>
+<div class="item on"><svg width="28" height="28" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="7" fill="#1E1C1A"/><rect x="5" y="5" width="9" height="9" rx="2" fill="#ECE8E1"/><rect x="16" y="5" width="9" height="9" rx="2" fill="#FF6A3D"/><rect x="5" y="16" width="9" height="9" rx="2" fill="#ECE8E1"/><rect x="16" y="16" width="9" height="9" rx="2" fill="#ECE8E1"/></svg><span class="nm">Flurry</span><span class="tog"></span></div>
+</div>
+<p class="pm"><span>+</span><span>−</span></p>
+</div>
+</div>
+<p class="eyebrow">// example, drawn for this page; not a screenshot</p>
+</div>
+</section>
 
-    <section class="part hot" aria-labelledby="steps">
-      <h2 id="steps">Steps</h2>
-      <ol class="steps">
-        <li><div><strong>Open Input Monitoring</strong><span>System Settings, then Privacy &amp; Security, then Input Monitoring. Setup opens it for you.</span></div></li>
-        <li><div><strong>Turn on Flurry</strong><span>Switch on Flurry in the list.</span></div></li>
-        <li><div><strong>Go back to Terminal</strong><span>Setup is waiting for the permission, for up to 5 minutes, and carries on by itself once it sees it.</span></div></li>
-      </ol>
-    </section>
+<div class="wrap help-body">
+<section class="sec" aria-labelledby="missing"><div><h2 id="missing">Flurry is <i>not in the list</i></h2></div><div class="body"><p>Click the + button under the list and choose the Flurry app, then turn it on.</p></div></section>
 
-    <section class="part" aria-labelledby="missing">
-      <h2 id="missing">Flurry is not in the list</h2>
-      <p>Click the + button under the list and choose the Flurry app, then turn it on.</p>
-    </section>
+<section class="sec" aria-labelledby="waits"><div><h2 id="waits">I turned it on and <i>setup still waits</i></h2></div><div class="body"><p>macOS may need Flurry to be quit and reopened before it notices the permission. Quit Flurry, open it again, then run <code>flurry setup</code> again.</p><p>If setup gave up after 5 minutes, Flurry stays in its waiting state and measures nothing until the permission is on. Run <code>flurry setup</code> again when you are ready.</p></div></section>
 
-    <section class="part" aria-labelledby="waits">
-      <h2 id="waits">I turned it on and setup still waits</h2>
-      <p>macOS may need Flurry to be quit and reopened before it notices the permission. Quit Flurry, open it again, then run <code>flurry setup</code> again.</p>
-      <p>If setup gave up after 5 minutes, Flurry stays in its waiting state and measures nothing until the permission is on. Run <code>flurry setup</code> again when you are ready.</p>
-    </section>
+<section class="sec" aria-labelledby="check"><div><h2 id="check">How to <i>check</i></h2></div><div class="body"><p>Run this in Terminal. It shows whether capture is running and the permission state.</p><div class="paste"><div class="cmdbox"><code id="status-box" tabindex="0"><span class="pr" aria-hidden="true">$</span> <span id="status">flurry status</span></code><button type="button" class="copy" data-copy-from="status">copy</button><span class="sr" role="status" data-copy-status></span></div></div></div></section>
 
-    <section class="part" aria-labelledby="check">
-      <h2 id="check">How to check</h2>
-      <p>Run this in Terminal. It shows whether capture is running and the permission state.</p>
-      <div class="cmd"><span class="prompt">$ </span>flurry status</div>
-    </section>
+<section class="sec" aria-labelledby="undo"><div><h2 id="undo">How to <i>undo</i></h2></div><div class="body"><p>Open System Settings, then Privacy &amp; Security, then Input Monitoring, and turn Flurry off. Flurry then cannot measure anything until you turn it back on.</p><p>To stop measuring for a while without touching the permission, run <code>flurry pause 1h</code>, and <code>flurry resume</code> to start again.</p></div></section>
 
-    <section class="part" aria-labelledby="undo">
-      <h2 id="undo">How to undo</h2>
-      <p>Open System Settings, then Privacy &amp; Security, then Input Monitoring, and turn Flurry off. Flurry then cannot measure anything until you turn it back on. To stop measuring for a while without touching the permission, run <code>flurry pause 1h</code>, and <code>flurry resume</code> to start again.</p>
-    </section>
+</div>
 
-    <div class="more">
-      <a class="btn" href="/privacy">What Flurry does with it</a>
-      <a class="btn alt" href="/guide">The command guide</a>
-      <a class="btn alt" href="https://github.com/prnvyellayi/flurry/issues">Still stuck? Report it</a>
-    </div>
-  </div>
+<section class="wrap readnext" aria-label="Read next">
+<p class="eyebrow">// read next</p>
+<a href="/privacy"><span>What Flurry does with it</span><span>→</span></a>
+<a href="/guide"><span>The command guide</span><span>→</span></a>
+<a href="https://github.com/prnvyellayi/flurry/issues"><span>Still stuck? Report it</span><span>↗</span></a>
+</section>
 </main>
-
-<footer>
-  <div class="wrap">
-    <p>Flurry. Counts and timings only; never what you type.</p>
-    <ul><li><a href="https://github.com/prnvyellayi/flurry">Source on GitHub</a></li><li><a href="/privacy">The privacy rules</a></li></ul>
-  </div>
+<footer class="site-footer">
+<div class="wrap">
+<span>// counts and timings only; never what you type</span>
+<nav aria-label="Footer"><a href="https://github.com/prnvyellayi/flurry">source on github</a><a href="/privacy">the privacy rules</a><a href="/guide">command guide</a><a href="/stats">weekly stats</a></nav>
+</div>
 </footer>
-
 </body>
 </html>
