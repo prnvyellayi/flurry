@@ -239,9 +239,14 @@ dashboard until they sign in or wave them away, and `flurry board signin` does i
 four-character code Flurry shows, and press Continue; the first time, you then pick a handle.
 Signing in puts you on the global board and starts the hourly send of daily totals.
 
-The service asks GitHub for no scope and Google for `openid` alone, and keeps one thing: the
-account's number there (`github:123`), so the same person gets the same handle back on another
-Mac. It never asks for or stores an email, a name or a picture. Signing in again on a second Mac
+The service asks GitHub for no scope and Google for `openid profile`, and keeps the account's
+number there (`github:123`), so the same person gets the same handle back on another Mac, and for
+Google the address of the profile picture. It never asks for an email and keeps no name. The board
+shows the account's profile picture beside the handle: `/v1/public/avatar/<handle>` fetches it from
+GitHub (by account number) or Google and passes it on, so a visitor's browser talks to this site
+alone and the address does not give the account away. `flurry board picture off` (`PUT /v1/me
+{"picture": false}`) removes it, and a hidden rank has none. People who signed in with Google
+before this have no picture until they sign in again. Signing in again on a second Mac
 makes new credentials, so the first Mac's stop working until it signs in again.
 
 `flurry board register <handle>` (a handle with no sign-in) works only against a server run
@@ -487,6 +492,33 @@ around the pair.
   The typed characters are compared with the line in memory and dropped, as in the dashboard.
 - `flurry practice stats`, and `flurry practice` on a pipe, with `NO_COLOR` or with `--json`,
   print the pairs and that table.
+
+## Improve
+
+The dashboard's Improve section (the `Improve` button at the top of the Overview, or the sidebar)
+lists up to five places where typing is slipping, each with its figures and one thing to try. It is
+worked out from tables the store already holds (`Improvements` in `FlurryCore`, gathered by
+`Store.improvements`); nothing new is captured or stored, and no text is involved. A finding is shown
+only when its own sample and size minimums are met, so the list is often short or empty; nothing
+anywhere promises that the advice will help. Nothing is said at all until there is typing on 3 of
+the last 14 days.
+
+| Finding | Computed from | Minimum to appear |
+| --- | --- | --- |
+| Letter pair costs time | the pair's correction time over the last 7 days (the "Costliest pairs" table); action opens Practice | 30 uses, 3 slips, 10 s lost, two plain letters |
+| Accuracy down | deleted over typed characters, last 7 days against the 7 before, overall or in one mode (the largest drop wins) | 2,000 characters in each week; 1.5 points lower |
+| Speed down | net wpm (lines per minute in code modes) per mode, same two weeks | 20 minutes of typing in each week; 10% slower |
+| Weak hours | two-hour bands of sentence typing over 30 days against the person's own norm, speed and accuracy | 7 days with typing; 30 minutes and 1,000 characters in the band; 15% slower or 2 points less accurate |
+| Shortcuts | the coach's long arrow and delete runs, last 7 days; action goes to the coach on the Overview | 10 runs |
+| Goal missed | days before today (today is still open) under the daily goal | 3 of the 6 days |
+| No goal | no daily goal set; action goes to the goal card | typing on 5 of the last 14 days |
+| Fatigue | finished bursts of the last 14 days cut into sessions and ten-minute windows, with the live fatigue detector's thresholds (15% slower, 1.5 points more backspaces, first two windows against the last two); action turns on the fatigue nudge | 4 long sessions, 3 of them tiring and at least half |
+
+Findings are ordered by estimated seconds lost in the last 7 days where there is an estimate (pairs:
+their correction time; accuracy: extra deleted characters at this week's correction cost; speed: time
+over what the same typing would have taken at last week's speed; weak hours: the same against the
+norm, scaled to a week), then the rest by size of the drop. The minimums are named constants in
+`Improvements.swift`, each with its reason.
 
 ## Shareable card
 

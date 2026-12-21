@@ -20,7 +20,9 @@ show them. Every other board is for its members alone.
 
 People sign in with GitHub or Google (`/v1/auth/...`). The service asks those for nothing but
 proof of who is signing in, and keeps one thing from the answer: the account's number there, so
-the same person gets the same handle back on a new Mac. No email, name or picture is requested.
+the same person gets the same handle back on a new Mac. No email or name is kept. The account's
+public profile picture is shown beside the handle on the board, passed on from the provider through
+`/v1/public/avatar/<handle>`; `PUT /v1/me {"picture": false}` switches it off.
 """
 
 import argparse
@@ -76,10 +78,11 @@ MODE_KEYS = {"net_wpm", "accuracy", "active_minutes", "clean_words", "median_bur
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS installs(
     id TEXT PRIMARY KEY, handle TEXT NOT NULL, handle_key TEXT NOT NULL UNIQUE,
-    secret TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, account TEXT);
+    secret TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, account TEXT,
+    picture TEXT, picture_off INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sessions(
     id TEXT PRIMARY KEY, token TEXT NOT NULL, provider TEXT NOT NULL, code TEXT NOT NULL,
-    status TEXT NOT NULL, account TEXT, confirm TEXT, created REAL NOT NULL);
+    status TEXT NOT NULL, account TEXT, confirm TEXT, created REAL NOT NULL, picture TEXT);
 CREATE TABLE IF NOT EXISTS boards(code TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS memberships(
     board TEXT NOT NULL, install TEXT NOT NULL, PRIMARY KEY(board, install)) WITHOUT ROWID;
@@ -93,7 +96,7 @@ CREATE TABLE IF NOT EXISTS day_modes(
     median_burst_wpm REAL, burst_count INTEGER NOT NULL, rhythm REAL,
     PRIMARY KEY(install, day, mode)) WITHOUT ROWID;
 """
-SESSION_FIELDS = ("id", "token", "provider", "code", "status", "account", "confirm", "created")
+SESSION_FIELDS = ("id", "token", "provider", "code", "status", "account", "confirm", "created", "picture")
 MODE_COLUMNS = ("net_wpm", "accuracy", "active_minutes", "clean_words", "median_burst_wpm", "burst_count", "rhythm")
 
 
@@ -122,6 +125,14 @@ class SqliteStore:
         # A file made before sign-in existed has no account column.
         if "account" not in {row["name"] for row in db.execute("PRAGMA table_info(installs)")}:
             db.execute("ALTER TABLE installs ADD COLUMN account TEXT")
+        # Nor, before profile pictures, the columns for them.
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(installs)")}
+        if "picture" not in columns:
+            db.execute("ALTER TABLE installs ADD COLUMN picture TEXT")
+        if "picture_off" not in columns:
+            db.execute("ALTER TABLE installs ADD COLUMN picture_off INTEGER NOT NULL DEFAULT 0")
+        if "picture" not in {row["name"] for row in db.execute("PRAGMA table_info(sessions)")}:
+            db.execute("ALTER TABLE sessions ADD COLUMN picture TEXT")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS installs_account ON installs(account) WHERE account IS NOT NULL")
         db.execute("INSERT OR IGNORE INTO boards(code, name) VALUES(?, ?)", (GLOBAL_BOARD, "Global"))
         self.db = db
@@ -145,10 +156,16 @@ class SqliteStore:
 
     @staticmethod
     def as_install(row):
-        return row and {"id": row["id"], "handle": row["handle"], "secret": row["secret"], "hidden": bool(row["hidden"])}
+        return row and {
+            "id": row["id"], "handle": row["handle"], "secret": row["secret"], "hidden": bool(row["hidden"]),
+            "account": row["account"], "picture": row["picture"], "picture_off": bool(row["picture_off"]),
+        }
 
     def install(self, install_id):
         return self.as_install(self.one("SELECT * FROM installs WHERE id = ?", (install_id,)))
+
+    def install_of_handle(self, handle):
+        return self.as_install(self.one("SELECT * FROM installs WHERE handle_key = ?", (handle.lower(),)))
 
     def install_of_account(self, account):
         return self.as_install(self.one("SELECT * FROM installs WHERE account = ?", (account,)))
@@ -173,8 +190,8 @@ class SqliteStore:
 
     def add_session(self, session):
         self.db.execute(
-            "INSERT INTO sessions(id, token, provider, code, status, account, confirm, created) VALUES(?,?,?,?,?,?,?,?)",
-            tuple(session[key] for key in SESSION_FIELDS),
+            "INSERT INTO sessions(id, token, provider, code, status, account, confirm, created, picture) VALUES(?,?,?,?,?,?,?,?,?)",
+            tuple(session.get(key) for key in SESSION_FIELDS),
         )
 
     def session(self, session_id):
@@ -194,6 +211,12 @@ class SqliteStore:
 
     def set_hidden(self, install_id, hidden):
         self.db.execute("UPDATE installs SET hidden = ? WHERE id = ?", (int(hidden), install_id))
+
+    def set_picture(self, install_id, picture):
+        self.db.execute("UPDATE installs SET picture = ? WHERE id = ?", (picture, install_id))
+
+    def set_picture_off(self, install_id, off):
+        self.db.execute("UPDATE installs SET picture_off = ? WHERE id = ?", (int(off), install_id))
 
     def remove_install(self, install_id):
         self.db.execute("DELETE FROM installs WHERE id = ?", (install_id,))
@@ -241,10 +264,12 @@ class SqliteStore:
 
     def members(self, code):
         rows = self.db.execute(
-            "SELECT i.id, i.handle, i.hidden FROM memberships m JOIN installs i ON i.id = m.install WHERE m.board = ?",
+            "SELECT i.id, i.handle, i.hidden, i.account, i.picture, i.picture_off"
+            " FROM memberships m JOIN installs i ON i.id = m.install WHERE m.board = ?",
             (code,),
         )
-        return [{"id": r["id"], "handle": r["handle"], "hidden": bool(r["hidden"])} for r in rows]
+        return [{"id": r["id"], "handle": r["handle"], "hidden": bool(r["hidden"]),
+                 "account": r["account"], "picture": r["picture"], "picture_off": bool(r["picture_off"])} for r in rows]
 
     # -- days
 
@@ -324,10 +349,16 @@ class MongoStore:
 
     @staticmethod
     def as_install(doc):
-        return doc and {"id": doc["_id"], "handle": doc["handle"], "secret": doc["secret"], "hidden": bool(doc["hidden"])}
+        return doc and {
+            "id": doc["_id"], "handle": doc["handle"], "secret": doc["secret"], "hidden": bool(doc["hidden"]),
+            "account": doc.get("account"), "picture": doc.get("picture"), "picture_off": bool(doc.get("picture_off")),
+        }
 
     def install(self, install_id):
         return self.as_install(self.installs.find_one({"_id": install_id}))
+
+    def install_of_handle(self, handle):
+        return self.as_install(self.installs.find_one({"handle_key": handle.lower()}))
 
     def install_of_account(self, account):
         return self.as_install(self.installs.find_one({"account": account}))
@@ -351,11 +382,11 @@ class MongoStore:
     # -- sign-ins in progress
 
     def add_session(self, session):
-        self.sessions.insert_one({("_id" if key == "id" else key): session[key] for key in SESSION_FIELDS})
+        self.sessions.insert_one({("_id" if key == "id" else key): session.get(key) for key in SESSION_FIELDS})
 
     def session(self, session_id):
         doc = self.sessions.find_one({"_id": session_id})
-        return doc and {key: doc["_id" if key == "id" else key] for key in SESSION_FIELDS}
+        return doc and {key: doc.get("_id" if key == "id" else key) for key in SESSION_FIELDS}
 
     def update_session(self, session_id, **fields):
         self.sessions.update_one({"_id": session_id}, {"$set": fields})
@@ -368,6 +399,12 @@ class MongoStore:
 
     def set_hidden(self, install_id, hidden):
         self.installs.update_one({"_id": install_id}, {"$set": {"hidden": bool(hidden)}})
+
+    def set_picture(self, install_id, picture):
+        self.installs.update_one({"_id": install_id}, {"$set": {"picture": picture}})
+
+    def set_picture_off(self, install_id, off):
+        self.installs.update_one({"_id": install_id}, {"$set": {"picture_off": bool(off)}})
 
     def remove_install(self, install_id):
         self.installs.delete_one({"_id": install_id})
@@ -417,8 +454,10 @@ class MongoStore:
         return [m["install"] for m in self.memberships.find({"board": code}, {"install": 1})]
 
     def members(self, code):
-        found = self.installs.find({"_id": {"$in": self.member_ids(code)}}, {"handle": 1, "hidden": 1})
-        return [{"id": d["_id"], "handle": d["handle"], "hidden": bool(d["hidden"])} for d in found]
+        found = self.installs.find(
+            {"_id": {"$in": self.member_ids(code)}}, {"handle": 1, "hidden": 1, "account": 1, "picture": 1, "picture_off": 1})
+        return [{"id": d["_id"], "handle": d["handle"], "hidden": bool(d["hidden"]), "account": d.get("account"),
+                 "picture": d.get("picture"), "picture_off": bool(d.get("picture_off"))} for d in found]
 
     # -- days
 
@@ -502,14 +541,19 @@ class Google:
         self.client_id, self.client_secret, self.fetch = client_id, client_secret, fetch
 
     def authorize_url(self, state, redirect_uri):
-        # `openid` alone: who is signing in, and neither their email nor their name.
+        # `openid profile`: who is signing in, and their profile picture for the board. The profile
+        # also carries a name, which is not read; the email is not asked for.
         query = {
             "client_id": self.client_id, "redirect_uri": redirect_uri, "state": state,
-            "response_type": "code", "scope": "openid",
+            "response_type": "code", "scope": "openid profile",
         }
         return "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(query)
 
     def account(self, code, redirect_uri):
+        return self.identity(code, redirect_uri)[0]
+
+    def identity(self, code, redirect_uri):
+        """The account, and the address of its profile picture when Google gave one."""
         answer = self.fetch("https://oauth2.googleapis.com/token", {
             "client_id": self.client_id, "client_secret": self.client_secret, "code": code,
             "redirect_uri": redirect_uri, "grant_type": "authorization_code",
@@ -529,7 +573,52 @@ class Google:
             raise SignInError("Google's answer was made for another app")
         if not isinstance(subject, str) or not re.fullmatch(r"[0-9]{1,64}", subject):
             raise SignInError("Google did not say which account signed in")
-        return f"google:{subject}"
+        picture = claims.get("picture")
+        return f"google:{subject}", (picture if isinstance(picture, str) and GOOGLE_PICTURE.fullmatch(picture) else None)
+
+
+# A Google profile picture's address: their image host, nothing else. The size is asked for at the end.
+GOOGLE_PICTURE = re.compile(r"https://lh[0-9]\.googleusercontent\.com/[A-Za-z0-9_\-/=.]{10,400}")
+# Pictures are fetched small and never passed on if they are larger than this.
+MAX_PICTURE_BYTES = 300 * 1024
+PICTURE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+PICTURE_CACHE = "public, max-age=3600, s-maxage=86400"
+
+
+def picture_address(member):
+    """Where a member's profile picture lives at the provider they signed in with, or None: a
+    GitHub account's public avatar by its number, a Google account's by the address Google gave at
+    sign-in. None for someone who switched it off, hid their rank, or never signed in."""
+    if member.get("hidden") or member.get("picture_off"):
+        return None
+    account = member.get("account") or ""
+    if re.fullmatch(r"github:[0-9]{1,20}", account):
+        return f"https://avatars.githubusercontent.com/u/{account[7:]}?s=96&v=4"
+    picture = member.get("picture") or ""
+    if account.startswith("google:") and GOOGLE_PICTURE.fullmatch(picture):
+        return re.sub(r"=s[0-9]+(-c)?$", "", picture) + "=s96-c"
+    return None
+
+
+def http_image(url):
+    """A small image from a provider's image host: (content type, bytes), or None."""
+    request = urllib.request.Request(url, headers={"User-Agent": "Flurry", "Accept": "image/*"})
+    try:
+        with urllib.request.urlopen(request, timeout=6) as response:
+            kind = (response.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            data = response.read(MAX_PICTURE_BYTES + 1)
+    except (OSError, ValueError):
+        return None
+    if kind not in PICTURE_TYPES or not data or len(data) > MAX_PICTURE_BYTES:
+        return None
+    return kind, data
+
+
+class Image:
+    """A picture to send as it is."""
+
+    def __init__(self, kind, data):
+        self.kind, self.data = kind, data
 
 
 def providers_from(environment):
@@ -836,6 +925,10 @@ def board_view(store, caller, board, week, mode, metric):
             for row in view["rows"]:
                 row.update(period_detail(days.get(by_handle[row["handle"]], []), first_day, last_day, mode))
                 row["previous_rank"] = previous.get(row["handle"])
+        # Whether there is a profile picture to ask `/v1/public/avatar/<handle>` for.
+        pictured = {member["handle"] for member in members if picture_address(member)}
+        for row in view["rows"] + view["waiting"]:
+            row["picture"] = row["handle"] in pictured
         return view
 
     member, s = own
@@ -991,7 +1084,7 @@ class Service:
     request opens its own connection and runs in one transaction; with MongoDB every request
     shares one store."""
 
-    def __init__(self, address, clock=time.time, providers=None, public_url="", open_registration=True):
+    def __init__(self, address, clock=time.time, providers=None, public_url="", open_registration=True, fetch_image=http_image):
         """`providers` are the ways to sign in, by name. `public_url` is this service's own
         address as browsers reach it (`https://host`), which the providers send people back to.
         `open_registration` lets anyone take a handle without signing in: right for a server of
@@ -1001,6 +1094,7 @@ class Service:
         self.providers = providers or {}
         self.public_url = public_url.rstrip("/")
         self.open_registration = open_registration
+        self.fetch_image = fetch_image
         self.shared = MongoStore(address) if is_mongo(address) else None
         if self.shared is None:
             SqliteStore(address).close()
@@ -1064,6 +1158,10 @@ class Service:
         # The two things anyone may read: the global board, without a `you`, and its statistics.
         if segments == ["public", GLOBAL_BOARD] and method == "GET":
             return 200, self.view(store, None, self.board(store, GLOBAL_BOARD), query)
+        # And the profile picture beside a name on it, passed on from GitHub or Google so that a
+        # visitor's browser talks to this site alone and the address does not give the account away.
+        if len(segments) == 3 and segments[:2] == ["public", "avatar"] and method == "GET":
+            return self.avatar(store, segments[2])
         if segments == ["public", "stats"] and method == "GET":
             return 200, stats_view(store, self.board(store, GLOBAL_BOARD), query.get("week", [current_week()])[0])
 
@@ -1157,12 +1255,13 @@ class Service:
         if not code:
             return 400, Page("Sign-in was cancelled", f"<p>{html.escape(provider.title)} did not sign you in. You can close this tab and try again from Flurry.</p>")
         try:
-            account = provider.account(code, self.redirect_uri(name))
+            identity = getattr(provider, "identity", None)
+            account, picture = identity(code, self.redirect_uri(name)) if identity else (provider.account(code, self.redirect_uri(name)), None)
         except SignInError as error:
             print(f"flurry-boards: {name} sign-in failed: {error}", flush=True)
             return 502, Page("Sign-in did not work", f"<p>{html.escape(provider.title)} could not confirm who you are. Try again from Flurry.</p>")
         confirm = secrets.token_hex(24)
-        store.update_session(session["id"], status="authorized", account=account, confirm=confirm)
+        store.update_session(session["id"], status="authorized", account=account, confirm=confirm, picture=picture)
         return 200, Page("Is this your Mac?", (
             "<p>Flurry on your Mac is showing a code. Continue only if it is this one:</p>"
             f"<div class=\"code\">{html.escape(session['code'])}</div>"
@@ -1192,6 +1291,8 @@ class Service:
         # on a Mac this person no longer uses stops working.
         secret = secrets.token_hex(32)
         store.set_secret(install["id"], secret)
+        if session.get("picture"):
+            store.set_picture(install["id"], session["picture"])
         store.remove_session(session["id"])
         return 200, {"status": "signed_in", "install_id": install["id"], "secret": secret, "handle": install["handle"]}
 
@@ -1208,6 +1309,8 @@ class Service:
         install_id, secret = secrets.token_hex(16), secrets.token_hex(32)
         if not store.add_install(install_id, handle, secret, account=session["account"]):
             raise ApiError(409, "that handle name is taken")
+        if session.get("picture"):
+            store.set_picture(install_id, session["picture"])
         # Signing in is how a person says they want to be on the global board.
         store.add_member(GLOBAL_BOARD, install_id)
         store.remove_session(session["id"])
@@ -1226,10 +1329,24 @@ class Service:
             raise ApiError(409, "that handle name is taken")
         return 201, {"install_id": install_id, "secret": secret}
 
+    def avatar(self, store, handle):
+        member = store.install_of_handle(handle) if HANDLE.fullmatch(handle) else None
+        on_board = member is not None and any(b["code"] == GLOBAL_BOARD for b in store.boards_of(member["id"]))
+        address = picture_address(member) if on_board else None
+        found = self.fetch_image(address) if address else None
+        if found is None:
+            raise ApiError(404, "no picture")
+        return 200, Image(*found)
+
     def me(self, store, caller):
-        return 200, {"handle": caller["handle"], "hidden": caller["hidden"], "boards": store.boards_of(caller["id"])}
+        return 200, {"handle": caller["handle"], "hidden": caller["hidden"], "picture": not caller["picture_off"],
+                     "boards": store.boards_of(caller["id"])}
 
     def set_hidden(self, store, caller, body):
+        # The same request switches the profile picture on the board on or off.
+        if isinstance(body, dict) and set(body) == {"picture"} and isinstance(body["picture"], bool):
+            store.set_picture_off(caller["id"], not body["picture"])
+            return 200, {"picture": body["picture"]}
         if not isinstance(body, dict) or set(body) != {"hidden"} or not isinstance(body["hidden"], bool):
             raise ApiError(400, "body must be {\"hidden\": true or false}")
         store.set_hidden(caller["id"], body["hidden"])
@@ -1398,6 +1515,8 @@ def make_handler(service, serve_page=True):
                 self.end_headers()
             elif isinstance(payload, Page):
                 self.send(status, payload.html.encode(), "text/html; charset=utf-8", "no-store")
+            elif isinstance(payload, Image):
+                self.send(status, payload.data, payload.kind, PICTURE_CACHE)
             else:
                 self.send(status, json.dumps(payload, separators=(",", ":")).encode(), "application/json", cache)
 

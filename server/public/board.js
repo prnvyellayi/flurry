@@ -68,6 +68,28 @@
     box.style.minHeight = "";
   }
 
+  // The profile picture beside a name: the person's GitHub or Google picture, passed on by this site,
+  // over a tile with their initial in one of the site's own colours, which shows until the picture
+  // loads and stays when there is none.
+  function avatar(row, size) {
+    var name = String(row.handle), sum = 0;
+    for (var i = 0; i < name.length; i++) sum = (sum * 31 + name.charCodeAt(i)) % 997;
+    var box = make("span", "av t" + (sum % 5) + (size ? " " + size : ""));
+    box.setAttribute("aria-hidden", "true");
+    box.appendChild(make("b", "", name.charAt(0).toUpperCase()));
+    if (row.picture) {
+      var img = document.createElement("img");
+      img.alt = "";
+      img.decoding = "async";
+      img.loading = "lazy";
+      img.addEventListener("load", function () { box.classList.add("has"); });
+      img.addEventListener("error", function () { if (img.parentNode) img.parentNode.removeChild(img); });
+      img.src = "/v1/public/avatar/" + encodeURIComponent(name);
+      box.appendChild(img);
+    }
+    return box;
+  }
+
   function isYou(row) { return you !== "" && String(row.handle).toLowerCase() === you; }
   // The figure shown beside the one the board is ranked by: accuracy, or speed when accuracy ranks it.
   function second(row) {
@@ -89,7 +111,7 @@
   function movement(row) {
     var cell = make("td", "num mv");
     if (row.previous_rank === undefined) return cell;
-    if (row.previous_rank === null) { cell.textContent = "new"; return cell; }
+    if (row.previous_rank === null) { cell.appendChild(make("span", "newchip", "new")); return cell; }
     var by = row.previous_rank - row.rank;
     if (by === 0) { cell.textContent = "—"; cell.appendChild(make("span", "sr", " no change")); return cell; }
     cell.className += by > 0 ? " up" : " down";
@@ -114,7 +136,8 @@
       top.appendChild(cap);
       li.appendChild(top);
       var who = make("p", "who");
-      who.textContent = row.handle;
+      who.appendChild(avatar(row, "l"));
+      who.appendChild(make("span", "", row.handle));
       if (isYou(row)) who.appendChild(make("span", "youmark", "← you"));
       li.appendChild(who);
       var val = make("p", "val");
@@ -129,6 +152,7 @@
     return section;
   }
 
+  var allBest = 0;
   function table(rows) {
     var section = make("section");
     section.setAttribute("aria-label", "Ranks below third");
@@ -154,12 +178,19 @@
     });
     t.appendChild(make("thead")).appendChild(head);
     var body = make("tbody");
+    // Each row carries a thin line as long as its figure is to the best one on the page.
+    var best = Math.max.apply(null, rows.map(function (r) { return Number(r.value) || 0; }).concat([allBest]));
     rows.forEach(function (row) {
       var tr = make("tr", isYou(row) ? "you" : "");
+      tr.style.setProperty("--p", best > 0 ? Math.max(2, Math.round(100 * row.value / best)) + "%" : "0%");
       tr.appendChild(make("td", "rk", two(row.rank)));
-      var who = make("th", "", row.handle);
+      var who = make("th", "");
+      var inner = make("span", "wname");
+      inner.appendChild(avatar(row));
+      inner.appendChild(make("span", "", row.handle));
+      if (isYou(row)) inner.appendChild(make("span", "youmark", "← you"));
+      who.appendChild(inner);
       who.scope = "row";
-      if (isYou(row)) who.appendChild(make("span", "youmark", "← you"));
       tr.appendChild(who);
       if (showDays) {
         var days = make("td", "dy");
@@ -167,7 +198,12 @@
         tr.appendChild(days);
       }
       tr.appendChild(make("td", "num act", mins(row.active_minutes) + " min"));
-      if (otherHead) { var other = second(row); tr.appendChild(make("td", "num act", other ? other.text.replace(" wpm", "") : "–")); }
+      if (otherHead) {
+        var other = second(row), cell = make("td", "num act");
+        var chip = make("span", "chip" + (state.metric !== "accuracy" && typeof row.accuracy === "number" ? (row.accuracy >= 0.95 ? " hi" : row.accuracy < 0.88 ? " lo" : "") : ""), other ? other.text.replace(" wpm", "") : "–");
+        cell.appendChild(chip);
+        tr.appendChild(cell);
+      }
       var val = make("td", "num val", figure(state.metric, row.value));
       if (state.metric === "speed") val.appendChild(make("small", "", "wpm"));
       tr.appendChild(val);
@@ -193,7 +229,10 @@
     waiting.forEach(function (row) {
       var item = make("div");
       var line = make("p");
-      line.appendChild(make("span", "", row.handle));
+      var name = make("span", "wname");
+      name.appendChild(avatar(row, "s"));
+      name.appendChild(make("span", "", row.handle));
+      line.appendChild(name);
       var active = Number(row.active_minutes);
       line.appendChild(make("span", "", active < minimum ? mins(active) + " / " + minimum + " min" : mins(active) + " min, no figure"));
       item.appendChild(line);
@@ -228,6 +267,7 @@
         detail + (isCurrent ? " Be the first." : ""), link));
     }
     var parts = [];
+    allBest = rows.length ? Number(rows[0].value) || 0 : 0;
     if (rows.length) {
       parts.push(podium(rows));
       var rest = rows.slice(3);

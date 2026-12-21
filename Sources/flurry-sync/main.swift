@@ -23,6 +23,7 @@ flurry-sync: opt-in leaderboards. Sends daily aggregates only; never what you ty
   flurry-sync push               Send the last \(Boards.pushDays) days
   flurry-sync ranks              Fetch rankings, print them, and save them for the dashboard
   flurry-sync hide on|off        Hide your rank on every board, or show it again
+  flurry-sync picture on|off     Show your GitHub or Google profile picture on the board, or not
   flurry-sync delete-me          Delete everything you sent, and your handle name
   flurry-sync update check       Ask the website's latest.json whether a newer Flurry exists
   flurry-sync update fetch       Download and unpack the checked update, verified against its SHA-256
@@ -387,6 +388,15 @@ func hide(_ text: String) throws {
         : "Your rank is shown again.")
 }
 
+func picture(_ text: String) throws {
+    guard text == "on" || text == "off" else { throw SyncError(message: "Use `picture on` or `picture off`.") }
+    let shown = text == "on"
+    try registeredClient().send("PUT", "/v1/me", body: try jsonBody(["picture": shown]))
+    print(shown
+        ? "Your GitHub or Google profile picture is shown beside your handle name on the board."
+        : "Your profile picture is off the board. Your rank stays.")
+}
+
 func deleteMe() throws {
     let saved = try credentials()
     if saved.isRegistered {
@@ -428,6 +438,7 @@ do {
     case "push": exit(try push())
     case "ranks": try ranks()
     case "hide": try hide(try oneArgument("on or off"))
+    case "picture": try picture(try oneArgument("on or off"))
     case "delete-me": try deleteMe()
     case "update":
         switch try oneArgument("check or fetch") {

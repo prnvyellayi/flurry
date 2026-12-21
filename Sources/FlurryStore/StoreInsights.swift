@@ -10,7 +10,7 @@ extension Store {
 
     /// Totals per day and mode, with each mode resolved through the person's rules. A mode that
     /// no longer exists is treated as sentences, as it is everywhere else.
-    private func days(in range: DayRange, rules: ModeRules) throws -> [(day: String, mode: Mode, totals: Totals)] {
+    func days(in range: DayRange, rules: ModeRules) throws -> [(day: String, mode: Mode, totals: Totals)] {
         try totalsByDayAndMode(in: range).map {
             (day: $0.day, mode: rules.mode(id: $0.modeID) ?? Mode(id: $0.modeID, name: $0.modeID, wordRule: .dictionary), totals: $0.totals)
         }

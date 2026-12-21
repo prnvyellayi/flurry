@@ -8,7 +8,7 @@ import FlurryStore
 func boardCommand() throws -> Int32 {
     let subcommand = arguments.isEmpty ? "ranks" : arguments.removeFirst()
     if subcommand == "notify" { return try boardNotifyCommand() }
-    let known = ["notify", "ranks", "signin", "handle", "server", "register", "create", "join", "leave", "preview", "push", "hide", "delete-me"]
+    let known = ["notify", "ranks", "signin", "handle", "server", "register", "create", "join", "leave", "preview", "push", "hide", "picture", "delete-me"]
     guard known.contains(subcommand) else {
         throw CLIError(message: "Unknown board command \"\(subcommand)\". Use one of: \(known.joined(separator: ", ")).", code: 2)
     }

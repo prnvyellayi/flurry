@@ -47,6 +47,10 @@ public final class DashboardModel: ObservableObject {
     @Published public private(set) var weeklyReport: WeeklyReport?
     /// The shareable card for that same week.
     @Published public private(set) var shareCard: ShareCard?
+    /// Where typing is slipping, over the last 7 days against the 7 before, whatever the period and filter.
+    @Published public private(set) var improvements: [Improvement] = []
+    /// Days with typing in the last 14: below `Improvements.minimumDaysWithData` there is too little to compare.
+    @Published public private(set) var improvementDays = 0
     /// Time in the period when another app's secure input hid the keys, per holding app, longest first.
     @Published public private(set) var blindByHolder: [(holder: String, seconds: Double)] = []
     /// Typing per keyboard and layout in the period, whatever the mode filter.
@@ -112,6 +116,7 @@ public final class DashboardModel: ObservableObject {
             goal = try store.goalStatus(settings: settings, now: now())
             weeklyReport = try store.weeklyReport(settings: settings, now: now())
             shareCard = try store.shareCard(settings: settings, now: now())
+            try reloadImprovements()
 
             inventory = try store.inventory()
             samples = Dictionary(uniqueKeysWithValues: try inventory.map { ($0.table, try store.sample(table: $0.table, limit: 6)) })
@@ -129,9 +134,15 @@ public final class DashboardModel: ObservableObject {
             Store.notifySettingsChanged()
             // The goal card follows the setting at once.
             goal = try store.goalStatus(settings: settings, now: now())
+            try reloadImprovements()
         } catch {
             errorMessage = "Could not save settings: \(error)"
         }
+    }
+
+    private func reloadImprovements() throws {
+        improvements = try store.improvements(settings: settings, now: now())
+        improvementDays = try store.improvementDaysWithData(now: now())
     }
 
     /// Reads the agent's state again, for what it reports after a settings change.

@@ -289,7 +289,7 @@ func renderAll(databasePath: String, outputDirectory: String) throws {
     }
     try writeDemoBoards(beside: store.url)
     let heights: [DashboardSection: CGFloat] = [.overview: 2060, .keyboard: 1100, .bigrams: 700, .apps: 860, .boards: 900, .store: 1800]
-    for section in DashboardSection.allCases where section != .practice {
+    for section in DashboardSection.allCases where section != .practice && section != .improve {
         let model = DashboardModel(store: store)
         model.period = section == .overview ? .week : .month
         let name = section.rawValue.lowercased().replacingOccurrences(of: " ", with: "-").replacingOccurrences(of: "&", with: "and")
@@ -370,6 +370,7 @@ func renderAll(databasePath: String, outputDirectory: String) throws {
     try render(OnboardingView(permissionGranted: false, onContinue: {}, onQuit: {}), size: NSSize(width: 560, height: 470),
                to: output.appendingPathComponent("onboarding.png"))
     try renderWidgets(store: store, output: output)
+    try renderImprove(besideDatabase: databasePath, output: output)
 }
 
 // MARK: - Dashboard memory

@@ -179,7 +179,7 @@ public struct BoardsView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(.secondary)
                 SignInControls(model: model).padding(.top, 4)
-                Text("Signing in puts you on the global board under a handle name you pick, sends your last \(Boards.pushDays) days of totals and keeps them up to date hourly. Flurry learns your account's number at GitHub or Google and nothing else: no email, no name. `flurry board preview` in Terminal prints exactly what is sent, and sends nothing.")
+                Text("Signing in puts you on the global board under a handle name you pick, sends your last \(Boards.pushDays) days of totals and keeps them up to date hourly. Flurry learns your account's number at GitHub or Google and shows that account's profile picture beside your handle name (`flurry board picture off` removes it). No email, no name. `flurry board preview` in Terminal prints exactly what is sent, and sends nothing.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

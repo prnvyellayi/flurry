@@ -468,7 +468,7 @@ class PublicBoard(BoardsTestCase):
         self.assertEqual([(r["rank"], r["handle"], r["value"]) for r in view["rows"]], [(1, "bob", 80.0), (2, "ada", 70.0)])
         self.assertEqual(view["ranked"], 2)
         for row in view["rows"]:
-            self.assertEqual(set(row), {"rank", "handle", "value", "active_minutes", "days", "speed", "accuracy", "previous_rank"})
+            self.assertEqual(set(row), {"rank", "handle", "value", "active_minutes", "days", "speed", "accuracy", "previous_rank", "picture"})
 
     def test_a_week_shows_days_typed_both_figures_and_last_weeks_rank(self):
         ada, bob, cy = self.member("ada"), self.member("bob"), self.member("cyd")
@@ -508,7 +508,7 @@ class PublicBoard(BoardsTestCase):
             self.refused(self.public(bad), 400)
         # All time has no week to draw: the rows stay as they were.
         for row in self.ok(self.public("?week=all"))["rows"]:
-            self.assertEqual(set(row), {"rank", "handle", "value", "active_minutes"})
+            self.assertEqual(set(row), {"rank", "handle", "value", "active_minutes", "picture"})
         # A hidden member's days are in no row.
         self.ok(bob.call("PUT", "/v1/me", {"hidden": True}))
         self.assertNotIn("bob", [r["handle"] for r in self.ok(self.public())["rows"]])
@@ -522,7 +522,7 @@ class PublicBoard(BoardsTestCase):
         self.assertEqual(view["rows"], [])
         # Bob is on the board with too little typing to rank: listed as waiting, with no figure.
         # Ada, hidden, is in neither list.
-        self.assertEqual(view["waiting"], [{"handle": "bob", "active_minutes": 0.8}])
+        self.assertEqual(view["waiting"], [{"handle": "bob", "active_minutes": 0.8, "picture": False}])
 
     def test_everyone_not_hidden_is_listed_ranked_or_waiting(self):
         ada, bob, cy, dee = self.member("ada"), self.member("bob"), self.member("cyd"), self.member("dee")
@@ -533,7 +533,8 @@ class PublicBoard(BoardsTestCase):
         self.assertEqual([r["handle"] for r in view["rows"]], ["ada"])
         # Most typing first; dee has sent nothing yet and still shows, at zero.
         self.assertEqual(view["waiting"], [
-            {"handle": "cyd", "active_minutes": 0.8}, {"handle": "bob", "active_minutes": 0.4}, {"handle": "dee", "active_minutes": 0},
+            {"handle": "cyd", "active_minutes": 0.8, "picture": False}, {"handle": "bob", "active_minutes": 0.4, "picture": False},
+            {"handle": "dee", "active_minutes": 0, "picture": False},
         ])
 
     def test_mode_metric_and_week_are_checked(self):
@@ -736,6 +737,11 @@ class FakeProvider:
             raise kb.SignInError("bad code")
         return f"{self.name}:{code[4:]}"
 
+    def identity(self, code, redirect_uri):
+        # As the real ones: GitHub's picture comes from the account number, Google's from the sign-in.
+        account = self.account(code, redirect_uri)
+        return account, (f"https://lh3.googleusercontent.com/a/photo-of-{code[4:]}xxxx" if self.name == "google" else None)
+
 
 class SigningIn(BoardsTestCase):
     def setUp(self):
@@ -767,6 +773,43 @@ class SigningIn(BoardsTestCase):
 
     def poll(self, session):
         return self.call("GET", f"/v1/auth/sessions/{session['session']}", token=session["token"])
+
+    def test_the_board_passes_on_profile_pictures_and_they_can_be_switched_off(self):
+        asked = []
+        def fetch(url):
+            asked.append(url)
+            return ("image/png", b"PNG-bytes") if "broken" not in url else None
+        self.service.fetch_image = fetch
+        ada = self.sign_in("ada", account="41", provider="github")
+        gus = self.sign_in("gus", account="52", provider="google")
+        public = lambda path: self.service.handle("GET", path, {}, b"")
+
+        status, image = public("/v1/public/avatar/ada")
+        self.assertEqual((status, image.kind, image.data), (200, "image/png", b"PNG-bytes"))
+        self.assertEqual(asked[-1], "https://avatars.githubusercontent.com/u/41?s=96&v=4")
+        status, image = public("/v1/public/avatar/GUS")   # a handle name, whatever its case
+        self.assertEqual(status, 200)
+        self.assertEqual(asked[-1], "https://lh3.googleusercontent.com/a/photo-of-52xxxx=s96-c")
+        rows = self.ok(public("/v1/public/global"))["waiting"]
+        self.assertEqual({r["handle"]: r["picture"] for r in rows}, {"ada": True, "gus": True})
+
+        # Nobody by that name, or a name that is not one: nothing, and nothing is fetched.
+        before = len(asked)
+        for path in ("/v1/public/avatar/nobody", "/v1/public/avatar/a%20b", "/v1/public/avatar/x"):
+            self.assertEqual(public(path)[0], 404)
+        self.assertEqual(len(asked), before)
+
+        # Switched off, it is gone from the rows and from the address; a hidden rank hides it too.
+        self.assertEqual(self.ok(ada.call("PUT", "/v1/me", {"picture": False})), {"picture": False})
+        self.assertEqual(public("/v1/public/avatar/ada")[0], 404)
+        self.assertFalse(self.ok(ada.call("GET", "/v1/me"))["picture"])
+        rows = self.ok(public("/v1/public/global"))["waiting"]
+        self.assertEqual({r["handle"]: r["picture"] for r in rows}, {"ada": False, "gus": True})
+        self.ok(ada.call("PUT", "/v1/me", {"picture": True}))
+        self.assertEqual(public("/v1/public/avatar/ada")[0], 200)
+        self.ok(gus.call("PUT", "/v1/me", {"hidden": True}))
+        self.assertEqual(public("/v1/public/avatar/gus")[0], 404)
+        self.refused(ada.call("PUT", "/v1/me", {"picture": "yes"}), 400)
 
     def sign_in(self, handle, account="7", provider="github"):
         session = self.start(provider)
@@ -890,14 +933,21 @@ class Providers(unittest.TestCase):
         with self.assertRaises(kb.SignInError):
             kb.GitHub("cid", "secret", lambda *a, **k: {"error": "bad_verification_code"}).account("code", "u")
 
-    def test_google_asks_for_openid_only_and_checks_who_the_token_is_for(self):
+    def test_google_asks_for_the_profile_and_checks_who_the_token_is_for(self):
         def token(claims):
             body = kb.base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
             return {"id_token": f"h.{body}.s"}
 
         good = {"iss": "https://accounts.google.com", "aud": "cid", "sub": "1234567890", "email": "ada@example.org"}
         self.assertEqual(kb.Google("cid", "secret", lambda *a, **k: token(good)).account("code", "u"), "google:1234567890")
-        self.assertIn("scope=openid&", kb.Google("cid", "secret").authorize_url("s", "https://b/cb") + "&")
+        self.assertIn("scope=openid+profile&", kb.Google("cid", "secret").authorize_url("s", "https://b/cb") + "&")
+        # The picture's address is kept only when it is on Google's image host; the name and email never are.
+        photo = "https://lh3.googleusercontent.com/a/ACg8ocJx_abc-DEF=s96-c"
+        with_photo = {**good, "name": "Ada L", "picture": photo}
+        self.assertEqual(kb.Google("cid", "secret", lambda *a, **k: token(with_photo)).identity("code", "u"), ("google:1234567890", photo))
+        elsewhere = {**good, "picture": "https://evil.example/a.png"}
+        self.assertEqual(kb.Google("cid", "secret", lambda *a, **k: token(elsewhere)).identity("code", "u"), ("google:1234567890", None))
+        self.assertEqual(kb.Google("cid", "secret", lambda *a, **k: token(good)).identity("code", "u"), ("google:1234567890", None))
         for bad in ({**good, "aud": "other"}, {**good, "iss": "https://evil.example"}, {**good, "sub": "x y"}):
             with self.assertRaises(kb.SignInError):
                 kb.Google("cid", "secret", lambda *a, **k: token(bad)).account("code", "u")
@@ -943,7 +993,7 @@ class OverHTTP(unittest.TestCase):
             "X-Flurry-Install": credentials["install_id"], "X-Flurry-Timestamp": timestamp,
             "X-Flurry-Signature": kb.sign(credentials["secret"], "GET", path, timestamp, b""),
         }
-        self.assertEqual(self.request("GET", path, headers=headers), (200, {"handle": "ada", "hidden": False, "boards": []}))
+        self.assertEqual(self.request("GET", path, headers=headers), (200, {"handle": "ada", "hidden": False, "picture": True, "boards": []}))
         headers["X-Flurry-Signature"] = "0" * 64
         self.assertEqual(self.request("GET", path, headers=headers)[0], 401)
 

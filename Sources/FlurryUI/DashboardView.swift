@@ -6,6 +6,7 @@ import SwiftUI
 
 public enum DashboardSection: String, CaseIterable, Identifiable {
     case overview = "Overview"
+    case improve = "Improve"
     case keyboard = "Keyboard"
     case bigrams = "Letter pairs"
     case practice = "Practice"
@@ -17,6 +18,7 @@ public enum DashboardSection: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .overview: return "gauge.with.dots.needle.50percent"
+        case .improve: return "lightbulb"
         case .keyboard: return "keyboard"
         case .bigrams: return "character.textbox"
         case .practice: return "figure.strengthtraining.traditional"
@@ -103,7 +105,8 @@ public struct DashboardView: View {
 
     @ViewBuilder private var content: some View {
         switch section {
-        case .overview: OverviewView(model: model)
+        case .overview: OverviewView(model: model, open: { section = $0 })
+        case .improve: ImproveView(model: model, open: { section = $0 })
         case .keyboard: KeyboardView(model: model)
         case .bigrams: BigramsView(model: model)
         case .practice: PracticeView(model: model, session: practice)
@@ -240,6 +243,8 @@ struct EmptyNote: View {
 
 struct OverviewView: View {
     @ObservedObject var model: DashboardModel
+    /// Takes the person to another section of the dashboard.
+    var open: (DashboardSection) -> Void = { _ in }
 
     private var rhythmLabel: String {
         guard let cv = model.totals.rhythmCV else { return "–" }
@@ -264,6 +269,7 @@ struct OverviewView: View {
         let t = model.totals
         VStack(alignment: .leading, spacing: 16) {
             SectionHeader(title: "Overview", model: model)
+            ImproveButton(count: model.improvements.count) { open(.improve) }
 
             if let blindNote, t.isEmpty {
                 Label(blindNote, systemImage: "eye.slash").font(.callout).foregroundStyle(Brand.muted)

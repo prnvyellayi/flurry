@@ -80,7 +80,7 @@ public enum HelpScreen {
             ("flurry today|week --all-macs", "Add your other Macs' totals from the sync folder, listed per Mac"),
         ]),
         ("Leaderboards", [
-            ("flurry board [server <url>|register <handle>|create <name>|join <code>|leave <code>|preview|push|hide on|off|notify on|off|delete-me]",
+            ("flurry board [server <url>|register <handle>|create <name>|join <code>|leave <code>|preview|push|hide on|off|picture on|off|notify on|off|delete-me]",
              "Opt-in leaderboards; with no argument, show your rankings"),
         ]),
         ("Housekeeping", [
