@@ -250,7 +250,7 @@ flurry board delete-me                       # removes handle, memberships and d
   rhythm figure per day and mode (the spread of the gaps between keys) for the macro check. A
   custom mode is sent as `other`, so its name stays on the Mac. Days are sent only while you are on
   a board.
-- Ranking: weeks run Monday to Sunday, with an all-time view; 5 active minutes in the week and
+- Ranking: weeks run Monday to Sunday, with an all-time view; 1 active minute in the period and
   mode to be ranked. Speed is the median of daily median-burst WPM weighted by burst count,
   accuracy is weighted by active minutes, consistency is days on goal. A day over 220 net WPM, or
   with a rhythm figure under 0.05 (or none) across 30 active minutes or more, is kept but unranked.
@@ -288,9 +288,9 @@ boards have no public address.
   `/v1/public/stats`: anonymous totals (typists, clean words, active time, bursts, days on goal,
   time and average speed per kind of typing, active minutes per weekday), and seven awards
   (Marathoner, Wordsmith, Sharpshooter, Sprinter, Metronome, Regular, All-rounder), each with its
-  winner's handle and the winning figure. An award needs 5 active minutes in the period. Hidden
+  winner's handle and the winning figure. An award needs 1 active minute in the period. Hidden
   members are left out of the totals and the awards, as are days marked as machine-typed. Members
-  under 5 active minutes are in the totals but cannot win. It uses only the figures already listed
+  under 1 active minute are in the totals but cannot win. It uses only the figures already listed
   under "What is sent"; nothing new is stored or sent.
 
 Signing in needs `--public-url` (or `FLURRY_PUBLIC_URL`) and, per provider, `GITHUB_CLIENT_ID` and

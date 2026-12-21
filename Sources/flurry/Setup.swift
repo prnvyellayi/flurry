@@ -488,7 +488,7 @@ func setupSummary() {
     ]
     print("\nDone. Click the Flurry item in the menu bar, or run `flurry today`.")
     print("The global board: \(board)/board")
-    print(signedInAs.map { "You are on it as \($0). A rank shows once you have \(Boards.minimumActiveMinutes) active minutes in the week." }
+    print(signedInAs.map { "You are on it as \($0). A rank shows once you have \(Boards.minimumActiveText) in the week." }
           ?? "You are not signed in, so you are not on it yet: flurry board signin")
     print("\nCommands:")
     for (command, what) in commands { print("  \(command.padding(toLength: 22, withPad: " ", startingAt: 0))\(what)") }

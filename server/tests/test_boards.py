@@ -315,17 +315,17 @@ class Ranking(BoardsTestCase):
         self.assertTrue(view["you"]["ranked"])
         self.assertIsNone(view["you"]["reason"])
 
-    def test_needs_5_active_minutes_in_the_week_and_mode(self):
+    def test_needs_1_active_minute_in_the_week_and_mode(self):
         ada = self.member("ada")
-        self.ok(self.put(ada, "2026-12-07", prose=mode(minutes=4)))
+        self.ok(self.put(ada, "2026-12-07", prose=mode(minutes=0.8)))
         view = self.view(ada)
         self.assertEqual(view["rows"], [])
         self.assertFalse(view["you"]["ranked"])
-        self.assertIn("4 of the 5", view["you"]["reason"])
+        self.assertIn("0.8 of the 1 active minute needed", view["you"]["reason"])
         self.assertEqual(view["you"]["value"], 62.0)
         self.ok(self.put(ada, "2026-12-08", coding=mode(minutes=1)))
         self.assertEqual(len(self.view(ada)["rows"]), 1)
-        # In prose alone the 5 minutes are not there.
+        # In prose alone the minute is not there.
         self.assertEqual(self.view(ada, mode="prose")["rows"], [])
         self.assertEqual(self.view(ada, mode="coding")["you"]["active_minutes"], 1.0)
 
@@ -464,7 +464,7 @@ class PublicBoard(BoardsTestCase):
         view = self.ok(self.public())
         self.assertEqual(set(view), {"board", "week", "mode", "metric", "notice", "rows", "ranked", "waiting", "minimum_active_minutes"})
         self.assertEqual(view["waiting"], [])
-        self.assertEqual(view["minimum_active_minutes"], 5)
+        self.assertEqual(view["minimum_active_minutes"], 1)
         self.assertEqual([(r["rank"], r["handle"], r["value"]) for r in view["rows"]], [(1, "bob", 80.0), (2, "ada", 70.0)])
         self.assertEqual(view["ranked"], 2)
         for row in view["rows"]:
@@ -516,24 +516,24 @@ class PublicBoard(BoardsTestCase):
     def test_hidden_members_and_short_weeks_are_not_shown(self):
         ada, bob = self.member("ada"), self.member("bob")
         self.ok(self.put(ada, "2026-12-07", prose=mode(minutes=130)))
-        self.ok(self.put(bob, "2026-12-07", prose=mode(minutes=4)))
+        self.ok(self.put(bob, "2026-12-07", prose=mode(minutes=0.8)))
         self.ok(ada.call("PUT", "/v1/me", {"hidden": True}))
         view = self.ok(self.public())
         self.assertEqual(view["rows"], [])
         # Bob is on the board with too little typing to rank: listed as waiting, with no figure.
         # Ada, hidden, is in neither list.
-        self.assertEqual(view["waiting"], [{"handle": "bob", "active_minutes": 4.0}])
+        self.assertEqual(view["waiting"], [{"handle": "bob", "active_minutes": 0.8}])
 
     def test_everyone_not_hidden_is_listed_ranked_or_waiting(self):
         ada, bob, cy, dee = self.member("ada"), self.member("bob"), self.member("cyd"), self.member("dee")
         self.ok(self.put(ada, "2026-12-07", prose=mode(minutes=30)))
-        self.ok(self.put(bob, "2026-12-07", prose=mode(minutes=2)))
-        self.ok(self.put(cy, "2026-12-07", prose=mode(minutes=4)))
+        self.ok(self.put(bob, "2026-12-07", prose=mode(minutes=0.4)))
+        self.ok(self.put(cy, "2026-12-07", prose=mode(minutes=0.8)))
         view = self.ok(self.public())
         self.assertEqual([r["handle"] for r in view["rows"]], ["ada"])
         # Most typing first; dee has sent nothing yet and still shows, at zero.
         self.assertEqual(view["waiting"], [
-            {"handle": "cyd", "active_minutes": 4.0}, {"handle": "bob", "active_minutes": 2.0}, {"handle": "dee", "active_minutes": 0},
+            {"handle": "cyd", "active_minutes": 0.8}, {"handle": "bob", "active_minutes": 0.4}, {"handle": "dee", "active_minutes": 0},
         ])
 
     def test_mode_metric_and_week_are_checked(self):
@@ -612,7 +612,7 @@ class Stats(BoardsTestCase):
         for day in ("2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"):
             self.ok(self.put(people["daily"], day, True, prose=f(minutes=10)))
         self.ok(self.put(people["multi"], "2026-12-07", False, prose=f(minutes=20), chat=f(minutes=10),
-                         browser=f(minutes=5), coding=f(minutes=4.9)))
+                         browser=f(minutes=1), coding=f(minutes=0.9)))
         view = self.ok(self.stats())
         self.assertEqual(self.awards(view), {
             "marathoner": ("mara", 210.0), "wordsmith": ("wordy", 5000), "sharpshooter": ("sharp", 99.0),
@@ -656,16 +656,16 @@ class Stats(BoardsTestCase):
         self.ok(ghost.call("PUT", "/v1/me", {"hidden": False}))
         self.assertEqual(self.ok(self.stats())["totals"]["clean_words"], 100 + 99999)
 
-    def test_under_5_minutes_is_counted_in_the_totals_but_wins_nothing(self):
+    def test_under_1_minute_is_counted_in_the_totals_but_wins_nothing(self):
         f = self.figures
         ada, tiny = self.member("ada"), self.member("tiny")
-        self.ok(self.put(ada, "2026-12-07", False, prose=f(minutes=5, words=10)))
-        self.ok(self.put(tiny, "2026-12-07", True, prose=f(minutes=4.9, words=5000, accuracy=1.0, median=300, rhythm=0.06)))
+        self.ok(self.put(ada, "2026-12-07", False, prose=f(minutes=1, words=10)))
+        self.ok(self.put(tiny, "2026-12-07", True, prose=f(minutes=0.9, words=5000, accuracy=1.0, median=300, rhythm=0.06)))
         view = self.ok(self.stats())
         self.assertEqual(view["typists"], 2)
         self.assertEqual(view["totals"]["clean_words"], 5010)
         self.assertEqual(view["totals"]["days_on_goal"], 1)
-        self.assertEqual(view["totals"]["active_minutes"], 9.9)
+        self.assertEqual(view["totals"]["active_minutes"], 1.9)
         self.assertEqual(view["awards"][0]["handle"], "ada")
         self.assertEqual({a["handle"] for a in view["awards"]}, {"ada"})
         self.assertEqual(self.awards(view)["wordsmith"], ("ada", 10))
@@ -985,7 +985,7 @@ class PageAndCaching(OverHTTP):
         status, headers, body = self.raw("/board")
         self.assertEqual(status, 200)
         self.assertTrue(headers["Content-Type"].startswith("text/html"))
-        self.assertIn(b"<title>Flurry \xc2\xb7 This week's board</title>", body)
+        self.assertIn(b"<title>Flurry \xc2\xb7 This month's board</title>", body)
         self.assertIn(b'href="/stats"', body)     # the stats page is linked from the board
         self.assertIn("/v1/public/global", self.raw("/board.js")[2].decode())
         self.assertEqual(self.raw("/board/")[0], 404)

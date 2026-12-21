@@ -252,7 +252,7 @@ public struct BoardsView: View {
                 if let view = board.view(week: allTime ? "all" : cache.week, mode: mode, metric: metric) {
                     Text(metricNote).font(.caption).foregroundStyle(.secondary)
                     if view.rows.isEmpty {
-                        EmptyNote(text: "Nobody is ranked here yet. It takes \(Boards.minimumActiveMinutes) active minutes in the \(allTime ? "period" : "week") and mode.")
+                        EmptyNote(text: "Nobody is ranked here yet. It takes \(Boards.minimumActiveText) in the \(allTime ? "period" : "week") and mode.")
                     }
                     ForEach(Array(view.rows.enumerated()), id: \.offset) { _, row in
                         RankRow(rank: String(row.rank), handle: row.handle, value: formatted(row.value),

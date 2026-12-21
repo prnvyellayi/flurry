@@ -50,7 +50,9 @@ GLOBAL_BOARD = "global"
 MAX_BODY_BYTES = 8 * 1024
 MAX_CLOCK_SKEW_SECONDS = 300
 # Active minutes a member needs in the period (a day, a week, a month or all time) to be ranked.
-MIN_ACTIVE_MINUTES = 5
+MIN_ACTIVE_MINUTES = 1
+# The same, in words: "1 active minute", "5 active minutes".
+MIN_ACTIVE_TEXT = f"{MIN_ACTIVE_MINUTES} active minute" + ("" if MIN_ACTIVE_MINUTES == 1 else "s")
 # A board answer lists at most this many rows; the caller's own figure is always in `you`.
 MAX_ROWS = 100
 # A day is unranked above this net speed, or when the rhythm figure (the coefficient of variation
@@ -740,7 +742,7 @@ def standing(days, mode, metric):
 
     reason = None
     if active < MIN_ACTIVE_MINUTES:
-        reason = f"{active:g} of the {MIN_ACTIVE_MINUTES} active minutes needed"
+        reason = f"{active:g} of the {MIN_ACTIVE_TEXT} needed"
         if unranked_days:
             reason += f"; {unranked_days} day(s) left out by the plausibility check"
     elif value is None:
@@ -869,7 +871,7 @@ AWARDS = (
     ("sprinter", "Sprinter", "Highest median burst speed on a single day {span}, in sentences", "wpm"),
     ("metronome", "Metronome", "Least variation in the gaps between keystrokes {span}, weighted by active minutes", "% variation"),
     ("regular", "Regular", "Most days on their daily goal {span}", "days"),
-    ("polyglot", "All-rounder", f"Most kinds of typing with at least {MIN_ACTIVE_MINUTES} active minutes each {{span}}", "modes"),
+    ("polyglot", "All-rounder", f"Most kinds of typing with at least {MIN_ACTIVE_TEXT} each {{span}}", "modes"),
 )
 
 

@@ -29,7 +29,8 @@
     return new Intl.DateTimeFormat(undefined, options).format(new Date(at));
   }
   var now = Date.now();
-  var state = { metric: "speed", mode: "all", period: "week", at: startOf("week", now) };
+  // The month is the board people land on; the day and the week are a click away.
+  var state = { metric: "speed", mode: "all", period: "month", at: startOf("month", now) };
   function current() { return startOf(state.period, now); }
   var words = {
     day: { noun: "day", here: "today", this_: "Today's board. ", last: "Yesterday's board. ", that: "that day" },
@@ -182,7 +183,7 @@
   function waitingCard(waiting, minimum) {
     var card = make("section", "waitcard");
     card.setAttribute("aria-label", "Not ranked yet");
-    card.appendChild(make("p", "eyebrow", "// not ranked yet · under " + minimum + " active minutes" +
+    card.appendChild(make("p", "eyebrow", "// not ranked yet · under " + minimum + " active minute" + (minimum === 1 ? "" : "s") +
       (state.mode === "all" ? "" : " in this kind of typing") + ", or no figure for this measure"));
     if (!waiting.length) {
       card.appendChild(make("p", "wait-note", "Nobody is waiting for a rank " + (state.at === current() ? words[state.period].here : words[state.period].that) + "."));
@@ -198,7 +199,8 @@
       item.appendChild(line);
       var ticks = make("div", "ticks");
       ticks.setAttribute("aria-hidden", "true");
-      for (var i = 0; i < 5; i++) ticks.appendChild(make("i", active >= i + 1 ? "on" : active > i ? "half" : ""));
+      // Five ticks for the way to the minimum, whatever the minimum is.
+      for (var i = 0; i < 5; i++) ticks.appendChild(make("i", active >= minimum * (i + 1) / 5 ? "on" : active > minimum * i / 5 ? "half" : ""));
       item.appendChild(ticks);
       list.appendChild(item);
     });
@@ -215,13 +217,13 @@
   }
 
   function render(body) {
-    var rows = body.rows || [], waiting = body.waiting || [], minimum = body.minimum_active_minutes || 5;
+    var rows = body.rows || [], waiting = body.waiting || [], minimum = body.minimum_active_minutes || 1;
     el("ranked").textContent = " · " + (body.ranked === undefined ? rows.length : body.ranked) + " ranked";
     var w = words[state.period], isCurrent = state.at === current();
     if (!rows.length && !waiting.length) {
       var link = make("a", "btn btn-ember", "See how to get on the board");
       link.href = "/#join";
-      var detail = "Ranks need " + minimum + " active minutes in the " + w.noun + (state.mode === "all" ? "." : ", in this kind of typing.");
+      var detail = "Ranks need " + minimum + " active minute" + (minimum === 1 ? "" : "s") + " in the " + w.noun + (state.mode === "all" ? "." : ", in this kind of typing.");
       return show(F.notice(isCurrent ? "Nobody is on the board for " + w.here + " yet." : "Nobody was on the board for " + w.that + ".",
         detail + (isCurrent ? " Be the first." : ""), link));
     }

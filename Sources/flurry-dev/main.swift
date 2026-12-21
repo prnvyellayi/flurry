@@ -257,7 +257,7 @@ func writeDemoBoards(beside databaseURL: URL, hidden: Bool = false) throws {
         let place = short ? nil : 1 + rows.filter { $0.value > own.value }.count
         let you = BoardsCache.You(
             handle: "demo_you", value: own.value, activeMinutes: own.minutes, hidden: hidden, ranked: ranked != nil, rank: place,
-            reason: short ? "\(Int(own.minutes)) of the \(Boards.minimumActiveMinutes) active minutes needed" : (hidden ? "your rank is hidden" : nil)
+            reason: short ? "\(Int(own.minutes)) of the \(Boards.minimumActiveText) needed" : (hidden ? "your rank is hidden" : nil)
         )
         return BoardsCache.View(week: period, mode: mode, metric: metric, rows: rows, you: you)
     }

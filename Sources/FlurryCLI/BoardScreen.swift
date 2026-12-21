@@ -74,7 +74,7 @@ public enum BoardScreen {
                 for entry in waiting.prefix(rowLimit) {
                     let isYou = entry.handle == cache.handle
                     let text = Style.pad(" –", 2, right: true) + "  " + Style.pad(entry.handle + (isYou ? "  ‹ you" : ""), width)
-                        + "  \(Int(entry.minutes)) of \(Boards.minimumActiveMinutes) min"
+                        + "  \(String(format: "%.1f", entry.minutes)) of \(Boards.minimumActiveMinutes) min"
                     lines.append(Style.margin + (isYou ? style.ember(text) : text))
                 }
             }

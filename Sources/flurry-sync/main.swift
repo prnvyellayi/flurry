@@ -370,7 +370,7 @@ func ranks() throws {
                 let handle = row.handle.padding(toLength: 24, withPad: " ", startingAt: 0)
                 print("    \(rank) \(handle) \(formatted(row.value, metric: metric))\(mark)")
             }
-            if view.rows.isEmpty { print("    Nobody is ranked yet: it takes \(Boards.minimumActiveMinutes) active minutes in the week.") }
+            if view.rows.isEmpty { print("    Nobody is ranked yet: it takes \(Boards.minimumActiveText) in the week.") }
             if !view.you.ranked {
                 print("    You: \(formatted(view.you.value, metric: metric)), not ranked: \(view.you.reason ?? "no reason given")")
             }

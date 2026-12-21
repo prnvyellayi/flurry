@@ -114,7 +114,7 @@
   }
   function awards(list) {
     if (!list.length) return null;
-    var section = block("Awards", "Winners among members with at least 5 active minutes.");
+    var section = block("Awards", "Winners among members with at least 1 active minute.");
     var grid = make("ol", "awards");
     list.forEach(function (award, i) {
       var card = make("li", "award " + (i === 0 ? "a-ember" : i % 2 ? "a-fg" : "a-line"));

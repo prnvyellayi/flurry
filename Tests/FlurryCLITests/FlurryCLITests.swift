@@ -394,7 +394,7 @@ final class ScreenTests: XCTestCase {
             .init(rank: 1, handle: "okafor", value: 82.4, activeMinutes: 192),
             .init(rank: 2, handle: "jun", value: 77.0, activeMinutes: 340),
             .init(rank: 3, handle: "mira", value: 71.3, activeMinutes: 62),
-        ], you: you, waiting: [.init(handle: "renko", activeMinutes: 4)])
+        ], you: you, waiting: [.init(handle: "renko", activeMinutes: 0.4)])
         let cache = BoardsCache(fetchedAt: Date(), handle: "mira", hidden: false, week: "2026-W51",
                                 boards: [.init(code: "global", name: "Global board", views: [view])])
         let raw = BoardScreen.lines(color, cache: cache, serverLink: "flurry-boards.vercel.app")
@@ -403,7 +403,7 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.hasPrefix("   1  okafor") && $0.contains("82.4 wpm") && $0.hasSuffix("3h 12m") })
         XCTAssertTrue(lines.contains { $0.contains("mira  ‹ you") && $0.contains("71.3 wpm") })
         XCTAssertTrue(lines.contains("  Not ranked yet"))
-        XCTAssertTrue(lines.contains { $0.contains("renko") && $0.hasSuffix("4 of 5 min") })
+        XCTAssertTrue(lines.contains { $0.contains("renko") && $0.hasSuffix("0.4 of 1 min") })
         XCTAssertTrue(lines.contains("  Full board  flurry-boards.vercel.app"))
         XCTAssertTrue(raw.first { $0.contains("okafor") }!.contains("38;2;255;106;61"), "rank 1 in ember")
         XCTAssertTrue(raw.first { $0.contains("mira") }!.contains("38;2;255;106;61"), "your row in ember")
