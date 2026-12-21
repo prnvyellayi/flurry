@@ -129,6 +129,9 @@ public struct AgentState: Codable, Equatable, Sendable {
     /// The version of the app that wrote this, from its Info.plist. An updated app is known to have
     /// started when this changes. Nil from an agent built before updates, and outside an app bundle.
     public var version: String?
+    /// Whether the menu-bar item is drawn. False when macOS has no room for it (a full menu bar, or
+    /// one cut short by the notch) or the person removed it. Nil from an agent that does not say.
+    public var menuBarItemVisible: Bool?
 
     public init(pid: Int32, startedAt: Date, appPath: String) {
         self.pid = pid

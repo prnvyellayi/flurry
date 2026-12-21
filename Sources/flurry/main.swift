@@ -229,6 +229,9 @@ func locateApp(_ state: AgentState?) -> URL? {
 
 /// The agent reports the language in front of a focused editor window, or "connected" when the
 /// extension is alive there without a countable document.
+/// What to do when macOS does not draw the menu-bar item. Flurry keeps measuring either way.
+let menuBarHiddenAdvice = "macOS has no room for it in the menu bar, or it is switched off under System Settings > Menu Bar. Flurry is still measuring. Quit a few menu-bar apps or allow Flurry there; meanwhile `flurry open` opens the dashboard and Control-Option-Command-K the panel."
+
 func editorExtensionLine(_ reported: String?) -> String {
     guard let reported else { return "not detected" }
     return reported == "connected" ? "connected" : "connected (\(reported))"
@@ -300,6 +303,7 @@ func status() throws -> Int32 {
             "events_seen": state?.eventsSeen ?? 0, "events_dropped_synthetic": state?.eventsSynthetic ?? 0,
             "login_item": state?.loginItemStatus ?? NSNull(), "warnings": warnings,
             "editor_extension": (alive ? state?.editorExtension : nil) ?? NSNull(),
+            "menu_bar_item_visible": (alive ? state?.menuBarItemVisible : nil) ?? NSNull(),
             "break_after_minutes": settings.breakAfterMinutes ?? NSNull(),
             "fatigue_nudges": settings.fatigueNudges,
             "weekly_report_notification": settings.weeklyReportNotification,
@@ -320,6 +324,7 @@ func status() throws -> Int32 {
             print("Key events  \(state.eventsSeen) seen since launch, \(state.eventsSynthetic) dropped as program-generated")
             print("Login item  \(state.loginItemStatus ?? "unknown")")
             print("Editor ext. \(editorExtensionLine(state.editorExtension))")
+            if state.menuBarItemVisible == false { print("Menu bar    icon NOT showing: \(menuBarHiddenAdvice)") }
             print("Microphone  \(state.microphoneInUse.map { $0 ? "in use: typing counts as during a call" : "not in use" } ?? "unknown: no input device, or this agent does not report it")")
         }
         print("Breaks      \(breakLine(settings, state, alive: alive))")
@@ -377,6 +382,9 @@ func printStatusStyled(settings: UserSettings, state: AgentState?, alive: Bool, 
     }
     if alive, settings.launchAtLogin, let login = state?.loginItemStatus, login != "enabled" {
         notes.append("Start at login is NOT working: macOS reports \(login).")
+    }
+    if alive, state?.menuBarItemVisible == false {
+        notes.append("The menu-bar icon is NOT showing: \(menuBarHiddenAdvice)")
     }
     var screen = StatusScreen(kind: .stopped, detail: "", permission: permission, board: board,
                               reminders: reminderNames.isEmpty ? "off" : reminderNames.joined(separator: " · "),

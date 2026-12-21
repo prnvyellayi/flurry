@@ -29,6 +29,7 @@ private func installDetails() -> [String] {
         lines.append("Agent: running\(state.version.map { " \($0)" } ?? ""), permission \(state.permissionGranted ? "granted" : "NOT granted"), key tap \(state.tapRunning ? "on" : "off")\(state.paused ? ", paused" : "")")
         lines.append("Key events since launch: \(state.eventsSeen) seen, \(state.eventsSynthetic) dropped")
         lines.append("Login item: \(state.loginItemStatus ?? "unknown"); editor extension: \(state.editorExtension ?? "not detected")")
+        if let shown = state.menuBarItemVisible { lines.append("Menu-bar icon: \(shown ? "showing" : "NOT showing")") }
         if state.secureInputActive { lines.append("Secure input held by \(state.secureInputHolder ?? "another app")") }
         if let error = state.lastError { lines.append("Last error: \(Feedback.withoutHome(error, home: home))") }
     } else {

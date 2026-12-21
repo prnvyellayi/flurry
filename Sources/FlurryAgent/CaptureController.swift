@@ -250,6 +250,14 @@ final class CaptureController {
         !notificationsOn(settings).isEmpty
     }
 
+    /// The menu-bar item appeared or was pushed off; `flurry status` says so, since a hidden item is
+    /// otherwise a running app nobody can see.
+    func noteMenuBarItem(visible: Bool) {
+        guard state.menuBarItemVisible != visible else { return }
+        state.menuBarItemVisible = visible
+        writeState()
+    }
+
     /// The notifier learned whether reminders can arrive; pass it on to `flurry status`.
     private func breakStatusChanged() {
         state.breakReminderStatus = breakNotifier.status

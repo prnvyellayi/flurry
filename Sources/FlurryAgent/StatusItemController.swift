@@ -62,6 +62,16 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         // The item is not placed yet when this runs; look once the menu bar has settled.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.fitMenuBar() }
+        reportVisibility(after: 8)
+    }
+
+    /// Tells `flurry status` whether the item is on show, once the menu bar has had time to settle
+    /// (and to try the item at its narrowest).
+    private func reportVisibility(after delay: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self else { return }
+            self.capture.noteMenuBarItem(visible: self.isOnScreen)
+        }
     }
 
     // MARK: - A full menu bar
@@ -79,6 +89,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     @objc private func visibilityChanged(_ notification: Notification) {
         guard (notification.object as? NSWindow) === item.button?.window else { return }
         fitMenuBar()
+        reportVisibility(after: 4)
     }
 
     @objc private func screensChanged() {
