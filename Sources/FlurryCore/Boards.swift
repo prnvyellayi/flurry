@@ -94,7 +94,7 @@ public enum Boards {
 
     /// Everything that is ever sent, in the words shown to the person.
     public static let shared: [String] = [
-        "Your handle",
+        "Your handle name",
         "Per day and mode: net WPM, accuracy, active typing minutes and clean-word count",
         "Per day and mode: median burst WPM and how many bursts it is the median of",
         "Per day: whether you met your daily goal",

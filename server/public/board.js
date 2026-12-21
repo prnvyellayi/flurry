@@ -69,7 +69,7 @@
     wrap.setAttribute("aria-label", "Ranks 4 and below, scrolls sideways on narrow screens");
     var t = make("table", "rank-table");
     var head = make("tr");
-    [["rank", ""], ["handle", ""], ["active", "num"], [heads[state.metric], "num"]].forEach(function (h) {
+    [["rank", ""], ["handle name", ""], ["active", "num"], [heads[state.metric], "num"]].forEach(function (h) {
       var th = make("th", h[1], h[0]);
       th.scope = "col";
       head.appendChild(th);

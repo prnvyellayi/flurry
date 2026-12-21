@@ -69,7 +69,7 @@ final class BoardsModel: ObservableObject {
     }
 
     func chooseHandle(_ handle: String) {
-        run([["handle", handle]], doing: "Taking the handle \(handle)…")
+        run([["handle", handle]], doing: "Taking the handle name \(handle)…")
     }
 
     /// Runs `flurry-sync` once per argument list, in order, stopping at the first that fails.
@@ -173,13 +173,13 @@ public struct BoardsView: View {
             }
         } else {
             Card(title: "Leaderboards are opt-in") {
-                Text("A board ranks people on real-work typing, per week and per mode: by speed, by accuracy and by how many days they met their goal. You are on no board, and nothing leaves this Mac, until you register a handle and join one.")
+                Text("A board ranks people on real-work typing, per week and per mode: by speed, by accuracy and by how many days they met their goal. You are on no board, and nothing leaves this Mac, until you register a handle name and join one.")
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Nobody on a board has extra powers. Others see the ranked lists and, on the website's Stats page, the week's totals and award winners by handle. You can hide your rank, which also keeps you out of the stats, and you can delete everything you sent.")
+                Text("Nobody on a board has extra powers. Others see the ranked lists and, on the website's Stats page, the week's totals and award winners by handle name. You can hide your rank, which also keeps you out of the stats, and you can delete everything you sent.")
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(.secondary)
                 SignInControls(model: model).padding(.top, 4)
-                Text("Signing in puts you on the global board under a handle you pick, sends your last \(Boards.pushDays) days of totals and keeps them up to date hourly. Flurry learns your account's number at GitHub or Google and nothing else: no email, no name. `flurry board preview` in Terminal prints exactly what is sent, and sends nothing.")
+                Text("Signing in puts you on the global board under a handle name you pick, sends your last \(Boards.pushDays) days of totals and keeps them up to date hourly. Flurry learns your account's number at GitHub or Google and nothing else: no email, no name. `flurry board preview` in Terminal prints exactly what is sent, and sends nothing.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -322,9 +322,9 @@ struct SignInControls: View {
     var body: some View {
         if model.needsHandle {
             VStack(alignment: .leading, spacing: 6) {
-                Text("You are signed in. Pick the handle the board shows you under:")
+                Text("You are signed in. Pick the handle name the board shows you under:")
                 HStack {
-                    TextField("handle", text: $handle)
+                    TextField("handle name", text: $handle)
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 220)
                         .onSubmit(take)
@@ -361,7 +361,7 @@ struct SignInBanner: View {
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Join the global board").font(.headline)
-                    Text("Only daily totals are sent, under a handle you pick: never what you type, and no email or name.")
+                    Text("Only daily totals are sent, under a handle name you pick: never what you type, and no email or name.")
                         .font(.callout)
                         .foregroundStyle(Brand.muted)
                         .fixedSize(horizontal: false, vertical: true)

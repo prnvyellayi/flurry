@@ -988,7 +988,7 @@ class Service:
             return self.sign_in(store, method, segments[1:], query, headers, body)
         if len(segments) == 2 and segments[0] == "handles" and method == "GET":
             if not HANDLE.fullmatch(segments[1]):
-                raise ApiError(400, "a handle is 3 to 24 of A-Z a-z 0-9 _ -")
+                raise ApiError(400, "a handle name is 3 to 24 of A-Z a-z 0-9 _ -")
             return 200, {"handle": segments[1], "available": not store.handle_taken(segments[1])}
         # The two things anyone may read: the global board, without a `you`, and its statistics.
         if segments == ["public", GLOBAL_BOARD] and method == "GET":
@@ -1131,12 +1131,12 @@ class Service:
             raise ApiError(400, "body must be {\"handle\": \"...\"}")
         handle = body["handle"]
         if not HANDLE.fullmatch(handle):
-            raise ApiError(400, "a handle is 3 to 24 of A-Z a-z 0-9 _ -")
+            raise ApiError(400, "a handle name is 3 to 24 of A-Z a-z 0-9 _ -")
         if store.install_of_account(session["account"]):
-            raise ApiError(409, "this account already has a handle")
+            raise ApiError(409, "this account already has a handle name")
         install_id, secret = secrets.token_hex(16), secrets.token_hex(32)
         if not store.add_install(install_id, handle, secret, account=session["account"]):
-            raise ApiError(409, "that handle is taken")
+            raise ApiError(409, "that handle name is taken")
         # Signing in is how a person says they want to be on the global board.
         store.add_member(GLOBAL_BOARD, install_id)
         store.remove_session(session["id"])
@@ -1149,10 +1149,10 @@ class Service:
             raise ApiError(400, "body must be {\"handle\": \"...\"}")
         handle = body["handle"]
         if not HANDLE.fullmatch(handle):
-            raise ApiError(400, "a handle is 3 to 24 of A-Z a-z 0-9 _ -")
+            raise ApiError(400, "a handle name is 3 to 24 of A-Z a-z 0-9 _ -")
         install_id, secret = secrets.token_hex(16), secrets.token_hex(32)
         if not store.add_install(install_id, handle, secret):
-            raise ApiError(409, "that handle is taken")
+            raise ApiError(409, "that handle name is taken")
         return 201, {"install_id": install_id, "secret": secret}
 
     def me(self, store, caller):

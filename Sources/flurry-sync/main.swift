@@ -13,17 +13,17 @@ flurry-sync: opt-in leaderboards. Sends daily aggregates only; never what you ty
 
   flurry-sync server <url>       Use another leaderboard server (https, or http://localhost)
                                   instead of \(PublicService.address)
-  flurry-sync register <handle>  Register a handle (3 to 24 of A-Z a-z 0-9 _ -)
+  flurry-sync register <handle>  Register a handle name (3 to 24 of A-Z a-z 0-9 _ -)
   flurry-sync create <name>      Create a board and join it; prints its code
   flurry-sync join <code>        Join a board (`global` is the board of everyone who opted in)
   flurry-sync leave <code>       Leave a board; leaving your last one deletes what you sent
   flurry-sync preview            Print exactly what `push` would send, and send nothing
   flurry-sync signin github|google   Sign in in the browser and join the global board
-  flurry-sync handle <name>      Pick your public handle, the first time you sign in
+  flurry-sync handle <name>      Pick your public handle name, the first time you sign in
   flurry-sync push               Send the last \(Boards.pushDays) days
   flurry-sync ranks              Fetch rankings, print them, and save them for the dashboard
   flurry-sync hide on|off        Hide your rank on every board, or show it again
-  flurry-sync delete-me          Delete everything you sent, and your handle
+  flurry-sync delete-me          Delete everything you sent, and your handle name
   flurry-sync update check       Ask the website's latest.json whether a newer Flurry exists
   flurry-sync update fetch       Download and unpack the checked update, verified against its SHA-256
 """
@@ -157,7 +157,7 @@ func signInStart(_ provider: String) throws {
 func finishSignIn(_ answer: [String: Any], _ pending: BoardsSignIn) throws {
     guard let installID = answer["install_id"] as? String, let secret = answer["secret"] as? String,
           let handle = answer["handle"] as? String, !installID.isEmpty, !secret.isEmpty, Boards.isValidHandle(handle) else {
-        throw SyncError(message: "The server's answer had no handle, install id or secret.")
+        throw SyncError(message: "The server's answer had no handle name, install id or secret.")
     }
     try files.save(BoardsCredentials(server: pending.server, handle: handle, installID: installID, secret: secret))
     files.removeSignIn()
@@ -177,7 +177,7 @@ func signInWait() throws -> Int32 {
         throw SyncError(message: "No sign-in is in progress. Start one with `flurry board signin`.")
     }
     if pending.needsHandle {
-        print("You are signed in. Pick your public handle: flurry board handle <name>")
+        print("You are signed in. Pick your public handle name: flurry board handle <name>")
         return 3
     }
     let client = try Client(credentials: BoardsCredentials(server: pending.server))
@@ -190,7 +190,7 @@ func signInWait() throws -> Int32 {
         case "needs_handle":
             pending.needsHandle = true
             try files.save(pending)
-            print("You are signed in. Pick your public handle: flurry board handle <name>")
+            print("You are signed in. Pick your public handle name: flurry board handle <name>")
             return 3
         default:
             Thread.sleep(forTimeInterval: 2)
@@ -202,10 +202,10 @@ func signInWait() throws -> Int32 {
 
 func chooseHandle(_ handle: String) throws {
     guard let pending = files.loadSignIn(), pending.needsHandle else {
-        throw SyncError(message: "There is no sign-in waiting for a handle. Start with `flurry board signin`.")
+        throw SyncError(message: "There is no sign-in waiting for a handle name. Start with `flurry board signin`.")
     }
     guard Boards.isValidHandle(handle) else {
-        throw SyncError(message: "A handle is 3 to 24 of A-Z a-z 0-9 _ -. It is public: use your name or email only if you mean to.")
+        throw SyncError(message: "A handle name is 3 to 24 of A-Z a-z 0-9 _ -. It is public: use your name or email only if you mean to.")
     }
     let client = try Client(credentials: BoardsCredentials(server: pending.server))
     let answer = try client.send(
@@ -221,7 +221,7 @@ func register(_ handle: String) throws {
         throw SyncError(message: "Already registered as \(saved.handle ?? "?") on \(saved.server).")
     }
     guard Boards.isValidHandle(handle) else {
-        throw SyncError(message: "A handle is 3 to 24 of A-Z a-z 0-9 _ -. It is public: use your name or email only if you mean to.")
+        throw SyncError(message: "A handle name is 3 to 24 of A-Z a-z 0-9 _ -. It is public: use your name or email only if you mean to.")
     }
     let answer = try Client(credentials: saved).send("POST", "/v1/installs", body: try jsonBody(["handle": handle]), signed: false)
     guard let installID = answer["install_id"] as? String, let secret = answer["secret"] as? String, !installID.isEmpty, !secret.isEmpty else {
@@ -231,7 +231,7 @@ func register(_ handle: String) throws {
     saved.installID = installID
     saved.secret = secret
     try files.save(saved)
-    print("Registered as \(handle). Only the handle has been sent so far.")
+    print("Registered as \(handle). Only the handle name has been sent so far.")
     print("Join a board to start sharing: flurry board join global, or flurry board create <name>.")
     print("Once you are on a board, this is what is sent:")
     for line in Boards.shared { print("  - \(line)") }
@@ -391,7 +391,7 @@ func deleteMe() throws {
     let saved = try credentials()
     if saved.isRegistered {
         try Client(credentials: saved).send("DELETE", "/v1/me")
-        print("The server deleted your handle, your board memberships and every day you sent.")
+        print("The server deleted your handle name, your board memberships and every day you sent.")
     }
     try files.removeAll()
     print("Removed boards.json and the saved rankings from this Mac.")
@@ -412,13 +412,13 @@ func oneArgument(_ what: String) throws -> String {
 do {
     switch command {
     case "server": try setServer(try oneArgument("a server address"))
-    case "register": try register(try oneArgument("a handle"))
+    case "register": try register(try oneArgument("a handle name"))
     case "signin-start": try signInStart(try oneArgument("github or google"))
     case "signin-wait": exit(try signInWait())
     case "signin":
         try signInStart(try oneArgument("github or google"))
         exit(try signInWait())
-    case "handle": try chooseHandle(try oneArgument("a handle"))
+    case "handle": try chooseHandle(try oneArgument("a handle name"))
     case "create":
         guard !arguments.isEmpty else { throw SyncError(message: "`create` needs a board name.") }
         try create(arguments.joined(separator: " "))

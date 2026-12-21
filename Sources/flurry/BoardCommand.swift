@@ -15,7 +15,7 @@ func boardCommand() throws -> Int32 {
         throw CLIError(message: "\(SyncTool.name) is missing: it should sit beside the flurry command. Leaderboards cannot work without it.")
     }
     if subcommand == "delete-me",
-       !confirm("This deletes your handle, your board memberships and every day you sent from the server, and removes boards.json from this Mac.") {
+       !confirm("This deletes your handle name, your board memberships and every day you sent from the server, and removes boards.json from this Mac.") {
         print(Term.dim("Nothing was deleted."))
         return 0
     }
@@ -151,12 +151,12 @@ private func signInCompact(provider: String, required: Bool) -> Int32 {
     // Signed in for the first time: the account has no handle yet.
     guard isatty(0) != 0 else { return 0 }
     while BoardsFiles().loadSignIn()?.needsHandle == true {
-        print("  " + Term.bold(required ? "Handle" : "Handle, or Return to stop") + Term.dim(" (public; 3 to 24 letters, digits, _ or -)") + ": ", terminator: "")
+        print("  " + Term.bold(required ? "Handle name" : "Handle name, or Return to stop") + Term.dim(" (public; 3 to 24 letters, digits, _ or -)") + ": ", terminator: "")
         guard let typed = readLine() else { return 1 }
         let handle = typed.trimmingCharacters(in: .whitespaces)
         if required, handle.isEmpty { continue }
         guard !handle.isEmpty else {
-            print(Term.caution("  No handle taken. `flurry board handle <name>` finishes within 10 minutes of signing in."))
+            print(Term.caution("  No handle name taken. `flurry board handle <name>` finishes within 10 minutes of signing in."))
             return 0
         }
         let chosen = SyncTool.run(["handle", handle], databaseURL: Store.defaultURL, capture: true)
@@ -212,13 +212,13 @@ func signIn(provider named: String?, required: Bool = false) -> Int32 {
     // Signed in for the first time: the account has no handle yet.
     guard isatty(0) != 0 else { return 0 }
     while BoardsFiles().loadSignIn()?.needsHandle == true {
-        print(Term.step(required ? "Handle (public; 3 to 24 letters, digits, _ or -): "
-                                 : "Handle (public; 3 to 24 letters, digits, _ or -), or Return to stop: "), terminator: "")
+        print(Term.step(required ? "Handle name (public; 3 to 24 letters, digits, _ or -): "
+                                 : "Handle name (public; 3 to 24 letters, digits, _ or -), or Return to stop: "), terminator: "")
         guard let typed = readLine() else { return 1 }
         let handle = typed.trimmingCharacters(in: .whitespaces)
         if required, handle.isEmpty { continue }
         guard !handle.isEmpty else {
-            print(Term.caution("No handle taken. `flurry board handle <name>` finishes within 10 minutes of signing in."))
+            print(Term.caution("No handle name taken. `flurry board handle <name>` finishes within 10 minutes of signing in."))
             return 0
         }
         if SyncTool.run(["handle", handle], databaseURL: Store.defaultURL, capture: false).status == 0 { return 0 }
