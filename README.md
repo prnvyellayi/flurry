@@ -19,7 +19,7 @@ That one command builds the app, copies it to `/Applications`, and runs `flurry 
 1. shows the privacy rules and asks you to agree;
 2. starts Flurry and opens System Settings at Input Monitoring. Switching Flurry on there is the
    one step you do by hand: macOS lets no installer grant it;
-3. waits for the permission, then asks you to type a few keys to confirm capture works;
+3. waits for the permission (`flurry status` shows whether keys are arriving);
 4. turns on start at login;
 5. puts the `flurry` command on your PATH;
 6. offers to install the editor extension in Cursor, VS Code, Windsurf and VSCodium, whichever

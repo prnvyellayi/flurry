@@ -170,8 +170,8 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
         print("")
     }
 
-    let list = SetupChecklist(["Signed in", "App running", "Input Monitoring", "Capture check", "Start at login", "flurry command", "Editor extension"])
-    let signedInStep = 0, appStep = 1, permissionStep = 2, captureStep = 3, loginStep = 4, commandStep = 5, extensionStep = 6
+    let list = SetupChecklist(["Signed in", "App running", "Input Monitoring", "Start at login", "flurry command", "Editor extension"])
+    let signedInStep = 0, appStep = 1, permissionStep = 2, loginStep = 3, commandStep = 4, extensionStep = 5
     /// Lines for after the summary, one list per step that went wrong without stopping setup.
     var fixes: [[String]] = []
     list.start()
@@ -265,16 +265,6 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
         list.set(permissionStep, .done, "granted")
     }
 
-    // Does capture really work? A count of key events, never which keys.
-    let before = state?.eventsSeen ?? 0
-    list.set(captureStep, .active, "waiting · 0:00")
-    list.hint = ["Type a few keys in any app."]
-    if try waitFor(60, step: captureStep, { $0.eventsSeen > before && $0.tapRunning }) {
-        list.set(captureStep, .done, "\((state?.eventsSeen ?? before) - before) keys seen")
-    } else {
-        list.set(captureStep, .failed, "NOT confirmed after \(Checklist.elapsed(60))")
-        fixes.append(["flurry status", "capture is NOT confirmed"])
-    }
     list.hint = []
 
     // Start at login.
@@ -388,14 +378,6 @@ private func setupPlain(store: Store, app: URL, state initial: AgentState?) thro
         }
     }
     print(Term.ok("Input Monitoring is granted."))
-
-    let before = state?.eventsSeen ?? 0
-    print(Term.step("Type a few keys in any app to confirm capture works (waiting up to 60 seconds) …"))
-    if try waitFor(60, { $0.eventsSeen > before && $0.tapRunning }) {
-        print(Term.ok("Capture is working."))
-    } else {
-        warnLoud("No key event arrived in 60 seconds. Check `flurry status`: capture is NOT confirmed.")
-    }
 
     try store.updateSettings { $0.launchAtLogin = true }
     Store.notifySettingsChanged()
