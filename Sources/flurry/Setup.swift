@@ -86,6 +86,45 @@ func confirmYesNo(_ question: String) -> Bool {
 /// What the person is asked before anything is switched on, in plain words.
 private let consentSentence = "Counts and timings only. Never what you type."
 
+/// Forgets what macOS recorded about Input Monitoring for this app's bundle id, so the app can ask afresh.
+///
+/// macOS ties the permission to the app's code signature. After a copy signed differently replaces an older
+/// one, System Settings still shows Flurry switched on, but that entry belongs to the old copy and macOS
+/// refuses the new one; nothing the person does to that switch is certain to help. Only called when the
+/// running app reports that it has no permission, so there is no working permission to lose.
+private func resetInputMonitoringEntry(app: URL) -> Bool {
+    guard let id = Bundle(url: app)?.bundleIdentifier else { return false }
+    let tool = Process()
+    tool.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+    tool.arguments = ["reset", "ListenEvent", id]
+    tool.standardOutput = FileHandle.nullDevice
+    tool.standardError = FileHandle.nullDevice
+    do { try tool.run() } catch { return false }
+    tool.waitUntilExit()
+    return tool.terminationStatus == 0
+}
+
+/// Asks the agent to quit and waits up to five seconds for it to go. It saves its counts on the way out.
+private func quitAgent(_ state: AgentState?) {
+    guard let state, agentIsAlive(state) else { return }
+    NSRunningApplication(processIdentifier: state.pid)?.terminate()
+    for _ in 0..<20 where agentIsAlive(state) { Thread.sleep(forTimeInterval: 0.25) }
+}
+
+/// Starts the app without bringing it to the front. `tick` runs every quarter second until macOS answers.
+private func launchAgent(_ app: URL, tick: () -> Void = {}) -> Error? {
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.activates = false
+    let launched = DispatchSemaphore(value: 0)
+    var launchError: Error?
+    NSWorkspace.shared.openApplication(at: app, configuration: configuration) { _, error in
+        launchError = error
+        launched.signal()
+    }
+    while launched.wait(timeout: .now() + 0.25) == .timedOut { tick() }
+    return launchError
+}
+
 func setup() throws {
     let store = try openStore(mustExist: false)
     let state = try store.loadAgentState()
@@ -118,6 +157,8 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
     // Signing in comes before anything is switched on: a setup that stops here has changed nothing.
     let signedIn = try requireSignIn()
     if signedIn.asked { print("") }
+    // Set up before on this Mac: an older copy may have left its permission entry behind.
+    let setUpBefore = ((try? store.loadSettings()) ?? UserSettings()).consentedAt != nil
     try store.updateSettings { if $0.consentedAt == nil { $0.consentedAt = Date() } }
     Store.notifySettingsChanged()
 
@@ -176,16 +217,8 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
 
     // The app.
     list.set(appStep, .active, "starting")
-    let configuration = NSWorkspace.OpenConfiguration()
-    configuration.activates = false
-    let launched = DispatchSemaphore(value: 0)
-    var launchError: Error?
-    NSWorkspace.shared.openApplication(at: app, configuration: configuration) { _, error in
-        launchError = error
-        launched.signal()
-    }
     // The system answers when the app is up; the spinner keeps turning meanwhile.
-    while launched.wait(timeout: .now() + 0.25) == .timedOut {
+    let launchError = launchAgent(app) {
         list.steps[appStep].detail = "starting"
         list.tick()
     }
@@ -198,12 +231,31 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
     }
     list.set(appStep, .done)
 
-    // The permission.
+    // The permission. An agent that has only just started may not have asked macOS yet, so it gets a
+    // few seconds to report before System Settings is opened for nothing.
+    list.set(permissionStep, .active, "checking")
+    if state?.permissionGranted != true { _ = try waitFor(4, step: permissionStep, label: "checking", { $0.permissionGranted }) }
     if state?.permissionGranted == true {
         list.set(permissionStep, .done, "granted")
     } else {
+        var cleared = false
+        if setUpBefore, resetInputMonitoringEntry(app: app) {
+            // The entry of an older copy is gone; a fresh agent asks macOS again and is listed anew.
+            cleared = true
+            let old = state?.pid
+            quitAgent(state)
+            if let error = launchAgent(app, tick: { list.tick() }) {
+                abort(appStep, "NOT restarted", why: error.localizedDescription,
+                      fix: ["open Flurry from Applications,", "then run flurry setup again"], help: false)
+            }
+            guard try waitFor(15, step: permissionStep, label: "asking again", { $0.pid != old }) else {
+                abort(appStep, "NOT running after \(Checklist.elapsed(15))", fix: ["open Flurry from Applications,", "then run flurry setup again"], help: false)
+            }
+        }
         list.set(permissionStep, .active, "waiting · 0:00")
-        list.hint = ["System Settings is open. Turn on Flurry in the list.", "Can't find it?  " + Term.link("/help/permission")]
+        list.hint = ["System Settings is open. Turn on Flurry in the list."]
+            + (cleared ? ["The switch an older copy left on was cleared: macOS asks once more."] : [])
+            + ["Can't find it?  " + Term.link("/help/permission")]
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
         guard try waitFor(300, step: permissionStep, { $0.permissionGranted }) else {
             abort(permissionStep, "NOT granted after \(Checklist.elapsed(300))",
@@ -293,19 +345,13 @@ private func setupPlain(store: Store, app: URL, state initial: AgentState?) thro
     // Signing in comes before anything is switched on: a setup that stops here has changed nothing.
     _ = try requireSignIn()
 
+    // Set up before on this Mac: an older copy may have left its permission entry behind.
+    let setUpBefore = ((try? store.loadSettings()) ?? UserSettings()).consentedAt != nil
     try store.updateSettings { if $0.consentedAt == nil { $0.consentedAt = Date() } }
     Store.notifySettingsChanged()
 
     print("\n" + Term.step("Starting \(app.path) …"))
-    let configuration = NSWorkspace.OpenConfiguration()
-    configuration.activates = false
-    let launched = DispatchSemaphore(value: 0)
-    var launchError: Error?
-    NSWorkspace.shared.openApplication(at: app, configuration: configuration) { _, error in
-        launchError = error
-        launched.signal()
-    }
-    launched.wait()
+    let launchError = launchAgent(app)
     if let launchError { throw CLIError(message: "Could not start Flurry: \(launchError.localizedDescription)") }
 
     func waitFor(_ seconds: Int, _ condition: (AgentState) -> Bool) throws -> Bool {
@@ -320,7 +366,18 @@ private func setupPlain(store: Store, app: URL, state initial: AgentState?) thro
     guard try waitFor(15, { _ in true }) else {
         throw CLIError(message: "Flurry was launched but its agent did not report in within 15 seconds.")
     }
+    // An agent that has only just started may not have asked macOS yet: give it a few seconds to report.
+    if state?.permissionGranted != true { _ = try waitFor(4, { $0.permissionGranted }) }
     if state?.permissionGranted != true {
+        if setUpBefore, resetInputMonitoringEntry(app: app) {
+            print(Term.step("Flurry was set up before on this Mac but has no permission now. Cleared the switch an older copy left in System Settings; macOS asks once more."))
+            let old = state?.pid
+            quitAgent(state)
+            if let error = launchAgent(app) { throw CLIError(message: "Could not restart Flurry: \(error.localizedDescription)") }
+            guard try waitFor(15, { $0.pid != old }) else {
+                throw CLIError(message: "Flurry was restarted but its agent did not report in within 15 seconds.")
+            }
+        }
         print("\n" + PrivacyRules.inputMonitoringReason)
         print(Term.step("Opening System Settings → Privacy & Security → Input Monitoring. Turn on Flurry there."))
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
