@@ -97,6 +97,12 @@ struct AppsView: View {
                 ))
                 Text("A notification once a day from 09:00, for anyone signed in to the board. macOS asks once whether Flurry may notify you.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Toggle("Nudge me after an hour without typing", isOn: Binding(
+                    get: { model.settings.awayNudge },
+                    set: { value in model.update { $0.awayNudge = value } }
+                ))
+                Text("A notification between 09:00 and 21:00, once for each quiet hour, for anyone signed in to the board.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Divider()
                 Toggle("Update automatically", isOn: Binding(
                     get: { model.settings.autoUpdate },

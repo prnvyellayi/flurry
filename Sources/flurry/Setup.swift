@@ -336,6 +336,9 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
     }
     list.finish()
 
+    // Flurry tells a signed-in person their place each morning; macOS has to be asked for that once.
+    if handle != nil { askForNotifications(store: store) }
+
     // The last step: a minute of typing, sent at once, so the person is on the board when setup ends.
     if handle != nil, state?.permissionGranted == true {
         firstRank(store: store)
@@ -506,6 +509,50 @@ private func firstRank(store: Store) {
     } else {
         print("  " + Term.caution("You are NOT ranked yet today: " + (shown?.you.reason ?? "the board did not say why") + "."))
         print("  " + Term.dim("The rank follows your own typing; `flurry board` shows it."))
+    }
+}
+
+/// Has the app ask macOS whether Flurry may notify, and waits for the answer. Setup goes on whatever
+/// the answer is; a refusal is said plainly, with where to change it.
+private func askForNotifications(store: Store) {
+    print("")
+    let list = SetupChecklist(["Notifications"])
+    list.start()
+    list.set(0, .active, "choose Allow on the macOS prompt, top right")
+    do {
+        try store.updateSettings { $0.notificationAsk = Date() }
+    } catch {
+        list.set(0, .failed, "NOT asked: \(error)")
+        list.finish()
+        return
+    }
+    Store.notifySettingsChanged()
+    let asked = Date()
+    var answer: String?
+    while Date().timeIntervalSince(asked) < 60 {
+        list.tick()
+        Thread.sleep(forTimeInterval: 0.25)
+        // The agent's first report after the request; before it, the status is whatever it was.
+        guard Date().timeIntervalSince(asked) >= 1, let state = try? store.loadAgentState(), agentIsAlive(state),
+              let status = state.breakReminderStatus else { continue }
+        if status == "on" || status.hasPrefix("denied") || status.hasPrefix("unavailable") || status.hasPrefix("error") {
+            answer = status
+            break
+        }
+    }
+    switch answer {
+    case "on"?:
+        list.set(0, .done, "allowed")
+        list.finish()
+    case let status?:
+        list.set(0, .failed, "NOT allowed")
+        list.finish()
+        print(Term.row("Why", status, width: 8))
+        print(Term.row("Fix", "System Settings → Notifications → Flurry → Allow notifications", width: 8))
+    case nil:
+        list.set(0, .failed, "NOT answered in a minute")
+        list.finish()
+        print(Term.row("Fix", "System Settings → Notifications → Flurry → Allow notifications", width: 8))
     }
 }
 

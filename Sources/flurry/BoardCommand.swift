@@ -8,7 +8,8 @@ import FlurryStore
 func boardCommand() throws -> Int32 {
     let subcommand = arguments.isEmpty ? "ranks" : arguments.removeFirst()
     if subcommand == "notify" { return try boardNotifyCommand() }
-    let known = ["notify", "ranks", "signin", "handle", "server", "register", "create", "join", "leave", "preview", "push", "hide", "picture", "delete-me"]
+    if subcommand == "nudge" { return try boardNudgeCommand() }
+    let known = ["notify", "nudge", "ranks", "signin", "handle", "server", "register", "create", "join", "leave", "preview", "push", "hide", "picture", "delete-me"]
     guard known.contains(subcommand) else {
         throw CLIError(message: "Unknown board command \"\(subcommand)\". Use one of: \(known.joined(separator: ", ")).", code: 2)
     }
@@ -72,6 +73,40 @@ private func boardNotifyCommand() throws -> Int32 {
         print("Board notification: \(line)")
         if on { print("Once a day, the first time Flurry is running on or after 09:00: your place on the global board this week.") }
         if on, let day = try store.boardNoticeDay() { print("Last posted on \(day).") }
+    }
+    return 0
+}
+
+/// `flurry board nudge [on|off]`: the notification after an hour without typing.
+private func boardNudgeCommand() throws -> Int32 {
+    let store = try openStore(mustExist: false)
+    try applyOnOff(usage: "Usage: flurry board nudge [on|off]", { $0.awayNudge = $1 }, store: store)
+    let settings = try store.loadSettings()
+    let state = try store.loadAgentState()
+    let alive = agentIsAlive(state)
+    let on = settings.awayNudge
+    let signedIn = (try? BoardsFiles().loadCredentials())?.isRegistered == true
+    let status = alive ? state?.breakReminderStatus : nil
+    if json {
+        try emit(["away_nudge": on, "signed_in": signedIn, "status": status ?? NSNull(), "agent_running": alive] as [String: Any])
+        return 0
+    }
+    var line = on ? "on" : "off"
+    if on, !signedIn { line += ", but you are NOT signed in to the board: flurry board signin" }
+    else if on, let status, status != "on" { line += ", but notifications are NOT arriving: \(status)" }
+    let what = "After an hour with no typing, between 09:00 and 21:00: one notification to call you back to the board. Clicking it opens the board."
+    if Term.styled {
+        print(Term.title("Away nudge"))
+        print("")
+        Term.printLines(Term.wrappedRow("Setting", line, width: 10))
+        if on {
+            print("")
+            printNote(what)
+        }
+        print(Term.hint("`flurry board nudge on` or `flurry board nudge off` changes it."))
+    } else {
+        print("Away nudge: \(line)")
+        if on { print(what) }
     }
     return 0
 }

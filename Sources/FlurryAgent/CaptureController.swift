@@ -76,6 +76,7 @@ final class CaptureController {
         breaks.thresholdMinutes = settings.breakAfterMinutes
         breakNotifier.onChange = { [weak self] in self?.breakStatusChanged() }
         breakNotifier.onOpenReport = { [weak self] in self?.onOpenDashboard?() }
+        breakNotifier.onOpenBoard = { [weak self] in self?.openBoardPage() }
         engine.kindHint = { [weak self] start, end in self?.editorVerdict(burstStart: start, burstEnd: end) }
     }
 
@@ -231,7 +232,14 @@ final class CaptureController {
         breaks.thresholdMinutes = settings.breakAfterMinutes
         // Going from off to on is the person turning a notification on: the moment to ask macOS.
         let turnedOn = Self.notificationsOn(settings).subtracting(Self.notificationsOn(before))
-        if !turnedOn.isEmpty || wantsNotifications(settings) != wantsNotifications(before) {
+        if let ask = settings.notificationAsk, ask != before.notificationAsk, abs(Date().timeIntervalSince(ask)) < 120 {
+            // `flurry setup` is waiting at the terminal for the answer: ask macOS now.
+            onBoard = Self.readOnBoard(store.url)
+            lastOnBoardCheck = Date()
+            do { try store.setBoardNoticeAsked() } catch { fail("Could not record that macOS was asked about notifications: \(error)") }
+            breakNotifier.settingChanged(enabled: true, turnedOn: true)
+            state.breakReminderStatus = breakNotifier.status
+        } else if !turnedOn.isEmpty || wantsNotifications(settings) != wantsNotifications(before) {
             breakNotifier.settingChanged(enabled: wantsNotifications(settings), turnedOn: !turnedOn.isEmpty)
             state.breakReminderStatus = breakNotifier.status
         }
@@ -250,7 +258,7 @@ final class CaptureController {
     /// The board notification counts as wanted only for someone signed in to the board: nobody else
     /// has a place to hear about.
     private func wantsNotifications(_ settings: UserSettings) -> Bool {
-        !Self.notificationsOn(settings).isEmpty || (settings.boardNotification && onBoard)
+        !Self.notificationsOn(settings).isEmpty || ((settings.boardNotification || settings.awayNudge) && onBoard)
     }
 
     /// Signed in to the leaderboard with a handle. Read from `boards.json`, which `flurry-sync` writes.
@@ -363,6 +371,7 @@ final class CaptureController {
         pollMicrophone()
         postWeeklyReportIfDue()
         postBoardNoticeIfDue()
+        postAwayNudgeIfDue()
         // A keyboard plugged in or removed is noticed here, within one housekeeping interval.
         attachedKeyboards = KeyboardProbe.attachedKeyboards()
         if tap.eventsSeen >= 50, tap.eventsSynthetic == tap.eventsSeen {
@@ -418,6 +427,39 @@ final class CaptureController {
         } catch {
             fail("Could not prepare the board notification: \(error)")
         }
+    }
+
+    /// Opens the board's page in the browser, with this person's row marked. The address is the one
+    /// in `boards.json`; the agent itself still makes no connection.
+    private func openBoardPage() {
+        guard let credentials = try? BoardsFiles(databaseURL: store.url).loadCredentials(),
+              let server = try? Boards.serverAddress(credentials.server), var parts = URLComponents(string: server + "/board") else {
+            fail("Could not open the board: this Mac is not signed in to one.")
+            return
+        }
+        parts.queryItems = [URLQueryItem(name: "period", value: "week")]
+            + (credentials.handle.map { [URLQueryItem(name: "you", value: $0)] } ?? [])
+        guard let url = parts.url, url.scheme == "https" || url.scheme == "http" else {
+            fail("Could not open the board: its address is not a web address.")
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
+
+    // MARK: - Away nudge
+
+    /// The last key the nudge was posted about, so one quiet spell gets one nudge.
+    private var awayNudgedFor: Date?
+
+    /// Posts a nudge once the keyboard has been quiet for an hour. Only for someone signed in, with
+    /// the nudge on, capture not paused, and macOS allowing notifications; it never asks for that itself.
+    private func postAwayNudgeIfDue() {
+        guard settings.awayNudge, onBoard, !settings.isPaused(), breakNotifier.status == "on",
+              AwayNotice.isDue(now: Date(), lastKey: lastKeyAt, notifiedFor: awayNudgedFor) else { return }
+        awayNudgedFor = lastKeyAt
+        let standing = BoardNotice.standing(cache: BoardsFiles(databaseURL: store.url).loadCache(), now: Date())
+        let now = Calendar.current.dateComponents([.day, .hour], from: Date())
+        breakNotifier.postAway(body: AwayNotice.body(standing, variety: (now.day ?? 0) + (now.hour ?? 0)))
     }
 
     // MARK: - Calls

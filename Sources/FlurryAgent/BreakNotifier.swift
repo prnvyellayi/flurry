@@ -15,6 +15,10 @@ final class BreakNotifier: NSObject, UNUserNotificationCenterDelegate {
     var onChange: (() -> Void)?
     /// Called when the person clicks the weekly report's notification.
     var onOpenReport: (() -> Void)?
+    /// Called when the person clicks a notification about the board.
+    var onOpenBoard: (() -> Void)?
+    private static let boardIdentifiers: Set<String> = ["app.flurry.board", "app.flurry.away"]
+    private static let boardHint = " Click to open the board."
 
     private static let weeklyReportIdentifier = "app.flurry.weekly-report"
 
@@ -100,7 +104,12 @@ final class BreakNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// Posts where the person stands on the board. The text is made from ranks and speeds; it names nobody.
     func postBoard(body: String) {
-        deliver(identifier: "app.flurry.board", title: BoardNotice.title, body: body)
+        deliver(identifier: "app.flurry.board", title: BoardNotice.title, body: body + Self.boardHint)
+    }
+
+    /// Posts the nudge after an hour without typing. Like the board's, its text names nobody.
+    func postAway(body: String) {
+        deliver(identifier: "app.flurry.away", title: AwayNotice.title, body: body + Self.boardHint)
     }
 
     /// One identifier per kind of notification, so a new one replaces an old one still on screen.
@@ -131,7 +140,7 @@ final class BreakNotifier: NSObject, UNUserNotificationCenterDelegate {
         completionHandler([.banner, .sound])
     }
 
-    /// A click on the weekly report's notification opens the dashboard.
+    /// A click on the weekly report's notification opens the dashboard; one about the board opens the board.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
@@ -140,6 +149,7 @@ final class BreakNotifier: NSObject, UNUserNotificationCenterDelegate {
         let clicked = response.actionIdentifier == UNNotificationDefaultActionIdentifier
         DispatchQueue.main.async { [weak self] in
             if clicked, identifier == Self.weeklyReportIdentifier { self?.onOpenReport?() }
+            if clicked, Self.boardIdentifiers.contains(identifier) { self?.onOpenBoard?() }
             completionHandler()
         }
     }

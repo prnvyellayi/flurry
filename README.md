@@ -130,6 +130,14 @@ Set `FLURRY_DB` to point every binary at a different file.
   and only from rankings fetched in the last 3 hours for the current week. It is on by default
   (`flurry board notify off`, or the switch under Apps & modes); the first time it is due, the agent
   asks macOS once for permission to notify.
+- **A nudge after an hour away.** When no key has been seen for an hour, between 09:00 and 21:00,
+  the agent posts one notification calling the person back to the board, once for each quiet spell.
+  A Mac that slept through the hour says nothing on waking. Same conditions as the morning one:
+  signed in, capture not paused, macOS allowing notifications. `flurry board nudge off` stops it.
+  Clicking either notification opens the board in the browser; the agent opens the address and
+  makes no connection itself.
+- **Setup asks for notifications.** After the checklist, `flurry setup` has the agent ask macOS
+  whether Flurry may notify and waits up to a minute for the answer; a refusal does not stop setup.
 
 ## Reporting a problem
 

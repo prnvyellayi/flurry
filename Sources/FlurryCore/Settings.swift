@@ -52,6 +52,12 @@ public struct UserSettings: Codable, Equatable, Sendable {
     /// Post where the person stands on the global board as a notification, once a day from 09:00.
     /// On unless turned off; it only ever fires for someone signed in to the board.
     public var boardNotification = true
+    /// Post a nudge after an hour with no typing, between 09:00 and 21:00. On unless turned off; like
+    /// the one above it only ever fires for someone signed in to the board.
+    public var awayNudge = true
+    /// Set by `flurry setup` to the moment it wants macOS asked whether Flurry may notify. The agent
+    /// asks when it sees a new, recent value; an old one does nothing.
+    public var notificationAsk: Date?
     /// Look every few hours for a newer Flurry and install it, with the stats backed up first. On unless turned off.
     public var autoUpdate = true
     /// Set by `flurry practice` while a drill is open in a terminal, so its keys are not counted as real work.
@@ -74,6 +80,8 @@ public struct UserSettings: Codable, Equatable, Sendable {
         fatigueNudges = try c.decodeIfPresent(Bool.self, forKey: .fatigueNudges) ?? false
         weeklyReportNotification = try c.decodeIfPresent(Bool.self, forKey: .weeklyReportNotification) ?? false
         boardNotification = try c.decodeIfPresent(Bool.self, forKey: .boardNotification) ?? true
+        awayNudge = try c.decodeIfPresent(Bool.self, forKey: .awayNudge) ?? true
+        notificationAsk = (try? c.decodeIfPresent(Date.self, forKey: .notificationAsk)) ?? nil
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
         practiceHold = (try? c.decodeIfPresent(PracticeHold.self, forKey: .practiceHold)) ?? nil
     }
