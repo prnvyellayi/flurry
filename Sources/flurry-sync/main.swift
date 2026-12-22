@@ -22,6 +22,7 @@ flurry-sync: opt-in leaderboards. Sends daily aggregates only; never what you ty
   flurry-sync handle <name>      Pick your public handle name, the first time you sign in
   flurry-sync push               Send the last \(Boards.pushDays) days
   flurry-sync ranks              Fetch rankings, print them, and save them for the dashboard
+  flurry-sync today              Print today's global ranking as one line of JSON; saves nothing
   flurry-sync hide on|off        Hide your rank on every board, or show it again
   flurry-sync picture on|off     Show your GitHub or Google profile picture on the board, or not
   flurry-sync delete-me          Delete everything you sent, and your handle name
@@ -315,6 +316,26 @@ func formatted(_ value: Double?, metric: String) -> String {
     }
 }
 
+/// Today's global ranking by speed, all modes, as one line of JSON: what setup shows a new person.
+/// The day is this Mac's own calendar day, the same name `push` sends its totals under.
+func today() throws {
+    let client = try registeredClient()
+    let parts = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+    let day = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    let query = "day=\(day)&mode=all&metric=speed"
+    var answer = try client.send("GET", "/v1/boards/\(Boards.globalBoard)?\(query)")
+    guard (try? JSONDecoder().decode(BoardsCache.View.self, from: JSONSerialization.data(withJSONObject: answer))) != nil else {
+        throw SyncError(message: "The server's answer for today's board was not a ranking.")
+    }
+    // Who is not ranked yet is on the public page only.
+    if let page = try? client.send("GET", "/v1/public/\(Boards.globalBoard)?\(query)", signed: false), let waiting = page["waiting"] {
+        answer["waiting"] = waiting
+    } else {
+        warn("The list of people not ranked yet today could not be read.")
+    }
+    print(String(decoding: try JSONSerialization.data(withJSONObject: answer, options: [.sortedKeys]), as: UTF8.self))
+}
+
 func ranks() throws {
     let client = try registeredClient()
     let me = try client.send("GET", "/v1/me")
@@ -437,6 +458,7 @@ do {
     case "preview": try preview()
     case "push": exit(try push())
     case "ranks": try ranks()
+    case "today": try today()
     case "hide": try hide(try oneArgument("on or off"))
     case "picture": try picture(try oneArgument("on or off"))
     case "delete-me": try deleteMe()

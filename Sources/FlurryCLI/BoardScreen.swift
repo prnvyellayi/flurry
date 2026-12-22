@@ -22,8 +22,8 @@ public enum BoardScreen {
         var rankNumber: Int
     }
 
-    /// Every board in the cache, all modes, by `metric`. `serverLink` is the address of the full board, shown last.
-    public static func lines(_ style: Style, cache: BoardsCache, metric: String = "speed", serverLink: String?) -> [String] {
+    /// Every board in the cache, all modes, by `metric`. `period` names the period the cache's views are for. `serverLink` is the address of the full board, shown last.
+    public static func lines(_ style: Style, cache: BoardsCache, metric: String = "speed", period: String = "this week", serverLink: String?) -> [String] {
         if cache.boards.isEmpty {
             return ErrorScreen.lines(style, message: "You are not on a board.", fix: "flurry board join global")
         }
@@ -31,7 +31,7 @@ public enum BoardScreen {
         for board in cache.boards {
             guard let view = board.view(week: cache.week, mode: "all", metric: metric) else { continue }
             lines.append("")
-            lines.append(Style.margin + style.bold(board.name) + "  " + style.dim("this week · \(metric)"))
+            lines.append(Style.margin + style.bold(board.name) + "  " + style.dim("\(period) · \(metric)"))
             lines.append("")
             var entries = view.rows.prefix(rowLimit).map { row in
                 Entry(rank: String(row.rank), handle: row.handle, figure: value(row.value, metric: metric),

@@ -468,7 +468,7 @@ private func firstRank(store: Store) {
         return
     }
     // The agent saves a burst when it ends, three seconds after the last key; then it can be sent.
-    let wait = SetupChecklist(["Sending your first minute to the board"])
+    let wait = SetupChecklist(["Sending first minute"])
     wait.start()
     wait.set(0, .active, "saving")
     for _ in 0..<18 { wait.tick(); Thread.sleep(forTimeInterval: 0.25) }
@@ -476,23 +476,35 @@ private func firstRank(store: Store) {
     wait.tick()
     let pushed = SyncTool.run(["push"], databaseURL: Store.defaultURL, capture: true)
     let fetched = pushed.status == 0 ? SyncTool.run(["ranks"], databaseURL: Store.defaultURL, capture: true) : pushed
-    guard fetched.status == 0, let cache = BoardsFiles().loadCache(), let credentials = try? BoardsFiles().loadCredentials() else {
-        wait.set(0, .failed, "NOT sent")
+    // Today's board is what a new person can place on; `ranks` above saved the week for the dashboard.
+    let today = fetched.status == 0 ? SyncTool.run(["today"], databaseURL: Store.defaultURL, capture: true) : fetched
+    let view = today.output.split(separator: "\n").last { $0.hasPrefix("{") }
+        .flatMap { try? JSONDecoder().decode(BoardsCache.View.self, from: Data($0.utf8)) }
+    guard today.status == 0, var view, let credentials = try? BoardsFiles().loadCredentials() else {
+        wait.set(0, .failed, pushed.status != 0 ? "NOT sent" : "sent, but today's board could NOT be read")
         wait.finish()
-        let why = (pushed.status != 0 ? pushed.output : fetched.output).split(separator: "\n").first.map(String.init) ?? "no reason given"
+        let failed = pushed.status != 0 ? pushed : (fetched.status != 0 ? fetched : today)
+        let why = failed.output.split(separator: "\n").first { !$0.hasPrefix("{") }.map(String.init) ?? "no reason given"
         print(Term.row("Why", why, width: 8))
         print(Term.row("Fix", Term.bold("flurry board push") + Term.dim("  then  ") + Term.bold("flurry board"), width: 8))
         return
     }
     wait.set(0, .done, "sent")
     wait.finish()
-    Term.printLines(BoardScreen.lines(Term.screenStyle, cache: cache, serverLink: Term.style.link("/board?you=" + (credentials.handle ?? ""), base: credentials.server)))
-    let you = cache.boards.first { $0.code == Boards.globalBoard }?.view(week: cache.week, mode: "all", metric: "speed")?.you
-    if let you, you.ranked, let rank = you.rank, let value = you.value {
-        let ranked = cache.boards.first { $0.code == Boards.globalBoard }?.view(week: cache.week, mode: "all", metric: "speed")?.rows.count ?? 0
-        print("  " + Term.bold(Term.ember("You start at #\(rank)" + (ranked > 1 ? " of \(ranked)" : ""))) + " on this week's board, at \(Format.wpm(value)) wpm. It moves with your real typing from here.")
+    // The text came from a server: it goes through the cache's own cleaning before it is printed.
+    view.week = "today"
+    let cache = BoardsCache(
+        fetchedAt: Date(), handle: credentials.handle ?? "", hidden: view.you.hidden, week: "today",
+        boards: [BoardsCache.Board(code: Boards.globalBoard, name: "Global", views: [view])]
+    ).sanitized()
+    Term.printLines(BoardScreen.lines(Term.screenStyle, cache: cache, period: "today", serverLink: Term.style.link("/board?period=day&you=" + (credentials.handle ?? ""), base: credentials.server)))
+    let shown = cache.boards.first?.views.first
+    if let you = shown?.you, you.ranked, let rank = you.rank, let value = you.value {
+        let ranked = shown?.rows.count ?? 0
+        print("  " + Term.bold(Term.ember("You start at #\(rank)" + (ranked > 1 ? " of \(ranked)" : ""))) + " on today's board, at \(Format.wpm(value)) wpm.")
+        print("  " + Term.dim("It moves with your real typing from here."))
     } else {
-        print("  " + Term.caution("You are NOT ranked yet: " + (you?.reason ?? "the board did not say why") + "."))
+        print("  " + Term.caution("You are NOT ranked yet today: " + (shown?.you.reason ?? "the board did not say why") + "."))
         print("  " + Term.dim("The rank follows your own typing; `flurry board` shows it."))
     }
 }

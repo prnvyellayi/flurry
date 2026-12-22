@@ -343,5 +343,13 @@
     Array.prototype.forEach.call(el("period").children, function (b) { b.setAttribute("aria-pressed", String(b === button)); });
     load();
   });
+  // A link can open on the day or the week (`flurry setup` links to today's board with ?period=day).
+  var asked = "";
+  try { asked = new URLSearchParams(location.search).get("period") || ""; } catch (e) { asked = ""; }
+  if (asked === "day" || asked === "week") {
+    state.period = asked;
+    state.at = current();
+    Array.prototype.forEach.call(el("period").children, function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === asked)); });
+  }
   load();
 })();
