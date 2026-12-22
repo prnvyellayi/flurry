@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flurry · A typing meter for the Mac menu bar</title>
-<meta name="description" content="Flurry measures how you type in every app on your Mac: speed, accuracy and rhythm. It counts keys and timings and never keeps what you typed. Optional weekly leaderboards.">
+<meta name="description" content="Flurry measures how you type in every app on your Mac: speed, accuracy and rhythm. Optional leaderboards by day, week and month.">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="/theme.js"></script>
@@ -34,7 +34,7 @@
 <div class="hero-text" id="about">
 <p class="kicker">a typing meter for the mac menu bar <span class="c">// macOS 14+</span></p>
 <h1 id="hero-h">How fast do you type <i>when it counts?</i></h1>
-<p class="lede">Typing tests measure a minute of copying. Flurry measures your real day: speed, accuracy and rhythm in every app you work in. It counts keys and timings, never what you typed.</p>
+<p class="lede">Typing tests measure a minute of copying. Flurry measures your real day: speed, accuracy and rhythm in every app you work in.</p>
 <div class="cta"><a class="btn btn-ember btn-lg" href="/guide#install">Install Flurry</a><a class="btn btn-line btn-lg" href="/board">See this month's board</a></div>
 <div class="paste"><p>// paste into Terminal</p>
 <div class="cmdbox"><code id="cmd-box" tabindex="0"><span class="pr" aria-hidden="true">$</span> <span id="cmd">curl -fsSL https://flurry-boards.vercel.app/install.sh | sh</span></code><button type="button" class="copy" data-copy-from="cmd">copy</button><span class="sr" role="status" data-copy-status></span></div></div>
@@ -66,7 +66,7 @@
 <div class="sect-head">
 <div>
 <p class="eyebrow">// how it measures</p>
-<h2 id="how-h" class="h2">It learns how you type. <i>Not what you type.</i></h2>
+<h2 id="how-h" class="h2">Your real day, <i>measured four ways.</i></h2>
 </div>
 <p class="side">Click through to see what Flurry measures, what it shares, and what it never sees.</p>
 </div>
@@ -80,7 +80,7 @@
 <div role="tabpanel" id="panel-counts" aria-labelledby="tab-counts" tabindex="0">
 <div class="tabbar"><b>counts</b><span>01 / 04</span></div>
 <div class="panel">
-<div class="txt"><h3>Keys and timings in. <i>Text never.</i></h3><p>Flurry counts how many keys, how fast and how often you corrected. Each word stays in memory only until it is checked, then it is overwritten. The part that watches the keyboard has no network code at all.</p></div>
+<div class="txt"><h3>Every key, <i>counted and timed.</i></h3><p>Flurry counts how many keys, how fast and how often you corrected. Each word stays in memory only until it is checked, then it is overwritten. The part that watches the keyboard has no network code at all.</p></div>
 <div class="demo"><p class="tag">// you type a word</p>
 <div class="caps" aria-hidden="true"><span class="cap">f</span><span class="cap">l</span><span class="cap">u</span><span class="cap">r</span><span class="cap">r</span><span class="cap">y</span></div>
 <p class="tag sep">// flurry keeps the gaps, then forgets the letters</p>
@@ -100,7 +100,7 @@
 <div role="tabpanel" id="panel-board" aria-labelledby="tab-board" tabindex="0" hidden>
 <div class="tabbar"><b>board</b><span>03 / 04</span></div>
 <div class="panel">
-<div class="txt"><h3>Only daily totals <i>leave your Mac.</i></h3><p>Nothing is sent until you sign in. Then one line a day per mode, under a handle name you pick. The server refuses a request that carries anything else.</p></div>
+<div class="txt"><h3>One line a day <i>puts you on the board.</i></h3><p>Nothing is sent until you sign in. Then one line a day per mode, under a handle name you pick. The server refuses a request that carries anything else.</p></div>
 <div class="demo"><div class="sentrefused"><div><p class="tag">// sent: one line a day, per mode</p><span class="s"><b>+</b> speed</span><span class="s"><b>+</b> accuracy</span><span class="s"><b>+</b> active minutes</span><span class="s"><b>+</b> word counts</span><span class="s"><b>+</b> burst speed, bursts</span><span class="s"><b>+</b> rhythm, goal met</span></div><div><p class="tag">// never sent</p><span class="r">− what you typed</span><span class="r">− keys and letter pairs</span><span class="r">− app names</span><span class="r">− hours of the day</span><span class="r">− your email or name</span></div></div><p class="cmdline">$ flurry board preview <span>prints the real thing</span></p></div>
 </div>
 <div class="statusbar"><span>board</span><span>hide your rank: flurry board hide on</span></div>
@@ -125,9 +125,9 @@
 <section class="wrap section" id="privacy" aria-labelledby="facts-h">
 <h2 id="facts-h" class="sr">What Flurry stores</h2>
 <div class="facts">
-<div class="fact"><h3>Counts, never text</h3><p>Flurry stores how many keys, how fast and how often you corrected. The letters themselves are dropped the moment they are counted, and the part that watches the keyboard has no network access.</p></div>
+<div class="fact"><h3>Counts and timings</h3><p>Flurry stores how many keys, how fast and how often you corrected. The letters themselves are dropped the moment they are counted, and the part that watches the keyboard has no network access.</p></div>
 <div class="fact"><h3>Sentences and code, apart</h3><p>Writing an email and writing a function are different skills. Flurry reports words per minute for prose and chat, and lines per minute for code and the terminal.</p></div>
-<div class="fact hot"><h3>Only totals reach the board</h3><p>Setup signs you in and puts you on the board. Only daily totals are sent, under a handle name you pick. The board lists your handle name and figure, and the Stats page may name you as an award winner. You can hide your rank, which keeps you off both, or delete everything you sent at any time. <a href="/privacy">The rules in full</a>.</p></div>
+<div class="fact hot"><h3>On the board from setup</h3><p>Setup signs you in and puts you on the board. Only daily totals are sent, under a handle name you pick. The board lists your handle name and figure, and the Stats page may name you as an award winner. You can hide your rank, which keeps you off both, or delete everything you sent at any time. <a href="/privacy">The rules in full</a>.</p></div>
 </div>
 </section>
 

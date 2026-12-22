@@ -1052,7 +1052,7 @@ class PageAndCaching(OverHTTP):
         self.assertEqual(self.raw("/stats.html/x")[0], 404)
 
     def test_the_privacy_guide_and_permission_pages_are_served(self):
-        pages = {"/privacy": b"What you type, never.", "/guide": b"Setup in <i>three steps", "/help/permission": b"Turning on Input Monitoring"}
+        pages = {"/privacy": b"The rules Flurry keeps.", "/guide": b"Setup in <i>three steps", "/help/permission": b"Turning on Input Monitoring"}
         for path, heading in pages.items():
             status, headers, body = self.raw(path)
             self.assertEqual(status, 200, path)
