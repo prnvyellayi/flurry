@@ -152,7 +152,25 @@
     return section;
   }
 
-  var allBest = 0;
+  // Each person's strongest of the three figures a row shows: the one they place highest in among
+  // everyone ranked. A tie goes to the measure being ranked, then the second figure, then active time.
+  var strongest = {};
+  function otherNumber(row) { return state.metric === "accuracy" ? row.speed : row.accuracy; }
+  function findStrongest(rows) {
+    strongest = {};
+    var reads = [["val", function (r) { return r.value; }], ["other", otherNumber], ["act", function (r) { return r.active_minutes; }]];
+    rows.forEach(function (row) {
+      var bestPlace = Infinity, bestKey = "";
+      reads.forEach(function (read) {
+        var mine = read[1](row);
+        if (typeof mine !== "number") return;
+        var place = 1 + rows.filter(function (r) { var theirs = read[1](r); return typeof theirs === "number" && theirs > mine; }).length;
+        if (place < bestPlace) { bestPlace = place; bestKey = read[0]; }
+      });
+      strongest[row.handle] = bestKey;
+    });
+  }
+
   function table(rows) {
     var section = make("section");
     section.setAttribute("aria-label", "Ranks below third");
@@ -178,11 +196,9 @@
     });
     t.appendChild(make("thead")).appendChild(head);
     var body = make("tbody");
-    // Each row carries a thin line as long as its figure is to the best one on the page.
-    var best = Math.max.apply(null, rows.map(function (r) { return Number(r.value) || 0; }).concat([allBest]));
     rows.forEach(function (row) {
       var tr = make("tr", isYou(row) ? "you" : "");
-      tr.style.setProperty("--p", best > 0 ? Math.max(2, Math.round(100 * row.value / best)) + "%" : "0%");
+      var top = strongest[row.handle];
       tr.appendChild(make("td", "rk", two(row.rank)));
       var who = make("th", "");
       var inner = make("span", "wname");
@@ -197,14 +213,14 @@
         if (Array.isArray(row.days)) days.appendChild(daySquares(row.days));
         tr.appendChild(days);
       }
-      tr.appendChild(make("td", "num act", mins(row.active_minutes) + " min"));
+      tr.appendChild(make("td", "num act" + (top === "act" ? " best" : ""), mins(row.active_minutes) + " min"));
       if (otherHead) {
         var other = second(row), cell = make("td", "num act");
-        var chip = make("span", "chip" + (state.metric !== "accuracy" && typeof row.accuracy === "number" ? (row.accuracy >= 0.95 ? " hi" : row.accuracy < 0.88 ? " lo" : "") : ""), other ? other.text.replace(" wpm", "") : "–");
+        var chip = make("span", "chip" + (top === "other" ? " hi" : ""), other ? other.text.replace(" wpm", "") : "–");
         cell.appendChild(chip);
         tr.appendChild(cell);
       }
-      var val = make("td", "num val", figure(state.metric, row.value));
+      var val = make("td", "num val" + (top === "val" ? " best" : ""), figure(state.metric, row.value));
       if (state.metric === "speed") val.appendChild(make("small", "", "wpm"));
       tr.appendChild(val);
       if (detailed) tr.appendChild(movement(row));
@@ -213,6 +229,7 @@
     t.appendChild(body);
     wrap.appendChild(t);
     section.appendChild(wrap);
+    section.appendChild(make("p", "best-note", "// in colour: each person's strongest figure, against everyone ranked"));
     return section;
   }
 
@@ -267,7 +284,7 @@
         detail + (isCurrent ? " Be the first." : ""), link));
     }
     var parts = [];
-    allBest = rows.length ? Number(rows[0].value) || 0 : 0;
+    findStrongest(rows);
     if (rows.length) {
       parts.push(podium(rows));
       var rest = rows.slice(3);

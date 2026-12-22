@@ -467,16 +467,16 @@ h1 i, h2 i, h3 i, .h1 i, .h2 i { font-weight: 500; }
 .podium .who { display: flex; align-items: center; }
 .wname { display: inline-flex; align-items: center; min-width: 0; }
 .rank-table thead th { color: var(--ember-t); letter-spacing: 0.04em; }
-.rank-table tbody tr { background: linear-gradient(90deg, var(--ember) var(--p, 0%), transparent 0) left bottom / 100% 2px no-repeat; transition: background-color .15s ease; }
+.rank-table tbody tr { transition: background-color .15s ease; }
 .rank-table tbody tr:hover { background-color: var(--ember-faint); }
 .rank-table tbody tr:nth-child(-n+3) td.rk { color: var(--ember-t); }
 .rank-table td.val { color: var(--fg); }
-.rank-table tbody tr:hover td.val { color: var(--ember-t); }
+.rank-table td.best, .rank-table td.best small { color: var(--ember-t); }
+.best-note { margin-top: 14px; font-family: var(--mono); font-size: 12px; color: var(--com); }
 .dsq i.on { background: var(--ember); }
 .rank-table tr.you .dsq i.on { background: var(--fg); }
 .chip { display: inline-block; padding: 3px 9px; border-radius: 999px; background: var(--cell); box-shadow: inset 0 0 0 1px var(--line); }
 .chip.hi { background: var(--ember-soft); box-shadow: inset 0 0 0 1px var(--ember); color: var(--ember-t); }
-.chip.lo { color: var(--mut); }
 .newchip { display: inline-block; padding: 2px 8px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--ember); color: var(--ember-t); }
 .rank-table td.mv.down { color: var(--str); }
 .rank-wrap { overflow-x: auto; }
