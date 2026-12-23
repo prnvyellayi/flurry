@@ -35,6 +35,7 @@ def service():
     return kb.Service(
         address, providers=kb.providers_from(os.environ),
         public_url=os.environ.get("FLURRY_PUBLIC_URL", ""), open_registration=False,
+        owners=[name for name in os.environ.get("FLURRY_OWNERS", "").replace(",", " ").split() if name],
     )
 
 

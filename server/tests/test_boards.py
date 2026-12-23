@@ -285,6 +285,27 @@ class Organisations(BoardsTestCase):
                     {"action": "allow", "handles": ["x y"]}, {"action": "allow"}]:
             self.assertEqual(bob.call("POST", f"/v1/orgs/{code}/members", bad)[0], 400, bad)
 
+    def test_only_those_who_run_the_server_add_people_who_did_not_ask(self):
+        ada, bob, cyd = (self.register(name) for name in ("ada", "bob", "cyd"))
+        code = self.ok(ada.call("POST", "/v1/orgs", {"name": "Flam"}), 201)["code"]
+        other = self.ok(cyd.call("POST", "/v1/orgs", {"name": "Other"}), 201)["code"]
+        self.ok(bob.call("POST", f"/v1/boards/{code}/join"))
+        status, answer = ada.call("POST", f"/v1/orgs/{code}/members", {"action": "add", "handles": "all"})
+        self.assertEqual(status, 403)
+        self.assertIn("run this server", answer["error"])
+        self.service.owners = {"ada"}
+        # An owner adds only to an organisation they are an admin of.
+        self.assertEqual(ada.call("POST", f"/v1/orgs/{other}/members", {"action": "add", "handles": "all"})[0], 403)
+        answer = self.ok(ada.call("POST", f"/v1/orgs/{code}/members", {"action": "add", "handles": "all"}))
+        self.assertEqual(sorted(answer["changed"]), ["bob", "cyd"])
+        self.assertEqual([s["handle"] for s in answer["skipped"]], ["ada"])
+        roster = {m["handle"]: m["role"] for m in self.ok(ada.call("GET", f"/v1/orgs/{code}/members"))["members"]}
+        self.assertEqual(roster, {"ada": "admin", "bob": "member", "cyd": "member"})
+        # Cyd came out of the organisation she was in, which is gone with nobody left in it.
+        self.assertEqual([o["name"] for o in self.ok(ada.call("GET", "/v1/orgs"))["orgs"]], ["Flam"])
+        answer = self.ok(ada.call("POST", f"/v1/orgs/{code}/members", {"action": "add", "handles": ["nobody", "bob"]}))
+        self.assertEqual((answer["changed"], len(answer["skipped"])), ([], 2))
+
     def test_an_organisation_is_never_left_without_an_admin(self):
         ada, bob, cyd = (self.register(name) for name in ("ada", "bob", "cyd"))
         code = self.ok(ada.call("POST", "/v1/orgs", {"name": "Flam"}), 201)["code"]

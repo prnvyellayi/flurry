@@ -27,6 +27,7 @@ flurry-sync: opt-in leaderboards. Sends daily aggregates only; never what you ty
   flurry-sync org-create <name>  Create an organisation as its first admin, leaving the one you were in
   flurry-sync org-members        Print who is in your organisation and who is waiting, as JSON (admins)
   flurry-sync org-change allow|remove|admin|unadmin <handle>...   Let people in (`all` for everyone waiting), take them out, or change who is an admin
+  flurry-sync org-change add <handle>...|all   For those who run the server: add people who have not asked
   flurry-sync hide on|off        Hide your rank on every board, or show it again
   flurry-sync picture on|off     Show your GitHub or Google profile picture on the board, or not
   flurry-sync delete-me          Delete everything you sent, and your handle name
@@ -394,11 +395,11 @@ func orgMembers() throws {
 }
 
 func orgChange(_ action: String, _ handles: [String]) throws {
-    let words = ["allow": "Let in", "remove": "Removed", "admin": "Now an admin", "unadmin": "No longer an admin"]
+    let words = ["allow": "Let in", "remove": "Removed", "admin": "Now an admin", "unadmin": "No longer an admin", "add": "Added"]
     guard let done = words[action], !handles.isEmpty else {
         throw SyncError(message: "Use `org-change allow|remove|admin|unadmin <handle>...`; `allow all` lets in everyone waiting.")
     }
-    let everyone = action == "allow" && handles == ["all"]
+    let everyone = (action == "allow" || action == "add") && handles == ["all"]
     for handle in handles where !everyone {
         guard Boards.isValidHandle(handle) else { throw SyncError(message: "Not a handle name: \(handle).") }
     }
@@ -408,7 +409,7 @@ func orgChange(_ action: String, _ handles: [String]) throws {
     let answer = try client.send("POST", "/v1/orgs/\(org.code)/members", body: try jsonBody(body))
     let changed = (answer["changed"] as? [String] ?? []).filter(Boards.isValidHandle)
     if changed.isEmpty {
-        print(everyone ? "Nobody is waiting to join \(org.name)." : "Nothing changed in \(org.name).")
+        print(everyone && action == "allow" ? "Nobody is waiting to join \(org.name)." : "Nothing changed in \(org.name).")
     } else {
         print("\(done): \(changed.joined(separator: ", "))")
     }

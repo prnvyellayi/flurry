@@ -73,7 +73,7 @@ CODE_LENGTH = 8
 # An organisation's name is shown to everyone who signs in, so it is kept to plain characters.
 ORG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 &.'-]{1,31}")
 MAX_ORGS = 200
-ORG_ACTIONS = ("allow", "remove", "admin", "unadmin")
+ORG_ACTIONS = ("allow", "remove", "admin", "unadmin", "add")
 MAX_ORG_HANDLES = 500
 # A sign-in has this long from the app asking for it to the person finishing it in the browser.
 SESSION_SECONDS = 600
@@ -178,6 +178,9 @@ class SqliteStore:
 
     def install_of_handle(self, handle):
         return self.as_install(self.one("SELECT * FROM installs WHERE handle_key = ?", (handle.lower(),)))
+
+    def handles(self):
+        return [r["handle"] for r in self.db.execute("SELECT handle FROM installs")]
 
     def install_of_account(self, account):
         return self.as_install(self.one("SELECT * FROM installs WHERE account = ?", (account,)))
@@ -397,6 +400,9 @@ class MongoStore:
 
     def install_of_handle(self, handle):
         return self.as_install(self.installs.find_one({"handle_key": handle.lower()}))
+
+    def handles(self):
+        return [d["handle"] for d in self.installs.find({}, {"handle": 1})]
 
     def install_of_account(self, account):
         return self.as_install(self.installs.find_one({"account": account}))
@@ -1152,7 +1158,8 @@ class Service:
     request opens its own connection and runs in one transaction; with MongoDB every request
     shares one store."""
 
-    def __init__(self, address, clock=time.time, providers=None, public_url="", open_registration=True, fetch_image=http_image):
+    def __init__(self, address, clock=time.time, providers=None, public_url="", open_registration=True, fetch_image=http_image,
+                 owners=()):
         """`providers` are the ways to sign in, by name. `public_url` is this service's own
         address as browsers reach it (`https://host`), which the providers send people back to.
         `open_registration` lets anyone take a handle without signing in: right for a server of
@@ -1162,6 +1169,9 @@ class Service:
         self.providers = providers or {}
         self.public_url = public_url.rstrip("/")
         self.open_registration = open_registration
+        # Handle names of the people who run this server. As admins of an organisation they may add
+        # people who have not asked to join it.
+        self.owners = {name.lower() for name in owners}
         self.fetch_image = fetch_image
         self.shared = MongoStore(address) if is_mongo(address) else None
         if self.shared is None:
@@ -1513,6 +1523,8 @@ class Service:
             raise ApiError(400, "body must be {\"action\": \"allow|remove|admin|unadmin\", \"handles\": [...]}")
         action, handles = body["action"], body["handles"]
         roster = store.roster(board["code"])
+        if action == "add":
+            return self.org_add(store, caller, board, roster, handles)
         if handles == "all" and action == "allow":
             # Everyone waiting; nobody waiting is an answer with nothing changed, not an error.
             handles = [m["handle"] for m in roster if m["role"] == "pending"]
@@ -1551,6 +1563,31 @@ class Service:
                 store.set_role(board["code"], member["id"], member["role"])
             changed.append(member["handle"])
         return 200, {"action": action, "changed": changed, "skipped": skipped}
+
+    def org_add(self, store, caller, board, roster, handles):
+        """Puts people into the organisation who have not asked: for those who run the server only.
+        `"handles": "all"` is everyone signed in. Whoever is added leaves the organisation they were in."""
+        if caller["handle"].lower() not in self.owners:
+            raise ApiError(403, "only the people who run this server may add someone who has not asked to join")
+        if handles == "all":
+            handles = store.handles()
+        elif (not isinstance(handles, list) or not handles
+                or not all(isinstance(h, str) and HANDLE.fullmatch(h) for h in handles)):
+            raise ApiError(400, "handles must be a list of handle names, or \"all\"")
+        roles = {m["handle"].lower(): m["role"] for m in roster}
+        changed, skipped = [], []
+        for handle in dict.fromkeys(h.lower() for h in handles):
+            member = store.install_of_handle(handle)
+            if member is None:
+                skipped.append({"handle": handle, "why": "is not signed in to this server"})
+            elif roles.get(handle) in ("member", "admin"):
+                skipped.append({"handle": member["handle"], "why": "is already in"})
+            else:
+                self.leave_orgs(store, member, keep=board["code"])
+                store.add_member(board["code"], member["id"])
+                store.set_role(board["code"], member["id"], None)
+                changed.append(member["handle"])
+        return 200, {"action": "add", "changed": changed, "skipped": skipped}
 
     def create_org(self, store, caller, body):
         """An organisation is a board anyone signed in can see in the list and join. Its name is public."""
