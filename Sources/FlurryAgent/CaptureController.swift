@@ -420,10 +420,12 @@ final class CaptureController {
                 return
             }
             // Rankings from before the hourly fetch, or last week's on a Monday morning: wait for fresh ones.
-            guard let standing = BoardNotice.standing(cache: BoardsFiles(databaseURL: store.url).loadCache(), now: Date()) else { return }
+            let cache = BoardsFiles(databaseURL: store.url).loadCache()
+            guard let standing = BoardNotice.standing(cache: cache, now: Date()) else { return }
             try store.setBoardNoticeDay(day)
             let variety = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 0
-            breakNotifier.postBoard(body: BoardNotice.body(standing, variety: variety))
+            let body = BoardNotice.body(standing, org: BoardNotice.organisation(cache: cache, now: Date()), variety: variety)
+            breakNotifier.postBoard(body: body + (BoardNotice.waitingNote(cache: cache).map { " " + $0 } ?? ""))
         } catch {
             fail("Could not prepare the board notification: \(error)")
         }
@@ -457,9 +459,10 @@ final class CaptureController {
         guard settings.awayNudge, onBoard, !settings.isPaused(), breakNotifier.status == "on",
               AwayNotice.isDue(now: Date(), lastKey: lastKeyAt, notifiedFor: awayNudgedFor) else { return }
         awayNudgedFor = lastKeyAt
-        let standing = BoardNotice.standing(cache: BoardsFiles(databaseURL: store.url).loadCache(), now: Date())
+        let cache = BoardsFiles(databaseURL: store.url).loadCache()
+        let standing = BoardNotice.standing(cache: cache, now: Date())
         let now = Calendar.current.dateComponents([.day, .hour], from: Date())
-        breakNotifier.postAway(body: AwayNotice.body(standing, variety: (now.day ?? 0) + (now.hour ?? 0)))
+        breakNotifier.postAway(body: AwayNotice.body(standing, org: BoardNotice.organisation(cache: cache, now: Date()), variety: (now.day ?? 0) + (now.hour ?? 0)))
     }
 
     // MARK: - Calls

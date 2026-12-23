@@ -21,36 +21,36 @@ public enum AwayNotice {
         return hours.contains(calendar.component(.hour, from: now))
     }
 
-    /// The notification's text. `standing` is the person's place on this week's board when it is
-    /// known and fresh; `variety` picks among a few wordings.
-    public static func body(_ standing: BoardNotice.Standing?, variety: Int) -> String {
-        func pick(_ lines: [String]) -> String { lines[((variety % lines.count) + lines.count) % lines.count] }
-        guard let standing, let rank = standing.rank, let wpm = standing.wpm else {
+    /// The notification's text. `standing` is the person's place on this week's global board and
+    /// `org` their place in their organisation, when known and fresh; `variety` picks among a few wordings.
+    public static func body(_ standing: BoardNotice.Standing?, org: BoardNotice.Organisation? = nil, variety: Int) -> String {
+        func pick(_ lines: [String]) -> String { BoardNotice.pick(lines, variety) }
+        if let org, org.standing.rank == 1 {
             return pick([
-                "An hour without a keystroke. The leaderboard won't climb itself.",
-                "Your keyboard is getting cold. Come back and put a number on the board.",
-                "One hour of silence. Somewhere, someone is typing their way past you.",
+                "An hour of silence from \(org.name)'s #1. The others can smell it.",
+                "Your keyboard is getting cold, and \(org.name)'s #2 is warming up.",
+                "Still #1 at \(org.name) after an hour away. Don't make it two.",
             ])
         }
-        if rank == 1 {
+        if let standing, let chase = BoardNotice.chase(standing, org: org) {
+            return pick([
+                "An hour without a keystroke, and \(chase). They did not take a break.",
+                "Your keyboard has filed a missing person report. Also, \(chase).",
+                "One hour, zero keys. Meanwhile \(chase). Go fix that.",
+            ])
+        }
+        if let standing, standing.rank == 1 {
             return pick([
                 "An hour without a keystroke. You're still #1, but the board never sleeps.",
                 "Still #1 after an hour away. The others have noticed the quiet.",
                 "Your keyboard is getting cold, and #2 is warming up.",
             ])
         }
-        if let next = standing.nextWPM, next > wpm {
-            let gap = String(format: "%.1f", next - wpm)
-            return pick([
-                "An hour away, and #\(rank - 1) is only \(gap) wpm ahead. Go take that spot.",
-                "Your keyboard misses you. \(gap) wpm stands between you and #\(rank - 1).",
-                "You're #\(rank), and #1 won't catch itself. An hour is a long coffee.",
-            ])
-        }
+        let whose = org.map { "\($0.name)'s leaderboard" } ?? "The leaderboard"
         return pick([
-            "An hour without a keystroke. #\(rank) isn't going to turn into #1 by itself.",
-            "Your keyboard misses you. You're #\(rank); the top is still up there.",
-            "One hour of silence. The board is moving, and you're not.",
+            "An hour without a keystroke. Did the keyboard say something to upset you?",
+            "Your keyboard has filed a missing person report. \(whose) won't climb itself.",
+            "One hour, zero keys. Even your space bar is bored.",
         ])
     }
 }

@@ -177,7 +177,7 @@ class Boards(BoardsTestCase):
         code = self.ok(ada.call("POST", "/v1/boards", {"name": "  Friday   typists "}), 201)["code"]
         self.assertEqual(len(code), 8)
         me = self.ok(ada.call("GET", "/v1/me"))
-        self.assertEqual(me["boards"], [{"code": code, "name": "Friday typists"}])
+        self.assertEqual(me["boards"], [{"code": code, "name": "Friday typists", "org": False, "role": "member"}])
 
     def test_board_names_are_checked(self):
         ada = self.register("ada")
@@ -223,6 +223,120 @@ class Boards(BoardsTestCase):
         self.refused(ada.call("POST", f"/v1/boards/{code}/join"), 404)
         self.ok(ada.call("DELETE", "/v1/boards/global/membership"))
         self.ok(ada.call("POST", "/v1/boards/global/join"))
+
+
+class Organisations(BoardsTestCase):
+    def test_anyone_signed_in_sees_the_list_and_joins_one(self):
+        ada, bob = self.register("ada"), self.register("bob")
+        self.assertEqual(self.ok(ada.call("GET", "/v1/orgs"))["orgs"], [])
+        made = self.ok(ada.call("POST", "/v1/orgs", {"name": "  Flam   Labs "}), 201)
+        self.assertEqual(made["name"], "Flam Labs")
+        self.assertEqual(self.ok(bob.call("GET", "/v1/orgs"))["orgs"], [{"code": made["code"], "name": "Flam Labs", "members": 1}])
+        asked = self.ok(bob.call("POST", f"/v1/boards/{made['code']}/join"))
+        self.assertEqual((asked["org"], asked["role"]), (True, "pending"))
+        # Asking is not being in: not counted, not ranked, and the ranking is closed to them.
+        self.assertEqual(self.ok(bob.call("GET", "/v1/orgs"))["orgs"][0]["members"], 1)
+        self.assertIn({"code": made["code"], "name": "Flam Labs", "org": True, "role": "pending"}, self.ok(bob.call("GET", "/v1/me"))["boards"])
+        status, answer = bob.call("GET", f"/v1/boards/{made['code']}")
+        self.assertEqual(status, 403)
+        self.assertIn("has not let you in yet", answer["error"])
+        self.assertEqual(self.ok(ada.call("GET", "/v1/me"))["boards"][0]["pending"], 1)
+        self.assertEqual(self.ok(ada.call("POST", f"/v1/orgs/{made['code']}/members", {"action": "allow", "handles": ["BOB"]}))["changed"], ["bob"])
+        self.assertEqual(self.ok(bob.call("GET", "/v1/orgs"))["orgs"][0]["members"], 2)
+        # Its ranking is read like any board's, by its members.
+        self.assertEqual(self.ok(bob.call("GET", f"/v1/boards/{made['code']}"))["board"]["name"], "Flam Labs")
+
+    def test_someone_waiting_is_not_ranked(self):
+        ada, bob = self.register("ada"), self.register("bob")
+        code = self.ok(ada.call("POST", "/v1/orgs", {"name": "Flam"}), 201)["code"]
+        self.ok(bob.call("POST", f"/v1/boards/{code}/join"))
+        for person in (ada, bob):
+            self.ok(self.put(person, "2026-03-02"))
+        view = self.ok(ada.call("GET", f"/v1/boards/{code}?week=2026-W10"))
+        self.assertEqual([r["handle"] for r in view["rows"]], ["ada"])
+        self.ok(ada.call("POST", f"/v1/orgs/{code}/members", {"action": "allow", "handles": "all"}))
+        view = self.ok(ada.call("GET", f"/v1/boards/{code}?week=2026-W10"))
+        self.assertEqual(sorted(r["handle"] for r in view["rows"]), ["ada", "bob"])
+
+    def test_only_an_admin_manages_and_each_handle_is_answered_for(self):
+        ada, bob, cyd, dee = (self.register(name) for name in ("ada", "bob", "cyd", "dee"))
+        code = self.ok(ada.call("POST", "/v1/orgs", {"name": "Flam"}), 201)["code"]
+        for person in (bob, cyd, dee):
+            self.ok(person.call("POST", f"/v1/boards/{code}/join"))
+        self.assertEqual(bob.call("GET", f"/v1/orgs/{code}/members")[0], 403)
+        self.assertEqual(bob.call("POST", f"/v1/orgs/{code}/members", {"action": "allow", "handles": "all"})[0], 403)
+        roster = self.ok(ada.call("GET", f"/v1/orgs/{code}/members"))["members"]
+        self.assertEqual(roster, [{"handle": "bob", "role": "pending"}, {"handle": "cyd", "role": "pending"},
+                                  {"handle": "dee", "role": "pending"}, {"handle": "ada", "role": "admin"}])
+        answer = self.ok(ada.call("POST", f"/v1/orgs/{code}/members", {"action": "allow", "handles": ["bob", "cyd", "nobody", "ada"]}))
+        self.assertEqual(answer["changed"], ["bob", "cyd"])
+        self.assertEqual([s["handle"] for s in answer["skipped"]], ["nobody", "ada"])
+        # An admin makes another, who can then do the same; someone waiting cannot be made one.
+        answer = self.ok(ada.call("POST", f"/v1/orgs/{code}/members", {"action": "admin", "handles": ["bob", "dee"]}))
+        self.assertEqual((answer["changed"], answer["skipped"][0]["handle"]), (["bob"], "dee"))
+        self.assertEqual(self.ok(bob.call("POST", f"/v1/orgs/{code}/members", {"action": "allow", "handles": "all"}))["changed"], ["dee"])
+        self.assertEqual(self.ok(bob.call("POST", f"/v1/orgs/{code}/members", {"action": "allow", "handles": "all"}))["changed"], [])
+        self.assertEqual(self.ok(bob.call("POST", f"/v1/orgs/{code}/members", {"action": "remove", "handles": ["cyd", "bob"]}))["changed"], ["cyd"])
+        self.assertNotIn(code, {b["code"] for b in self.ok(cyd.call("GET", "/v1/me"))["boards"]})
+        self.ok(bob.call("POST", f"/v1/orgs/{code}/members", {"action": "unadmin", "handles": ["ada"]}))
+        answer = self.ok(bob.call("POST", f"/v1/orgs/{code}/members", {"action": "unadmin", "handles": ["bob"]}))
+        self.assertIn("only admin", answer["skipped"][0]["why"])
+        for bad in [{"action": "promote", "handles": ["ada"]}, {"action": "remove", "handles": "all"}, {"action": "allow", "handles": []},
+                    {"action": "allow", "handles": ["x y"]}, {"action": "allow"}]:
+            self.assertEqual(bob.call("POST", f"/v1/orgs/{code}/members", bad)[0], 400, bad)
+
+    def test_an_organisation_is_never_left_without_an_admin(self):
+        ada, bob, cyd = (self.register(name) for name in ("ada", "bob", "cyd"))
+        code = self.ok(ada.call("POST", "/v1/orgs", {"name": "Flam"}), 201)["code"]
+        for person in (cyd, bob):
+            self.ok(person.call("POST", f"/v1/boards/{code}/join"))
+        self.ok(ada.call("POST", f"/v1/orgs/{code}/members", {"action": "allow", "handles": ["cyd"]}))
+        self.ok(ada.call("DELETE", f"/v1/boards/{code}/membership"))
+        # The member takes over, not the one still waiting.
+        roles = {b["code"]: b["role"] for b in self.ok(cyd.call("GET", "/v1/me"))["boards"]}
+        self.assertEqual(roles[code], "admin")
+        self.ok(cyd.call("DELETE", "/v1/me"))
+        roles = {b["code"]: b["role"] for b in self.ok(bob.call("GET", "/v1/me"))["boards"]}
+        self.assertEqual(roles[code], "admin")
+
+    def test_the_list_needs_a_signature(self):
+        status, _ = self.service.handle("GET", "/v1/orgs", {}, b"")
+        self.assertEqual(status, 401)
+
+    def test_a_name_is_taken_once_whatever_its_capitals(self):
+        ada, bob = self.register("ada"), self.register("bob")
+        self.ok(ada.call("POST", "/v1/orgs", {"name": "Flam"}), 201)
+        status, answer = bob.call("POST", "/v1/orgs", {"name": "FLAM"})
+        self.assertEqual(status, 409)
+        self.assertIn("already exists", answer["error"])
+        self.assertEqual(len(self.ok(bob.call("GET", "/v1/orgs"))["orgs"]), 1)
+
+    def test_names_are_plain(self):
+        ada = self.register("ada")
+        for bad in ["", "x", " -dash first", "<b>bold</b>", "a" * 33, "emoji \U0001F600", 7]:
+            status, _ = ada.call("POST", "/v1/orgs", {"name": bad})
+            self.assertEqual(status, 400, bad)
+        self.ok(ada.call("POST", "/v1/orgs", {"name": "O'Neil & Sons Ltd."}), 201)
+
+    def test_one_organisation_at_a_time(self):
+        ada, bob = self.register("ada"), self.register("bob")
+        first = self.ok(ada.call("POST", "/v1/orgs", {"name": "First"}), 201)["code"]
+        self.ok(bob.call("POST", f"/v1/boards/{first}/join"))
+        self.ok(ada.call("POST", f"/v1/orgs/{first}/members", {"action": "allow", "handles": "all"}))
+        friends = self.ok(ada.call("POST", "/v1/boards", {"name": "Friends"}), 201)["code"]
+        second = self.ok(ada.call("POST", "/v1/orgs", {"name": "Second"}), 201)["code"]
+        codes = {b["code"] for b in self.ok(ada.call("GET", "/v1/me"))["boards"]}
+        # Out of the first organisation; still on the private board.
+        self.assertEqual(codes, {friends, second})
+        self.ok(bob.call("POST", f"/v1/boards/{second}/join"))
+        # Bob was left as the first's admin when Ada went; once he asks to join the second, nobody
+        # is left in the first and it is gone from the list.
+        self.assertEqual([o["name"] for o in self.ok(bob.call("GET", "/v1/orgs"))["orgs"]], ["Second"])
+
+    def test_a_private_board_is_not_listed(self):
+        ada = self.register("ada")
+        self.ok(ada.call("POST", "/v1/boards", {"name": "Friends"}), 201)
+        self.assertEqual(self.ok(ada.call("GET", "/v1/orgs"))["orgs"], [])
 
 
 class Days(BoardsTestCase):
@@ -831,7 +945,7 @@ class SigningIn(BoardsTestCase):
         body = self.ok(self.call("POST", register, {"handle": "ada"}, token=session["token"]), 201)
         self.assertEqual(set(body), {"status", "install_id", "secret", "handle"})
         ada = Client(self.service, body["install_id"], body["secret"])
-        self.assertEqual(self.ok(ada.call("GET", "/v1/me"))["boards"], [{"code": "global", "name": "Global"}])
+        self.assertEqual(self.ok(ada.call("GET", "/v1/me"))["boards"], [{"code": "global", "name": "Global", "org": False, "role": "member"}])
         self.ok(self.put(ada, "2026-12-07", prose=mode(minutes=130)))
         # The session is spent.
         self.refused(self.poll(session), 410)

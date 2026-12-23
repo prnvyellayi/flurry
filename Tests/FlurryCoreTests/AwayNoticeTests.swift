@@ -45,9 +45,14 @@ final class AwayNoticeTests: XCTestCase {
                 XCTAssertLessThan(body.count, 120)
             }
         }
-        XCTAssertEqual(AwayNotice.body(chasing, variety: 0), "An hour away, and #3 is only 1.8 wpm ahead. Go take that spot.")
+        XCTAssertEqual(AwayNotice.body(chasing, variety: 0), "An hour without a keystroke, and #3 is 1.8 wpm ahead. They did not take a break.")
         XCTAssertEqual(AwayNotice.body(top, variety: 0), "An hour without a keystroke. You're still #1, but the board never sleeps.")
-        XCTAssertEqual(AwayNotice.body(nil, variety: 0), "An hour without a keystroke. The leaderboard won't climb itself.")
+        XCTAssertEqual(AwayNotice.body(nil, variety: 0), "An hour without a keystroke. Did the keyboard say something to upset you?")
+        let org = BoardNotice.Organisation(name: "Flam", standing: BoardNotice.Standing(rank: 2, ranked: 4, wpm: 52, nextWPM: 53, activeMinutes: 20))
+        XCTAssertEqual(AwayNotice.body(chasing, org: org, variety: 1), "Your keyboard has filed a missing person report. Also, #1 at Flam is 1.0 wpm ahead.")
+        let boss = BoardNotice.Organisation(name: "Flam", standing: BoardNotice.Standing(rank: 1, ranked: 4, wpm: 52, nextWPM: nil, activeMinutes: 20))
+        XCTAssertEqual(AwayNotice.body(chasing, org: boss, variety: 1), "Your keyboard is getting cold, and Flam's #2 is warming up.")
+        for variety in 0..<6 { XCTAssertLessThan(AwayNotice.body(chasing, org: org, variety: variety).count, 120) }
     }
 
     func testTheSettingIsOnUnlessTurnedOff() throws {

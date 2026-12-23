@@ -22,7 +22,11 @@ flurry-sync: opt-in leaderboards. Sends daily aggregates only; never what you ty
   flurry-sync handle <name>      Pick your public handle name, the first time you sign in
   flurry-sync push               Send the last \(Boards.pushDays) days
   flurry-sync ranks              Fetch rankings, print them, and save them for the dashboard
-  flurry-sync today              Print today's global ranking as one line of JSON; saves nothing
+  flurry-sync today              Print today's rankings, global and your organisation's, one JSON line each; saves nothing
+  flurry-sync orgs               Print the organisations anyone can join, and yours, as one line of JSON
+  flurry-sync org-create <name>  Create an organisation as its first admin, leaving the one you were in
+  flurry-sync org-members        Print who is in your organisation and who is waiting, as JSON (admins)
+  flurry-sync org-change allow|remove|admin|unadmin <handle>...   Let people in (`all` for everyone waiting), take them out, or change who is an admin
   flurry-sync hide on|off        Hide your rank on every board, or show it again
   flurry-sync picture on|off     Show your GitHub or Google profile picture on the board, or not
   flurry-sync delete-me          Delete everything you sent, and your handle name
@@ -254,6 +258,10 @@ func join(_ text: String) throws {
     let code = try boardCode(text)
     let answer = try registeredClient().send("POST", "/v1/boards/\(code)/join")
     let name = (answer["name"] as? String).map { BoardsCache.printable($0, limit: 40) } ?? code
+    if answer["role"] as? String == "pending" {
+        print("Asked to join \(name). An admin there has to let you in; until then you rank on the global board only.")
+        return
+    }
     print("Joined \(name) (\(code)). Your days are sent by `flurry board push`, and hourly while Flurry runs.")
 }
 
@@ -323,17 +331,94 @@ func today() throws {
     let parts = Calendar.current.dateComponents([.year, .month, .day], from: Date())
     let day = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     let query = "day=\(day)&mode=all&metric=speed"
-    var answer = try client.send("GET", "/v1/boards/\(Boards.globalBoard)?\(query)")
-    guard (try? JSONDecoder().decode(BoardsCache.View.self, from: JSONSerialization.data(withJSONObject: answer))) != nil else {
-        throw SyncError(message: "The server's answer for today's board was not a ranking.")
+    // The global board first, then the organisation, when the person is in one.
+    let mine = (try client.send("GET", "/v1/me"))["boards"] as? [[String: Any]] ?? []
+    var boards: [(code: String, name: String, org: Bool)] = [(Boards.globalBoard, "Global", false)]
+    for entry in mine where entry["org"] as? Bool == true && entry["role"] as? String != "pending" {
+        guard let code = entry["code"] as? String, Boards.isValidCode(code) else { continue }
+        boards.append((code, entry["name"] as? String ?? code, true))
     }
-    // Who is not ranked yet is on the public page only.
-    if let page = try? client.send("GET", "/v1/public/\(Boards.globalBoard)?\(query)", signed: false), let waiting = page["waiting"] {
-        answer["waiting"] = waiting
-    } else {
-        warn("The list of people not ranked yet today could not be read.")
+    for board in boards {
+        var answer = try client.send("GET", "/v1/boards/\(board.code)?\(query)")
+        guard (try? JSONDecoder().decode(BoardsCache.View.self, from: JSONSerialization.data(withJSONObject: answer))) != nil else {
+            throw SyncError(message: "The server's answer for today's board \(board.code) was not a ranking.")
+        }
+        if board.code == Boards.globalBoard {
+            // Who is not ranked yet is on the public page only.
+            if let page = try? client.send("GET", "/v1/public/\(Boards.globalBoard)?\(query)", signed: false), let waiting = page["waiting"] {
+                answer["waiting"] = waiting
+            } else {
+                warn("The list of people not ranked yet today could not be read.")
+            }
+        }
+        let line: [String: Any] = ["code": board.code, "name": board.name, "org": board.org, "view": answer]
+        print(String(decoding: try JSONSerialization.data(withJSONObject: line, options: [.sortedKeys]), as: UTF8.self))
     }
+}
+
+/// The organisations anyone signed in can join, biggest first, and the one this person is in.
+func orgs() throws {
+    let client = try registeredClient()
+    let list = try client.send("GET", "/v1/orgs")
+    let mine = (try client.send("GET", "/v1/me"))["boards"] as? [[String: Any]] ?? []
+    let own = mine.first { $0["org"] as? Bool == true }
+    let answer: [String: Any] = [
+        "orgs": list["orgs"] as? [[String: Any]] ?? [], "mine": own?["code"] as? String ?? NSNull(),
+        "name": own?["name"] as? String ?? NSNull(), "role": own?["role"] as? String ?? NSNull(), "pending": own?["pending"] as? Int ?? 0,
+    ]
     print(String(decoding: try JSONSerialization.data(withJSONObject: answer, options: [.sortedKeys]), as: UTF8.self))
+}
+
+func createOrg(_ name: String) throws {
+    let answer = try registeredClient().send("POST", "/v1/orgs", body: try jsonBody(["name": name]))
+    guard let code = answer["code"] as? String, Boards.isValidCode(code) else {
+        throw SyncError(message: "The server's answer had no organisation code.")
+    }
+    let made = (answer["name"] as? String).map { BoardsCache.printable($0, limit: 40) } ?? name
+    print("Created \(made). You are its admin: people who ask to join wait for you to let them in.")
+}
+
+/// The organisation this person is in, from the server.
+func ownOrg(_ client: Client) throws -> (code: String, name: String) {
+    let mine = (try client.send("GET", "/v1/me"))["boards"] as? [[String: Any]] ?? []
+    guard let own = mine.first(where: { $0["org"] as? Bool == true }), let code = own["code"] as? String, Boards.isValidCode(code) else {
+        throw SyncError(message: "You are in no organisation. `flurry board org` picks one.")
+    }
+    return (code, BoardsCache.printable(own["name"] as? String ?? code, limit: 40))
+}
+
+func orgMembers() throws {
+    let client = try registeredClient()
+    let answer = try client.send("GET", "/v1/orgs/\(try ownOrg(client).code)/members")
+    print(String(decoding: try JSONSerialization.data(withJSONObject: answer, options: [.sortedKeys]), as: UTF8.self))
+}
+
+func orgChange(_ action: String, _ handles: [String]) throws {
+    let words = ["allow": "Let in", "remove": "Removed", "admin": "Now an admin", "unadmin": "No longer an admin"]
+    guard let done = words[action], !handles.isEmpty else {
+        throw SyncError(message: "Use `org-change allow|remove|admin|unadmin <handle>...`; `allow all` lets in everyone waiting.")
+    }
+    let everyone = action == "allow" && handles == ["all"]
+    for handle in handles where !everyone {
+        guard Boards.isValidHandle(handle) else { throw SyncError(message: "Not a handle name: \(handle).") }
+    }
+    let client = try registeredClient()
+    let org = try ownOrg(client)
+    let body: [String: Any] = ["action": action, "handles": everyone ? "all" : handles]
+    let answer = try client.send("POST", "/v1/orgs/\(org.code)/members", body: try jsonBody(body))
+    let changed = (answer["changed"] as? [String] ?? []).filter(Boards.isValidHandle)
+    if changed.isEmpty {
+        print(everyone ? "Nobody is waiting to join \(org.name)." : "Nothing changed in \(org.name).")
+    } else {
+        print("\(done): \(changed.joined(separator: ", "))")
+    }
+    var skipped = 0
+    for entry in answer["skipped"] as? [[String: Any]] ?? [] {
+        guard let handle = entry["handle"] as? String, Boards.isValidHandle(handle) else { continue }
+        skipped += 1
+        warn("NOT changed: \(handle) \(BoardsCache.printable(entry["why"] as? String ?? "was refused", limit: 120)).")
+    }
+    if skipped > 0, changed.isEmpty { exit(1) }
 }
 
 func ranks() throws {
@@ -345,7 +430,9 @@ func ranks() throws {
     for entry in me["boards"] as? [[String: Any]] ?? [] {
         guard let code = entry["code"] as? String, Boards.isValidCode(code) else { continue }
         var views: [BoardsCache.View] = []
-        for period in [week, "all"] {
+        // An organisation that has not let this person in yet has no ranking to read.
+        let asked = entry["role"] as? String == "pending"
+        for period in asked ? [] : [week, "all"] {
             for mode in ["all"] + Boards.modes {
                 for metric in Boards.metrics {
                     let answer = try client.send("GET", "/v1/boards/\(code)?week=\(period)&mode=\(mode)&metric=\(metric)")
@@ -368,7 +455,7 @@ func ranks() throws {
                 }
             }
         }
-        boards.append(BoardsCache.Board(code: code, name: entry["name"] as? String ?? code, views: views))
+        boards.append(BoardsCache.Board(code: code, name: entry["name"] as? String ?? code, views: views, org: entry["org"] as? Bool, role: entry["role"] as? String, waiting: entry["pending"] as? Int))
     }
     let cache = BoardsCache(
         fetchedAt: Date(), handle: client.credentials.handle ?? "", hidden: me["hidden"] as? Bool ?? false,
@@ -383,6 +470,10 @@ func ranks() throws {
     print("\(Boards.notice) Week \(week), all modes.\(cache.hidden ? " Your rank is hidden from others." : "")")
     for board in cache.boards {
         print("\n\(board.name) (\(board.code))")
+        if board.role == "pending" { print("  Waiting for an admin to let you in.") }
+        if board.role == "admin", let waiting = board.waiting, waiting > 0 {
+            print("  \(waiting) waiting to join: `flurry board org allow --all` lets them in.")
+        }
         for metric in Boards.metrics {
             guard let view = board.view(week: week, mode: "all", metric: metric) else { continue }
             print("  By \(metric)")
@@ -459,6 +550,14 @@ do {
     case "push": exit(try push())
     case "ranks": try ranks()
     case "today": try today()
+    case "orgs": try orgs()
+    case "org-members": try orgMembers()
+    case "org-change":
+        guard let action = arguments.first else { throw SyncError(message: "`org-change` needs allow, remove, admin or unadmin.") }
+        try orgChange(action, Array(arguments.dropFirst()))
+    case "org-create":
+        guard !arguments.isEmpty else { throw SyncError(message: "`org-create` needs a name.") }
+        try createOrg(arguments.joined(separator: " "))
     case "hide": try hide(try oneArgument("on or off"))
     case "picture": try picture(try oneArgument("on or off"))
     case "delete-me": try deleteMe()

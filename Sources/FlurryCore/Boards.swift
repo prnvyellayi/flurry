@@ -381,12 +381,22 @@ public struct BoardsCache: Codable, Equatable, Sendable {
         public var code: String
         public var name: String
         public var views: [View]
+        /// True for the organisation the person chose; nil in a cache written before organisations.
+        public var org: Bool?
+        /// The person's role in an organisation: `member`, `admin`, or `pending` while an admin has
+        /// not let them in, when the board has no views.
+        public var role: String?
+        /// For an admin, how many people are waiting to be let in.
+        public var waiting: Int?
         public var id: String { code }
 
-        public init(code: String, name: String, views: [View]) {
+        public init(code: String, name: String, views: [View], org: Bool? = nil, role: String? = nil, waiting: Int? = nil) {
             self.code = code
             self.name = name
             self.views = views
+            self.org = org
+            self.role = role
+            self.waiting = waiting
         }
 
         public func view(week: String, mode: String, metric: String) -> View? {
@@ -434,6 +444,8 @@ public struct BoardsCache: Codable, Equatable, Sendable {
         copy.boards = boards.filter { Boards.isValidCode($0.code) }.map { board in
             var board = board
             board.name = Self.printable(board.name, limit: 40)
+            board.role = board.role.flatMap { ["member", "admin", "pending"].contains($0) ? $0 : nil }
+            board.waiting = board.waiting.map { min(max($0, 0), 100_000) }
             board.views = board.views.filter {
                 ($0.mode == "all" || Boards.modes.contains($0.mode)) && Boards.metrics.contains($0.metric)
             }.map { view in

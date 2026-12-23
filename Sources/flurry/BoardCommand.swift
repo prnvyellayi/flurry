@@ -9,7 +9,8 @@ func boardCommand() throws -> Int32 {
     let subcommand = arguments.isEmpty ? "ranks" : arguments.removeFirst()
     if subcommand == "notify" { return try boardNotifyCommand() }
     if subcommand == "nudge" { return try boardNudgeCommand() }
-    let known = ["notify", "nudge", "ranks", "signin", "handle", "server", "register", "create", "join", "leave", "preview", "push", "hide", "picture", "delete-me"]
+    if subcommand == "org" { return boardOrgCommand() }
+    let known = ["notify", "nudge", "org", "ranks", "signin", "handle", "server", "register", "create", "join", "leave", "preview", "push", "hide", "picture", "delete-me"]
     guard known.contains(subcommand) else {
         throw CLIError(message: "Unknown board command \"\(subcommand)\". Use one of: \(known.joined(separator: ", ")).", code: 2)
     }
@@ -73,6 +74,216 @@ private func boardNotifyCommand() throws -> Int32 {
         print("Board notification: \(line)")
         if on { print("Once a day, the first time Flurry is running on or after 09:00: your place on the global board this week.") }
         if on, let day = try store.boardNoticeDay() { print("Last posted on \(day).") }
+    }
+    return 0
+}
+
+// MARK: - Organisations
+
+/// An organisation as the server lists it. Its name was typed by someone else, so it is cleaned
+/// before it is kept, and its code is checked.
+struct OrgEntry: Equatable {
+    var code: String
+    var name: String
+    var members: Int
+}
+
+/// The organisations anyone signed in can join, biggest first, and the code of this person's own.
+/// Nil with the reason printed when the list could not be fetched.
+private func loadOrgs() -> (orgs: [OrgEntry], mine: String?, name: String?, role: String?, waiting: Int)? {
+    let result = SyncTool.run(["orgs"], databaseURL: Store.defaultURL, capture: true)
+    let line = result.output.split(separator: "\n").last { $0.hasPrefix("{") }
+    guard result.status == 0, let line, let answer = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else {
+        warnLoud("The list of organisations could NOT be fetched.")
+        for message in syncMessages(result.output) where !message.hasPrefix("{") { warnLoud(message) }
+        return nil
+    }
+    let orgs: [OrgEntry] = (answer["orgs"] as? [[String: Any]] ?? []).compactMap { entry in
+        guard let code = entry["code"] as? String, Boards.isValidCode(code) else { return nil }
+        let name = BoardsCache.printable(entry["name"] as? String ?? "", limit: 40).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : OrgEntry(code: code, name: name, members: max(0, entry["members"] as? Int ?? 0))
+    }
+    let mine = (answer["mine"] as? String).flatMap { Boards.isValidCode($0) ? $0 : nil }
+    let name = (answer["name"] as? String).map { BoardsCache.printable($0, limit: 40) }
+    return (orgs, mine, mine == nil ? nil : name, answer["role"] as? String, max(0, answer["pending"] as? Int ?? 0))
+}
+
+private func people(_ count: Int) -> String { "\(count) \(count == 1 ? "person" : "people")" }
+
+/// Runs one `flurry-sync` command about organisations and says what happened. True when it worked.
+private func runOrg(_ command: [String]) -> Bool {
+    let result = SyncTool.run(command, databaseURL: Store.defaultURL, capture: true)
+    let lines = syncMessages(result.output)
+    if result.status == 0 {
+        for line in lines { print("  " + Term.ok(line).trimmingCharacters(in: .whitespaces)) }
+        return true
+    }
+    for line in lines { warnLoud(line) }
+    return false
+}
+
+/// Asks for a name until one is accepted. False when the person gave none.
+private func createOrganisation() -> Bool {
+    while true {
+        print("  " + Term.bold("Organisation name") + Term.dim(" (public; 2 to 32 letters, digits or spaces; Return to skip)") + ": ", terminator: "")
+        guard let typed = readLine() else { return false }
+        let name = typed.split(separator: " ").joined(separator: " ")
+        guard !name.isEmpty else { return false }
+        if runOrg(["org-create", name]) { return true }
+    }
+}
+
+/// How many organisations the question lists; the rest are in `flurry board org list`.
+private let orgChoices = 7
+
+/// The question setup asks after signing in, and `flurry board org` asks again: which organisation
+/// to rank in beside the global board. Skipping is allowed; nothing changes then. In setup, someone
+/// already in an organisation is told which and not asked.
+func chooseOrganisation(inSetup: Bool) {
+    guard isatty(0) != 0, let loaded = loadOrgs() else { return }
+    if let mine = loaded.mine {
+        let current = loaded.orgs.first { $0.code == mine }
+        var detail = current.map { Term.dim(people($0.members)) } ?? ""
+        if loaded.role == "pending" { detail = Term.caution("waiting for an admin to let you in") }
+        if loaded.role == "admin" {
+            detail += Term.dim(" · you are an admin")
+            if loaded.waiting > 0 { detail += "  " + Term.ember("\(loaded.waiting) waiting to join") + Term.dim(": flurry board org allow --all") }
+        }
+        print(Term.row("Organisation", "\(current?.name ?? loaded.name ?? mine)  \(detail)", width: 14))
+        if inSetup {
+            print("")
+            return
+        }
+    }
+    let skip = "flurry board org"
+    if loaded.orgs.isEmpty {
+        print("  " + Term.bold("No organisation exists yet.") + " Start yours: your team ranks among itself, beside the global board.")
+        if !createOrganisation() { print("  " + Term.dim("No organisation chosen. `\(skip)` asks again.")) }
+        print("")
+        return
+    }
+    let listed = Array(loaded.orgs.filter { $0.code != loaded.mine }.prefix(orgChoices))
+    let options = listed.map { "\($0.name) · \(people($0.members))" } + ["Create a new organisation", "Skip for now"]
+    print("  " + Term.bold("Which organisation do you type for?") + Term.dim("  You rank in it and on the global board."))
+    var choice: Int?
+    if Term.styled {
+        choice = pickOption(options)
+    } else {
+        for (index, option) in options.enumerated() { print("  \(index + 1)) \(option)") }
+        print(Term.step("Number: "), terminator: "")
+        if let typed = readLine(), let number = Int(typed.trimmingCharacters(in: .whitespaces)), options.indices.contains(number - 1) { choice = number - 1 }
+    }
+    var chosen = false
+    if let choice, choice < listed.count {
+        chosen = runOrg(["join", listed[choice].code])
+    } else if choice == listed.count {
+        chosen = createOrganisation()
+    }
+    if !chosen { print("  " + Term.dim("No organisation chosen. `\(skip)` asks again.")) }
+    if loaded.orgs.count > listed.count + (loaded.mine == nil ? 0 : 1) {
+        print("  " + Term.dim("More exist: `flurry board org list` shows them all with their codes."))
+    }
+    print("")
+}
+
+/// `flurry board org [list|join <code>|create <name>|leave]`: with no argument, the question again.
+private func boardOrgCommand() -> Int32 {
+    let usage = "Usage: flurry board org [list | join <code> | create <name> | leave]\n"
+        + "Admins:  flurry board org members | allow <handle name>... | allow --all | remove <handle name>... | admin <handle name>... | unadmin <handle name>..."
+    guard (try? BoardsFiles().loadCredentials())?.isRegistered == true else {
+        warnLoud("You are NOT signed in to the board: flurry board signin")
+        return 1
+    }
+    let action = arguments.first
+    if action == "list" || (action == nil && (json || isatty(0) == 0)) {
+        guard let loaded = loadOrgs() else { return 1 }
+        if json {
+            let rows = loaded.orgs.map { ["code": $0.code, "name": $0.name, "members": $0.members, "yours": $0.code == loaded.mine] as [String: Any] }
+            do { try emit(["orgs": rows] as [String: Any]) } catch { return 1 }
+            return 0
+        }
+        if loaded.orgs.isEmpty { print("No organisation exists yet. `flurry board org create <name>` starts one.") }
+        for org in loaded.orgs {
+            print("\(org.code)  \(org.name)  \(people(org.members))\(org.code == loaded.mine ? "  <- yours" : "")")
+        }
+        return 0
+    }
+    switch action {
+    case nil:
+        print("")
+        chooseOrganisation(inSetup: false)
+        return 0
+    case "join"?:
+        guard arguments.count == 2, Boards.isValidCode(arguments[1].lowercased()) else {
+            warnLoud(usage + "\nThe code is the first column of `flurry board org list`.")
+            return 2
+        }
+        return runOrg(["join", arguments[1].lowercased()]) ? 0 : 1
+    case "create"?:
+        guard arguments.count >= 2 else {
+            warnLoud(usage)
+            return 2
+        }
+        return runOrg(["org-create"] + arguments.dropFirst()) ? 0 : 1
+    case "members"?:
+        return orgMembersCommand()
+    case "allow"?, "remove"?, "admin"?, "unadmin"?:
+        var handles = Array(arguments.dropFirst())
+        if action == "allow", handles == ["--all"] { handles = ["all"] }
+        guard !handles.isEmpty, !handles.contains(where: { $0.hasPrefix("-") }) else {
+            warnLoud(usage)
+            return 2
+        }
+        if action == "remove", !confirm("Remove \(handles.joined(separator: ", ")) from your organisation?") {
+            print(Term.dim("Nobody was removed."))
+            return 0
+        }
+        return runOrg(["org-change", action ?? ""] + handles) ? 0 : 1
+    case "leave"?:
+        guard let loaded = loadOrgs() else { return 1 }
+        guard let mine = loaded.mine else {
+            print("You are in no organisation.")
+            return 0
+        }
+        return runOrg(["leave", mine]) ? 0 : 1
+    default:
+        warnLoud(usage)
+        return 2
+    }
+}
+
+/// `flurry board org members`: for an admin, who is waiting, who the admins are, and everyone else.
+private func orgMembersCommand() -> Int32 {
+    let result = SyncTool.run(["org-members"], databaseURL: Store.defaultURL, capture: true)
+    let line = result.output.split(separator: "\n").last { $0.hasPrefix("{") }
+    guard result.status == 0, let line, let answer = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else {
+        for message in syncMessages(result.output) where !message.hasPrefix("{") { warnLoud(message) }
+        return 1
+    }
+    let name = BoardsCache.printable(answer["name"] as? String ?? "", limit: 40)
+    let members: [(handle: String, role: String)] = (answer["members"] as? [[String: Any]] ?? []).compactMap { entry in
+        guard let handle = entry["handle"] as? String, Boards.isValidHandle(handle),
+              let role = entry["role"] as? String, ["pending", "admin", "member"].contains(role) else { return nil }
+        return (handle, role)
+    }
+    if json {
+        do { try emit(["name": name, "members": members.map { ["handle": $0.handle, "role": $0.role] }] as [String: Any]) } catch { return 1 }
+        return 0
+    }
+    let waiting = members.filter { $0.role == "pending" }
+    if Term.styled {
+        print(Term.title(name, people(members.count - waiting.count)))
+        print("")
+        for (role, label) in [("pending", "Waiting"), ("admin", "Admins"), ("member", "Members")] {
+            let names = members.filter { $0.role == role }.map(\.handle)
+            guard !names.isEmpty else { continue }
+            Term.printLines(Term.wrappedRow(label, role == "pending" ? Term.ember(names.joined(separator: ", ")) : names.joined(separator: ", "), width: 10))
+        }
+        print(Term.hint(waiting.isEmpty ? "`flurry board org admin <handle name>` makes someone an admin."
+                                        : "`flurry board org allow --all` lets in everyone waiting; `allow <handle name>` just one."))
+    } else {
+        print("\(name): \(people(members.count - waiting.count))")
+        for member in members { print("\(member.role)  \(member.handle)") }
     }
     return 0
 }

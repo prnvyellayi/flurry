@@ -130,6 +130,13 @@ Set `FLURRY_DB` to point every binary at a different file.
   and only from rankings fetched in the last 3 hours for the current week. It is on by default
   (`flurry board notify off`, or the switch under Apps & modes); the first time it is due, the agent
   asks macOS once for permission to notify.
+- **Organisations.** A board with a public, unique name (`POST /v1/orgs`), listed to anyone signed
+  in (`GET /v1/orgs`, with member counts). `flurry setup` asks which one to join, or to start one,
+  after sign-in; `flurry board org` asks again. A person is in one at a time. Whoever starts one is
+  its admin; joining is a request (`role: pending`, not ranked, cannot read the ranking) until an
+  admin lets the person in: `flurry board org members | allow <handle name>... | allow --all |
+  remove | admin | unadmin`. When the last admin leaves, the member whose handle name sorts first
+  takes over. The morning notification gives both places, and tells an admin how many are waiting.
 - **A nudge after an hour away.** When no key has been seen for an hour, between 09:00 and 21:00,
   the agent posts one notification calling the person back to the board, once for each quiet spell.
   A Mac that slept through the hour says nothing on waking. Same conditions as the morning one:

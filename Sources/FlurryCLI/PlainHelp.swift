@@ -37,7 +37,7 @@ flurry: typing stats from real work. Counts and timings only; never what you typ
   flurry today|week --all-macs Add your other Macs' totals from the sync folder, listed per Mac
   flurry store                 Show exactly what is stored; --delete-all removes it
   flurry open                  Open the dashboard
-  flurry board [server <url>|register <handle>|create <name>|join <code>|leave <code>|preview|push|hide on|off|picture on|off|notify on|off|nudge on|off|delete-me]
+  flurry board [server <url>|register <handle>|create <name>|join <code>|leave <code>|preview|push|hide on|off|picture on|off|notify on|off|nudge on|off|org|delete-me]
                                 Opt-in leaderboards; with no argument, show your rankings
   flurry update [check|status|on|off]  Check for a newer Flurry and install it, stats backed up first; on|off sets the automatic update
   flurry feedback [open]       Where to report a problem, with details of this install to send along

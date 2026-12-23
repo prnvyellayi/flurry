@@ -1,8 +1,8 @@
 import Foundation
 
-/// The daily notification that says where the person stands on the global board: when it is due and
-/// what it says. The words are made here from numbers alone; no handle of anyone else's, and nothing
-/// from the typing, goes into a notification.
+/// The daily notification that says where the person stands on the global board and in their
+/// organisation: when it is due and what it says. The words are made here from numbers and the
+/// organisation's name; no handle of anyone else's, and nothing from the typing, goes into a notification.
 public enum BoardNotice {
     public static let title = "Flurry board"
     /// Due from this hour, local time, once a day.
@@ -32,12 +32,42 @@ public enum BoardNotice {
         public var activeMinutes: Double
     }
 
+    /// The person's organisation and where they stand in it.
+    public struct Organisation: Equatable, Sendable {
+        public var name: String
+        public var standing: Standing
+
+        public init(name: String, standing: Standing) {
+            self.name = name
+            self.standing = standing
+        }
+    }
+
     /// Nil when there is nothing to say: no cache, rankings for another week or too old, the person
     /// hid their rank (they asked not to be on the lists), or they are on no global board.
     public static func standing(cache: BoardsCache?, now: Date, timeZone: TimeZone = .current) -> Standing? {
-        guard let cache, !cache.hidden, cache.week == Boards.week(of: now, timeZone: timeZone),
+        guard let cache, let board = cache.boards.first(where: { $0.code == Boards.globalBoard }) else { return nil }
+        return standing(on: board, cache: cache, now: now, timeZone: timeZone)
+    }
+
+    /// The same for the organisation the person chose, with its name; nil when they are in none.
+    public static func organisation(cache: BoardsCache?, now: Date, timeZone: TimeZone = .current) -> Organisation? {
+        guard let cache, let board = cache.boards.first(where: { $0.org == true && $0.role != "pending" && $0.code != Boards.globalBoard }),
+              let standing = standing(on: board, cache: cache, now: now, timeZone: timeZone) else { return nil }
+        let name = BoardsCache.printable(board.name, limit: 24).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : Organisation(name: name, standing: standing)
+    }
+
+    /// For an admin with people waiting to be let in: a sentence to add to the morning's notification.
+    public static func waitingNote(cache: BoardsCache?) -> String? {
+        guard let board = cache?.boards.first(where: { $0.org == true && $0.role == "admin" }), let waiting = board.waiting, waiting > 0 else { return nil }
+        let name = BoardsCache.printable(board.name, limit: 24).trimmingCharacters(in: .whitespaces)
+        return waiting == 1 ? "1 person is waiting to join \(name)." : "\(waiting) people are waiting to join \(name)."
+    }
+
+    private static func standing(on board: BoardsCache.Board, cache: BoardsCache, now: Date, timeZone: TimeZone) -> Standing? {
+        guard !cache.hidden, cache.week == Boards.week(of: now, timeZone: timeZone),
               now.timeIntervalSince(cache.fetchedAt) <= freshFor,
-              let board = cache.boards.first(where: { $0.code == Boards.globalBoard }),
               let view = board.views.first(where: { $0.week == cache.week && $0.mode == "all" && $0.metric == "speed" }) else { return nil }
         let you = view.you
         guard !you.hidden else { return nil }
@@ -49,42 +79,67 @@ public enum BoardNotice {
                         nextWPM: next, activeMinutes: you.activeMinutes)
     }
 
+    static func pick(_ lines: [String], _ variety: Int) -> String { lines[((variety % lines.count) + lines.count) % lines.count] }
+
+    /// Who is just ahead, in the organisation when there is someone to chase there, otherwise in the
+    /// world: "#2 at Flam is 1.8 wpm ahead". Nil when nobody is ahead or the rows do not show them.
+    static func chase(_ standing: Standing, org: Organisation?) -> String? {
+        func gap(_ s: Standing, _ place: String) -> String? {
+            guard let rank = s.rank, rank > 1, let wpm = s.wpm, let next = s.nextWPM, next > wpm else { return nil }
+            return "#\(rank - 1)\(place) is \(String(format: "%.1f", next - wpm)) wpm ahead"
+        }
+        if let org, let line = gap(org.standing, " at \(org.name)") { return line }
+        return gap(standing, org == nil ? "" : " worldwide")
+    }
+
+    /// Where the person stands, in one short sentence: "#2 at Flam, #6 of 14 worldwide, 54 wpm."
+    static func place(_ standing: Standing, org: Organisation?) -> String? {
+        guard let rank = standing.rank, let wpm = standing.wpm else { return nil }
+        let speed = Format.wpm(wpm) + " wpm"
+        let world = "#\(rank)" + (standing.ranked > 1 ? " of \(standing.ranked)" : "")
+        if let org, let inside = org.standing.rank {
+            return "#\(inside) at \(org.name), \(world) worldwide, \(speed)."
+        }
+        return "\(world) on the board this week, \(speed)."
+    }
+
     /// The notification's text. `variety` picks among a few wordings, so the same place does not read
     /// the same every morning; pass the day of the year.
-    public static func body(_ standing: Standing, variety: Int) -> String {
-        func pick(_ lines: [String]) -> String { lines[((variety % lines.count) + lines.count) % lines.count] }
-        guard let rank = standing.rank, let wpm = standing.wpm else {
+    public static func body(_ standing: Standing, org: Organisation? = nil, variety: Int) -> String {
+        guard let place = place(standing, org: org), let rank = standing.rank else {
             let needed = Boards.minimumActiveText
+            let whose = org.map { "\($0.name)'s board" } ?? "the board"
             return pick([
-                "You're not on the board yet this week. \(needed) of typing and you're in.",
-                "The board is waiting for you. \(needed) of real typing puts you on it.",
-                "No rank yet this week. Type for a minute and claim one.",
-            ])
+                "You're not on the board yet this week, and it keeps asking about you. \(needed) of typing fixes that.",
+                "No rank yet this week. \(needed) of typing and you're in the fight.",
+                "Your spot on \(whose) is empty and getting lonely. \(needed) of typing fills it.",
+            ], variety)
         }
-        let speed = Format.wpm(wpm) + " wpm"
-        let of = standing.ranked > 1 ? " of \(standing.ranked)" : ""
-        if rank == 1 {
-            return pick([
-                "You're #1 on the board this week at \(speed). Everyone else is chasing you.",
-                "Top of the board at \(speed). Don't look down.",
-                "#1\(of) this week, \(speed). Keep those fingers warm.",
-            ])
+        if let org, org.standing.rank == 1 {
+            return place + " " + pick([
+                "Fastest fingers at \(org.name). Try to act surprised.",
+                "\(org.name) has a keyboard boss, and it's you. Again.",
+                "Top of \(org.name). Your keyboard is asking for a raise.",
+            ], variety)
         }
-        var gap = ""
-        if let next = standing.nextWPM, next > wpm {
-            gap = " #\(rank - 1) is \(String(format: "%.1f", next - wpm)) wpm ahead."
+        if org == nil, rank == 1 {
+            return place + " " + pick([
+                "Everyone else is typing in your dust.",
+                "Your keyboard is asking for a raise.",
+                "Don't look down. It's crowded down there.",
+            ], variety)
         }
-        if rank <= 3 {
-            return pick([
-                "You're #\(rank)\(of) on the board this week at \(speed).\(gap) The top is within reach.",
-                "#\(rank) on the board, \(speed).\(gap) One good day could do it.",
-                "Podium place: #\(rank)\(of) this week at \(speed).\(gap)",
-            ])
+        if let chase = chase(standing, org: org) {
+            return place + " " + pick([
+                "\(chase). That's one fewer typo.",
+                "\(chase). They skipped lunch for that. You don't have to.",
+                "\(chase). Stretch those fingers and go ruin their morning.",
+            ], variety)
         }
-        return pick([
-            "You're #\(rank)\(of) on the board this week at \(speed).\(gap)",
-            "#\(rank)\(of) this week, \(speed).\(gap) Time to climb.",
-            "Board check: #\(rank)\(of) at \(speed).\(gap) Go get them.",
-        ])
+        return place + " " + pick([
+            "The only way is up. Technically also down. Aim up.",
+            "The top is right there, and it isn't getting any slower.",
+            "Warm up those fingers. Today is a climbing day.",
+        ], variety)
     }
 }

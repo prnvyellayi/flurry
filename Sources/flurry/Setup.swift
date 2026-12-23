@@ -169,6 +169,8 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
     // Signing in comes before anything is switched on: a setup that stops here has changed nothing.
     let signedIn = try requireSignIn()
     if signedIn.asked { print("") }
+    // Then the organisation to rank in beside the global board. It can be skipped.
+    chooseOrganisation(inSetup: true)
     // Set up before on this Mac: an older copy may have left its permission entry behind.
     let setUpBefore = ((try? store.loadSettings()) ?? UserSettings()).consentedAt != nil
     try store.updateSettings { if $0.consentedAt == nil { $0.consentedAt = Date() } }
@@ -369,6 +371,7 @@ private func setupPlain(store: Store, app: URL, state initial: AgentState?) thro
 
     // Signing in comes before anything is switched on: a setup that stops here has changed nothing.
     _ = try requireSignIn()
+    chooseOrganisation(inSetup: true)
 
     // Set up before on this Mac: an older copy may have left its permission entry behind.
     let setUpBefore = ((try? store.loadSettings()) ?? UserSettings()).consentedAt != nil
@@ -481,9 +484,16 @@ private func firstRank(store: Store) {
     let fetched = pushed.status == 0 ? SyncTool.run(["ranks"], databaseURL: Store.defaultURL, capture: true) : pushed
     // Today's board is what a new person can place on; `ranks` above saved the week for the dashboard.
     let today = fetched.status == 0 ? SyncTool.run(["today"], databaseURL: Store.defaultURL, capture: true) : fetched
-    let view = today.output.split(separator: "\n").last { $0.hasPrefix("{") }
-        .flatMap { try? JSONDecoder().decode(BoardsCache.View.self, from: Data($0.utf8)) }
-    guard today.status == 0, var view, let credentials = try? BoardsFiles().loadCredentials() else {
+    /// One line of `flurry-sync today`: a board and its ranking for the day.
+    struct TodayLine: Decodable {
+        var code: String
+        var name: String
+        var org: Bool
+        var view: BoardsCache.View
+    }
+    let lines = today.output.split(separator: "\n").filter { $0.hasPrefix("{") }
+        .compactMap { try? JSONDecoder().decode(TodayLine.self, from: Data($0.utf8)) }
+    guard today.status == 0, let first = lines.first(where: { $0.code == Boards.globalBoard }), let credentials = try? BoardsFiles().loadCredentials() else {
         wait.set(0, .failed, pushed.status != 0 ? "NOT sent" : "sent, but today's board could NOT be read")
         wait.finish()
         let failed = pushed.status != 0 ? pushed : (fetched.status != 0 ? fetched : today)
@@ -495,16 +505,23 @@ private func firstRank(store: Store) {
     wait.set(0, .done, "sent")
     wait.finish()
     // The text came from a server: it goes through the cache's own cleaning before it is printed.
-    view.week = "today"
     let cache = BoardsCache(
-        fetchedAt: Date(), handle: credentials.handle ?? "", hidden: view.you.hidden, week: "today",
-        boards: [BoardsCache.Board(code: Boards.globalBoard, name: "Global", views: [view])]
+        fetchedAt: Date(), handle: credentials.handle ?? "", hidden: first.view.you.hidden, week: "today",
+        boards: lines.map { line in
+            var view = line.view
+            view.week = "today"
+            return BoardsCache.Board(code: line.code, name: line.name, views: [view], org: line.org)
+        }
     ).sanitized()
     Term.printLines(BoardScreen.lines(Term.screenStyle, cache: cache, period: "today", serverLink: Term.style.link("/board?period=day&you=" + (credentials.handle ?? ""), base: credentials.server)))
-    let shown = cache.boards.first?.views.first
+    let shown = cache.boards.first { $0.code == Boards.globalBoard }?.views.first
     if let you = shown?.you, you.ranked, let rank = you.rank, let value = you.value {
         let ranked = shown?.rows.count ?? 0
-        print("  " + Term.bold(Term.ember("You start at #\(rank)" + (ranked > 1 ? " of \(ranked)" : ""))) + " on today's board, at \(Format.wpm(value)) wpm.")
+        var inside = ""
+        if let org = cache.boards.first(where: { $0.org == true }), let view = org.views.first, view.you.ranked, let place = view.you.rank {
+            inside = ", and #\(place)" + (view.rows.count > 1 ? " of \(view.rows.count)" : "") + " at \(org.name)"
+        }
+        print("  " + Term.bold(Term.ember("You start at #\(rank)" + (ranked > 1 ? " of \(ranked)" : ""))) + " on today's global board\(inside), at \(Format.wpm(value)) wpm.")
         print("  " + Term.dim("It moves with your real typing from here."))
     } else {
         print("  " + Term.caution("You are NOT ranked yet today: " + (shown?.you.reason ?? "the board did not say why") + "."))

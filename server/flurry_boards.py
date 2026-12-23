@@ -70,6 +70,11 @@ MONTH = re.compile(r"(\d{4})-(\d{2})")
 # Letters that are hard to tell apart (0/o, 1/l/i) are left out of board codes.
 CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 CODE_LENGTH = 8
+# An organisation's name is shown to everyone who signs in, so it is kept to plain characters.
+ORG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 &.'-]{1,31}")
+MAX_ORGS = 200
+ORG_ACTIONS = ("allow", "remove", "admin", "unadmin")
+MAX_ORG_HANDLES = 500
 # A sign-in has this long from the app asking for it to the person finishing it in the browser.
 SESSION_SECONDS = 600
 SIGNIN_CODE_LENGTH = 4
@@ -133,6 +138,13 @@ class SqliteStore:
             db.execute("ALTER TABLE installs ADD COLUMN picture_off INTEGER NOT NULL DEFAULT 0")
         if "picture" not in {row["name"] for row in db.execute("PRAGMA table_info(sessions)")}:
             db.execute("ALTER TABLE sessions ADD COLUMN picture TEXT")
+        # Nor, before organisations, the mark that makes a board one.
+        if "org_key" not in {row["name"] for row in db.execute("PRAGMA table_info(boards)")}:
+            db.execute("ALTER TABLE boards ADD COLUMN org_key TEXT")
+        # A membership's role: NULL for an ordinary member, `admin`, or `pending` while an admin has not let the person in.
+        if "role" not in {row["name"] for row in db.execute("PRAGMA table_info(memberships)")}:
+            db.execute("ALTER TABLE memberships ADD COLUMN role TEXT")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS boards_org ON boards(org_key) WHERE org_key IS NOT NULL")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS installs_account ON installs(account) WHERE account IS NOT NULL")
         db.execute("INSERT OR IGNORE INTO boards(code, name) VALUES(?, ?)", (GLOBAL_BOARD, "Global"))
         self.db = db
@@ -225,27 +237,52 @@ class SqliteStore:
 
     def board(self, code):
         row = self.one("SELECT * FROM boards WHERE code = ?", (code,))
-        return row and {"code": row["code"], "name": row["name"]}
+        return row and {"code": row["code"], "name": row["name"], "org": row["org_key"] is not None}
 
-    def add_board(self, code, name):
-        """False when the code is already a board."""
+    def add_board(self, code, name, org_key=None):
+        """False when the code is already a board. An organisation carries `org_key`, its name
+        folded for comparing; a second one with the same key raises ApiError 409."""
         if self.one("SELECT 1 FROM boards WHERE code = ?", (code,)):
             return False
-        self.db.execute("INSERT INTO boards(code, name) VALUES(?, ?)", (code, name))
+        if org_key is not None and self.one("SELECT 1 FROM boards WHERE org_key = ?", (org_key,)):
+            raise ApiError(409, "an organisation with that name already exists: join it instead")
+        self.db.execute("INSERT INTO boards(code, name, org_key) VALUES(?, ?, ?)", (code, name, org_key))
         return True
+
+    def orgs(self):
+        rows = self.db.execute(
+            "SELECT b.code, b.name, COUNT(m.install) AS members FROM boards b"
+            " LEFT JOIN memberships m ON m.board = b.code AND (m.role IS NULL OR m.role != 'pending')"
+            " WHERE b.org_key IS NOT NULL GROUP BY b.code")
+        return [{"code": r["code"], "name": r["name"], "members": r["members"]} for r in rows]
 
     def remove_board(self, code):
         self.db.execute("DELETE FROM boards WHERE code = ?", (code,))
 
     def boards_of(self, install_id):
         rows = self.db.execute(
-            "SELECT b.code, b.name FROM memberships m JOIN boards b ON b.code = m.board WHERE m.install = ? ORDER BY b.code",
+            "SELECT b.code, b.name, b.org_key, m.role FROM memberships m JOIN boards b ON b.code = m.board WHERE m.install = ? ORDER BY b.code",
             (install_id,),
         )
-        return [{"code": r["code"], "name": r["name"]} for r in rows]
+        return [{"code": r["code"], "name": r["name"], "org": r["org_key"] is not None, "role": r["role"] or "member"} for r in rows]
 
-    def add_member(self, code, install_id):
-        self.db.execute("INSERT OR IGNORE INTO memberships(board, install) VALUES(?, ?)", (code, install_id))
+    def add_member(self, code, install_id, role=None):
+        """Someone already on the board keeps the role they have."""
+        self.db.execute("INSERT OR IGNORE INTO memberships(board, install, role) VALUES(?, ?, ?)", (code, install_id, role))
+
+    def set_role(self, code, install_id, role):
+        self.db.execute("UPDATE memberships SET role = ? WHERE board = ? AND install = ?", (role, code, install_id))
+
+    def role(self, code, install_id):
+        """`member`, `admin` or `pending`; None for someone not on the board."""
+        row = self.one("SELECT role FROM memberships WHERE board = ? AND install = ?", (code, install_id))
+        return row and (row["role"] or "member")
+
+    def roster(self, code):
+        """Everyone on the board with their role, those waiting to be let in included."""
+        rows = self.db.execute(
+            "SELECT i.id, i.handle, m.role FROM memberships m JOIN installs i ON i.id = m.install WHERE m.board = ?", (code,))
+        return [{"id": r["id"], "handle": r["handle"], "role": r["role"] or "member"} for r in rows]
 
     def remove_member(self, code, install_id):
         self.db.execute("DELETE FROM memberships WHERE board = ? AND install = ?", (code, install_id))
@@ -265,7 +302,7 @@ class SqliteStore:
     def members(self, code):
         rows = self.db.execute(
             "SELECT i.id, i.handle, i.hidden, i.account, i.picture, i.picture_off"
-            " FROM memberships m JOIN installs i ON i.id = m.install WHERE m.board = ?",
+            " FROM memberships m JOIN installs i ON i.id = m.install WHERE m.board = ? AND (m.role IS NULL OR m.role != 'pending')",
             (code,),
         )
         return [{"id": r["id"], "handle": r["handle"], "hidden": bool(r["hidden"]),
@@ -338,6 +375,7 @@ class MongoStore:
         self.memberships.create_index([("board", 1), ("install", 1)], unique=True)
         self.memberships.create_index("install")
         self.days.create_index([("install", 1), ("day", 1)], unique=True)
+        self.boards.create_index("org_key", unique=True, partialFilterExpression={"org_key": {"$type": "string"}})
         self.boards.update_one({"_id": GLOBAL_BOARD}, {"$setOnInsert": {"name": "Global"}}, upsert=True)
 
     def begin(self):
@@ -413,27 +451,56 @@ class MongoStore:
 
     def board(self, code):
         doc = self.boards.find_one({"_id": code})
-        return doc and {"code": doc["_id"], "name": doc["name"]}
+        return doc and {"code": doc["_id"], "name": doc["name"], "org": isinstance(doc.get("org_key"), str)}
 
-    def add_board(self, code, name):
+    def add_board(self, code, name, org_key=None):
+        doc = {"_id": code, "name": name}
+        if org_key is not None:
+            if self.boards.find_one({"org_key": org_key}, {"_id": 1}):
+                raise ApiError(409, "an organisation with that name already exists: join it instead")
+            doc["org_key"] = org_key
         try:
-            self.boards.insert_one({"_id": code, "name": name})
+            self.boards.insert_one(doc)
         except self.duplicate:
+            # The code, or, when two people made the same organisation at once, its name.
+            if org_key is not None and self.boards.find_one({"org_key": org_key}, {"_id": 1}):
+                raise ApiError(409, "an organisation with that name already exists: join it instead")
             return False
         return True
+
+    def orgs(self):
+        found = list(self.boards.find({"org_key": {"$type": "string"}}, {"name": 1}))
+        counts = {c["_id"]: c["n"] for c in self.memberships.aggregate([
+            {"$match": {"board": {"$in": [b["_id"] for b in found]}, "role": {"$ne": "pending"}}}, {"$group": {"_id": "$board", "n": {"$sum": 1}}}])}
+        return [{"code": b["_id"], "name": b["name"], "members": counts.get(b["_id"], 0)} for b in found]
 
     def remove_board(self, code):
         self.boards.delete_one({"_id": code})
 
     def boards_of(self, install_id):
-        codes = sorted(m["board"] for m in self.memberships.find({"install": install_id}, {"board": 1}))
-        names = {b["_id"]: b["name"] for b in self.boards.find({"_id": {"$in": codes}})}
-        return [{"code": code, "name": names[code]} for code in codes if code in names]
+        roles = {m["board"]: m.get("role") or "member" for m in self.memberships.find({"install": install_id})}
+        codes = sorted(roles)
+        found = {b["_id"]: b for b in self.boards.find({"_id": {"$in": codes}})}
+        return [{"code": code, "name": found[code]["name"], "org": isinstance(found[code].get("org_key"), str), "role": roles[code]}
+                for code in codes if code in found]
 
-    def add_member(self, code, install_id):
+    def add_member(self, code, install_id, role=None):
         self.memberships.update_one(
-            {"board": code, "install": install_id}, {"$setOnInsert": {"board": code, "install": install_id}}, upsert=True
+            {"board": code, "install": install_id},
+            {"$setOnInsert": {"board": code, "install": install_id, "role": role}}, upsert=True
         )
+
+    def set_role(self, code, install_id, role):
+        self.memberships.update_one({"board": code, "install": install_id}, {"$set": {"role": role}})
+
+    def role(self, code, install_id):
+        doc = self.memberships.find_one({"board": code, "install": install_id})
+        return doc and (doc.get("role") or "member")
+
+    def roster(self, code):
+        roles = {m["install"]: m.get("role") or "member" for m in self.memberships.find({"board": code})}
+        return [{"id": d["_id"], "handle": d["handle"], "role": roles[d["_id"]]}
+                for d in self.installs.find({"_id": {"$in": list(roles)}}, {"handle": 1})]
 
     def remove_member(self, code, install_id):
         self.memberships.delete_one({"board": code, "install": install_id})
@@ -451,7 +518,8 @@ class MongoStore:
         return self.memberships.find_one({"install": install_id}, {"_id": 1}) is not None
 
     def member_ids(self, code):
-        return [m["install"] for m in self.memberships.find({"board": code}, {"install": 1})]
+        """Those on the board, without anyone still waiting to be let in."""
+        return [m["install"] for m in self.memberships.find({"board": code, "role": {"$ne": "pending"}}, {"install": 1})]
 
     def members(self, code):
         found = self.installs.find(
@@ -1174,6 +1242,14 @@ class Service:
                 return self.set_hidden(store, caller, parse_json(body))
             if method == "DELETE":
                 return self.delete_me(store, caller)
+        elif segments == ["orgs"] and method == "GET":
+            return 200, {"orgs": sorted(store.orgs(), key=lambda o: (-o["members"], o["name"].lower()))[:MAX_ORGS]}
+        elif segments == ["orgs"] and method == "POST":
+            return self.create_org(store, caller, parse_json(body))
+        elif len(segments) == 3 and segments[0] == "orgs" and segments[2] == "members" and method == "GET":
+            return self.org_members(store, caller, segments[1])
+        elif len(segments) == 3 and segments[0] == "orgs" and segments[2] == "members" and method == "POST":
+            return self.org_change(store, caller, segments[1], parse_json(body))
         elif segments == ["boards"] and method == "POST":
             return self.create_board(store, caller, parse_json(body))
         elif len(segments) == 2 and segments[0] == "boards" and method == "GET":
@@ -1339,8 +1415,12 @@ class Service:
         return 200, Image(*found)
 
     def me(self, store, caller):
-        return 200, {"handle": caller["handle"], "hidden": caller["hidden"], "picture": not caller["picture_off"],
-                     "boards": store.boards_of(caller["id"])}
+        boards = store.boards_of(caller["id"])
+        for board in boards:
+            # An admin is told how many people are waiting to be let in.
+            if board["org"] and board["role"] == "admin":
+                board["pending"] = sum(1 for m in store.roster(board["code"]) if m["role"] == "pending")
+        return 200, {"handle": caller["handle"], "hidden": caller["hidden"], "picture": not caller["picture_off"], "boards": boards}
 
     def set_hidden(self, store, caller, body):
         # The same request switches the profile picture on the board on or off.
@@ -1359,6 +1439,7 @@ class Service:
         store.remove_install(caller["id"])
         for code in boards:
             self.drop_if_empty(store, code)
+            self.ensure_admin(store, code)
         return 200, {"deleted": True}
 
     # -- boards
@@ -1388,10 +1469,116 @@ class Service:
         store.add_member(code, caller["id"])
         return 201, {"code": code}
 
+    def leave_orgs(self, store, caller, keep=None):
+        """A person is in one organisation at a time: joining one leaves the other."""
+        for board in store.boards_of(caller["id"]):
+            if board["org"] and board["code"] != keep:
+                store.remove_member(board["code"], caller["id"])
+                self.drop_if_empty(store, board["code"])
+                self.ensure_admin(store, board["code"])
+
+    def ensure_admin(self, store, code):
+        """An organisation always has an admin while anyone is in it. When the last one goes, the
+        member whose handle name sorts first takes over; with no member, the first of those waiting."""
+        board = store.board(code)
+        if board is None or not board["org"]:
+            return
+        roster = sorted(store.roster(code), key=lambda m: m["handle"].lower())
+        if not roster or any(m["role"] == "admin" for m in roster):
+            return
+        heir = next((m for m in roster if m["role"] == "member"), roster[0])
+        store.set_role(code, heir["id"], "admin")
+
+    def org_for_admin(self, store, caller, code):
+        board = self.board(store, code)
+        if not board["org"]:
+            raise ApiError(404, "no organisation has that code")
+        if store.role(board["code"], caller["id"]) != "admin":
+            raise ApiError(403, "only an admin of " + board["name"] + " may do that")
+        return board
+
+    def org_members(self, store, caller, code):
+        board = self.org_for_admin(store, caller, code)
+        order = {"pending": 0, "admin": 1, "member": 2}
+        roster = sorted(store.roster(board["code"]), key=lambda m: (order[m["role"]], m["handle"].lower()))
+        return 200, {"code": board["code"], "name": board["name"],
+                     "members": [{"handle": m["handle"], "role": m["role"]} for m in roster]}
+
+    def org_change(self, store, caller, code, body):
+        """What an admin does to the people of their organisation: `allow` lets in those waiting
+        (`"handles": "all"` for every one of them), `remove` takes someone out, `admin` and
+        `unadmin` give and take the admin role. Each handle is answered for separately."""
+        board = self.org_for_admin(store, caller, code)
+        if not isinstance(body, dict) or set(body) != {"action", "handles"} or body["action"] not in ORG_ACTIONS:
+            raise ApiError(400, "body must be {\"action\": \"allow|remove|admin|unadmin\", \"handles\": [...]}")
+        action, handles = body["action"], body["handles"]
+        roster = store.roster(board["code"])
+        if handles == "all" and action == "allow":
+            # Everyone waiting; nobody waiting is an answer with nothing changed, not an error.
+            handles = [m["handle"] for m in roster if m["role"] == "pending"]
+        elif (not isinstance(handles, list) or not 0 < len(handles) <= MAX_ORG_HANDLES
+                or not all(isinstance(h, str) and HANDLE.fullmatch(h) for h in handles)):
+            raise ApiError(400, "handles must be a list of 1 to %d handle names, or \"all\" with allow" % MAX_ORG_HANDLES)
+        by_handle = {m["handle"].lower(): m for m in roster}
+        changed, skipped = [], []
+        for handle in dict.fromkeys(h.lower() for h in handles):
+            member = by_handle.get(handle)
+            why = None
+            if member is None:
+                why = "is not in " + board["name"] + " and has not asked to join"
+            elif action == "allow":
+                why = None if member["role"] == "pending" else "is already in"
+            elif member["id"] == caller["id"]:
+                why = "is you: `flurry board org leave` takes you out" if action == "remove" else (
+                    "is you, and already an admin" if action == "admin" else None)
+            elif action == "admin":
+                why = {"pending": "has not been let in yet: allow them first", "admin": "is already an admin"}.get(member["role"])
+            elif action == "unadmin" and member["role"] != "admin":
+                why = "is not an admin"
+            if action == "unadmin" and why is None and sum(1 for m in roster if m["role"] == "admin") < 2:
+                why = "is the only admin: make someone else an admin first"
+            if why is not None:
+                skipped.append({"handle": member["handle"] if member else handle, "why": why})
+                continue
+            if action == "remove":
+                store.remove_member(board["code"], member["id"])
+                # Off every board, nothing this person sent has a reason to stay.
+                if not store.on_any_board(member["id"]):
+                    store.delete_days(member["id"])
+                roster = [m for m in roster if m["id"] != member["id"]]
+            else:
+                member["role"] = {"allow": "member", "admin": "admin", "unadmin": "member"}[action]
+                store.set_role(board["code"], member["id"], member["role"])
+            changed.append(member["handle"])
+        return 200, {"action": action, "changed": changed, "skipped": skipped}
+
+    def create_org(self, store, caller, body):
+        """An organisation is a board anyone signed in can see in the list and join. Its name is public."""
+        if not isinstance(body, dict) or set(body) != {"name"} or not isinstance(body["name"], str):
+            raise ApiError(400, "body must be {\"name\": \"...\"}")
+        name = " ".join(body["name"].split())
+        if not ORG_NAME.fullmatch(name):
+            raise ApiError(400, "an organisation name is 2 to 32 letters, digits, spaces or & . - ', starting with a letter or digit")
+        key = name.casefold()
+        while True:
+            code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+            if store.add_board(code, name, org_key=key):
+                break
+        self.leave_orgs(store, caller, keep=code)
+        # Whoever starts an organisation is its first admin.
+        store.add_member(code, caller["id"], "admin")
+        return 201, {"code": code, "name": name}
+
     def join(self, store, caller, code):
         board = self.board(store, code)
-        store.add_member(board["code"], caller["id"])
-        return 200, board
+        if board["org"]:
+            self.leave_orgs(store, caller, keep=board["code"])
+            # Asking is all a person can do themselves: an admin lets them in.
+            store.add_member(board["code"], caller["id"], "pending")
+            self.ensure_admin(store, board["code"])
+        else:
+            store.add_member(board["code"], caller["id"])
+        return 200, dict(board, role=store.role(board["code"], caller["id"]))
 
     def leave(self, store, caller, code):
         board = self.board(store, code)
@@ -1399,6 +1586,7 @@ class Service:
             raise ApiError(403, "you are not on that board")
         store.remove_member(board["code"], caller["id"])
         self.drop_if_empty(store, board["code"])
+        self.ensure_admin(store, board["code"])
         # Off every board, nothing this person sent has a reason to stay.
         days_deleted = not store.on_any_board(caller["id"])
         if days_deleted:
@@ -1420,6 +1608,8 @@ class Service:
         board = self.board(store, code)
         if not store.is_member(board["code"], caller["id"]):
             raise ApiError(403, "only members may read a board")
+        if store.role(board["code"], caller["id"]) == "pending":
+            raise ApiError(403, "an admin of " + board["name"] + " has not let you in yet")
         return 200, self.view(store, caller, board, query)
 
     # -- days

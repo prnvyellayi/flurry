@@ -102,7 +102,8 @@ final class BreakNotifier: NSObject, UNUserNotificationCenterDelegate {
         deliver(identifier: Self.weeklyReportIdentifier, title: WeeklyReportNotice.title, body: body)
     }
 
-    /// Posts where the person stands on the board. The text is made from ranks and speeds; it names nobody.
+    /// Posts where the person stands on the board. The text is made from ranks, speeds and the name of
+    /// their own organisation; it names no person.
     func postBoard(body: String) {
         deliver(identifier: "app.flurry.board", title: BoardNotice.title, body: body + Self.boardHint)
     }

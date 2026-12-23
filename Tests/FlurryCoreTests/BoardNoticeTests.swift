@@ -56,8 +56,35 @@ final class BoardNoticeTests: XCTestCase {
         XCTAssertTrue(seventh.contains("#7 of 12") && seventh.contains("#6 is 1.8 wpm ahead"), seventh)
         let none = BoardNotice.body(BoardNotice.Standing(rank: nil, ranked: 5, wpm: nil, nextWPM: nil, activeMinutes: 0.2), variety: 0)
         XCTAssertTrue(none.contains("not on the board yet") && none.contains("1 active minute"), none)
+        // In an organisation: both places, and the person to chase is the one there.
+        let org = BoardNotice.Organisation(name: "Flam", standing: BoardNotice.Standing(rank: 2, ranked: 4, wpm: 60, nextWPM: 61.2, activeMinutes: 12))
+        for variety in 0..<6 {
+            let text = BoardNotice.body(third, org: org, variety: variety)
+            XCTAssertTrue(text.hasPrefix("#2 at Flam, #3 of 12 worldwide, 60 wpm. ") && text.contains("#1 at Flam is 1.2 wpm ahead"), text)
+            XCTAssertLessThan(text.count, 140, text)
+        }
+        let boss = BoardNotice.Organisation(name: "Flam", standing: BoardNotice.Standing(rank: 1, ranked: 4, wpm: 60, nextWPM: nil, activeMinutes: 12))
+        XCTAssertEqual(BoardNotice.body(third, org: boss, variety: 0), "#1 at Flam, #3 of 12 worldwide, 60 wpm. Fastest fingers at Flam. Try to act surprised.")
         // A negative variety still picks a line.
         XCTAssertFalse(BoardNotice.body(third, variety: -5).isEmpty)
+    }
+
+    func testTheOrganisationIsTheBoardMarkedAsOne() {
+        let now = at("2026-12-22T09:05:00Z"), utc = TimeZone(identifier: "UTC")!
+        var both = cache(now: now, rank: 3, ranked: true)
+        XCTAssertNil(BoardNotice.organisation(cache: both, now: now, timeZone: utc))
+        var team = both.boards[0]
+        team.code = "abcd2345"
+        team.name = "Flam Labs"
+        team.org = true
+        both.boards.append(team)
+        let found = BoardNotice.organisation(cache: both, now: now, timeZone: utc)
+        XCTAssertEqual(found?.name, "Flam Labs")
+        XCTAssertEqual(found?.standing.rank, 3)
+        // A cache from before organisations, and one that has been through cleaning, still read.
+        XCTAssertEqual(BoardNotice.organisation(cache: both.sanitized(), now: now, timeZone: utc)?.name, "Flam Labs")
+        let old = try? JSONDecoder().decode(BoardsCache.Board.self, from: Data(#"{"code":"abcd2345","name":"x","views":[]}"#.utf8))
+        XCTAssertNil(old?.org)
     }
 
     func testTheWarmUpHoldCountsAsItsModeAndADrillHoldCountsAsNothing() {

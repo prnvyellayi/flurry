@@ -29,6 +29,11 @@ public enum BoardScreen {
         }
         var lines: [String] = []
         for board in cache.boards {
+            if board.role == "pending" {
+                lines.append("")
+                lines.append(Style.margin + style.bold(board.name) + "  " + style.caution("waiting for an admin to let you in"))
+                continue
+            }
             guard let view = board.view(week: cache.week, mode: "all", metric: metric) else { continue }
             lines.append("")
             lines.append(Style.margin + style.bold(board.name) + "  " + style.dim("\(period) · \(metric)"))
@@ -81,6 +86,10 @@ public enum BoardScreen {
             if view.you.hidden {
                 lines.append("")
                 lines.append(Style.margin + style.dim("Your rank is hidden.  ") + "flurry board hide off")
+            }
+            if board.role == "admin", let waiting = board.waiting, waiting > 0 {
+                lines.append("")
+                lines.append(Style.margin + style.ember("\(waiting) waiting to join \(board.name)") + style.dim("  let them in: ") + "flurry board org allow --all")
             }
         }
         if let serverLink {
