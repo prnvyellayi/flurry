@@ -156,7 +156,7 @@
   // ---- a JSON GET that says plainly what went wrong
   F.getJSON = function (url) {
     return fetch(url).then(function (response) {
-      return response.json().then(function (body) { return { ok: response.ok, body: body }; });
+      return response.json().then(function (body) { return { ok: response.ok, status: response.status, body: body }; });
     });
   };
 

@@ -1,5 +1,6 @@
-// The /board page: the global board, live from /v1/public/global. Handles come from other people,
-// so every piece of API text goes in with textContent.
+// The /board page: the global board, live from /v1/public/global, and, for someone signed in on the
+// website, the boards they are on, from /v1/web. Handles and board names come from other people, so
+// every piece of API text goes in with textContent.
 (function () {
   "use strict";
   var F = window.Flurry, el = F.el, make = F.make, MS_DAY = F.MS_DAY;
@@ -30,7 +31,7 @@
   }
   var now = Date.now();
   // The month is the board people land on; the day and the week are a click away.
-  var state = { metric: "speed", mode: "all", period: "month", at: startOf("month", now) };
+  var state = { metric: "speed", mode: "all", period: "month", at: startOf("month", now), board: "global" };
   function current() { return startOf(state.period, now); }
   var words = {
     day: { noun: "day", here: "today", this_: "Today's board. ", last: "Yesterday's board. ", that: "that day" },
@@ -320,8 +321,10 @@
       results.textContent = "";
       results.appendChild(F.loader("Loading the board…"));
     }
-    F.getJSON("/v1/public/global?" + state.period + "=" + key + "&mode=" + state.mode + "&metric=" + state.metric).then(function (result) {
+    var source = state.board === "global" ? "/v1/public/global" : "/v1/web/boards/" + encodeURIComponent(state.board);
+    F.getJSON(source + "?" + state.period + "=" + key + "&mode=" + state.mode + "&metric=" + state.metric).then(function (result) {
       if (mine !== request) return;
+      if (!result.ok && state.board !== "global" && (result.status === 401 || result.status === 403)) return lostBoard(result.status);
       if (!result.ok) return failed(result.body && result.body.error);
       render(result.body);
     }).catch(function () {
@@ -360,6 +363,170 @@
     Array.prototype.forEach.call(el("period").children, function (b) { b.setAttribute("aria-pressed", String(b === button)); });
     load();
   });
+  // ---- signing in, to see the boards you are on
+  //
+  // The page works for anyone; signing in adds a switch to your organisation's board. The cookie is
+  // the server's and this script never sees it: it asks /v1/web/me who is looking.
+  var me = null;
+  function remember(code) { try { localStorage.setItem("flurry-board", code); } catch (e) { /* private window */ } }
+  function remembered() { try { return localStorage.getItem("flurry-board") || ""; } catch (e) { return ""; } }
+  function note(title, detail, actions, dismissable) {
+    var box = el("acctNote");
+    box.textContent = "";
+    if (!title) return;
+    var card = make("div", "note-card");
+    card.appendChild(make("h2", "", title));
+    if (detail) card.appendChild(detail.nodeType ? detail : make("p", "", detail));
+    if (actions && actions.length) {
+      var row = make("div", "acts");
+      actions.forEach(function (a) { row.appendChild(a); });
+      card.appendChild(row);
+    }
+    if (dismissable !== false) {
+      var x = make("button", "x", "×");
+      x.type = "button";
+      x.setAttribute("aria-label", "Dismiss");
+      x.addEventListener("click", function () { box.textContent = ""; });
+      card.appendChild(x);
+    }
+    box.appendChild(card);
+  }
+  function linkButton(text, href, kind) {
+    var a = make("a", "btn " + (kind || "btn-line"), text);
+    a.href = href;
+    return a;
+  }
+  function command(before, text, after) {
+    var p = make("p", "", before);
+    p.appendChild(make("code", "", text));
+    if (after) p.appendChild(document.createTextNode(after));
+    return p;
+  }
+  function askToSignIn(why) {
+    var providers = (me && me.providers) || [];
+    if (!providers.length) return note("Signing in is not available right now", "The global board is open to everyone below.");
+    var titles = { github: "Continue with GitHub", google: "Continue with Google" };
+    note("Sign in to see your organisation's board",
+      (why ? why + " " : "") + "Use the account you chose in Flurry's setup. Signing in here only shows you boards; it changes nothing.",
+      providers.map(function (name, index) { return linkButton(titles[name], "/v1/auth/web/" + name, index === 0 ? "btn-ember" : "btn-line"); }));
+  }
+  function pick(code) {
+    state.board = code;
+    remember(code);
+    var name = "global";
+    ((me && me.boards) || []).forEach(function (b) { if (b.code === code && code !== "global") name = b.name; });
+    el("boardName").textContent = name + " board";
+    Array.prototype.forEach.call(el("boards").children, function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === code)); });
+    load();
+  }
+  // The board that was open is closed to this person now: signed out elsewhere, or no longer a member.
+  function lostBoard(status) {
+    pick("global");
+    if (status === 401) {
+      me = { signed_in: false, providers: (me && me.providers) || [] };
+      drawAccount();
+      askToSignIn("You were signed out.");
+    } else {
+      note("That board is closed to you now", "You are no longer on it, or an admin has not let you in yet. Here is the global board.");
+    }
+  }
+  function drawAccount() {
+    var boards = el("boards"), who = el("who");
+    while (boards.children.length > 1) boards.removeChild(boards.lastChild);
+    who.textContent = "";
+    function chip(label, value, locked) {
+      var b = make("button", locked ? "locked" : "", label);
+      b.type = "button";
+      b.setAttribute("data-v", value);
+      b.setAttribute("aria-pressed", "false");
+      boards.appendChild(b);
+      return b;
+    }
+    if (!me || !me.signed_in) {
+      chip("your organisation", "?signin", true);
+      if (me && me.providers && me.providers.length) {
+        var signIn = make("button", "", "sign in");
+        signIn.type = "button";
+        signIn.addEventListener("click", function () { askToSignIn(""); });
+        who.appendChild(signIn);
+      }
+      return;
+    }
+    var mine = (me.boards || []).filter(function (b) { return b.code !== "global"; }).slice(0, 4);
+    // The organisation first, then any private boards.
+    mine.sort(function (a, b) { return (b.org ? 1 : 0) - (a.org ? 1 : 0); });
+    mine.forEach(function (b) { chip(b.name, b.role === "pending" ? "?pending:" + b.name : b.code, b.role === "pending"); });
+    if (!mine.some(function (b) { return b.org; })) chip("your organisation", "?none", true);
+    who.appendChild(document.createTextNode("signed in as "));
+    who.appendChild(make("b", "", me.handle));
+    var form = make("form");
+    form.method = "post";
+    form.action = "/v1/web/signout";
+    var out = make("button", "", "sign out");
+    out.type = "submit";
+    form.appendChild(out);
+    who.appendChild(form);
+  }
+  el("boards").addEventListener("click", function (event) {
+    var button = event.target.closest("button");
+    if (!button) return;
+    var value = button.getAttribute("data-v");
+    if (value === "?signin") return askToSignIn("");
+    if (value === "?none") {
+      return note("You're not in an organisation yet", command("Pick one, or start yours, in Terminal: ", "flurry board org", ". Then it shows up here."));
+    }
+    if (value.indexOf("?pending:") === 0) {
+      return note("Waiting to be let in", "An admin of " + value.slice(9) + " has not let you in yet. You're on the global board in the meantime.");
+    }
+    if (value === state.board) return;
+    note("");
+    pick(value);
+  });
+  // What a sign-in just now came back with, said once; the address is then put back as it was.
+  var came = "";
+  try {
+    var params = new URLSearchParams(location.search);
+    came = params.get("signin") || "";
+    if (came) {
+      params.delete("signin");
+      var rest = params.toString();
+      history.replaceState(null, "", location.pathname + (rest ? "?" + rest : ""));
+    }
+  } catch (e) { came = ""; }
+  function account() {
+    fetch("/v1/web/me", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (body) {
+      me = body && typeof body === "object" ? body : null;
+      drawAccount();
+      if (came === "new") {
+        note("You're not on the board yet",
+          "The board ranks typing that Flurry measures on your Mac, so it starts with installing it. Setup signs you in with this same account and puts you on the board in about two minutes.",
+          [linkButton("Install Flurry", "/#join", "btn-ember"), linkButton("How it works", "/#how-h")]);
+      } else if (came === "failed") {
+        askToSignIn("That sign-in did not go through, and nothing was changed.");
+      }
+      if (!me || !me.signed_in) {
+        if (waitsForAccount) load();
+        return;
+      }
+      you = String(me.handle || "").toLowerCase();
+      var open = (me.boards || []).filter(function (b) { return b.code !== "global" && b.role !== "pending"; });
+      var org = open.filter(function (b) { return b.org; })[0];
+      var last = remembered();
+      // Straight after signing in the organisation opens; later visits open whichever board was open last.
+      var want = came === "done" && org ? org.code : (open.some(function (b) { return b.code === last; }) ? last : "");
+      if (came === "done" && !org) {
+        var asked = (me.boards || []).filter(function (b) { return b.org; })[0];
+        if (asked) note("Signed in. Waiting to be let in", "An admin of " + asked.name + " has not let you in yet. You're on the global board in the meantime.");
+        else note("Signed in. You're not in an organisation yet", command("Pick one, or start yours, in Terminal: ", "flurry board org", ". Then it shows up here."));
+      }
+      if (want) pick(want); else load();
+    }).catch(function (error) {
+      // The switch stays as it is: the global board alone. Said in the console, for whoever is looking.
+      if (window.console) console.error("Flurry: could not read who is signed in", error);
+      if (waitsForAccount) load();
+    });
+  }
+
   // A link can open on the day or the week (`flurry setup` links to today's board with ?period=day).
   var asked = "";
   try { asked = new URLSearchParams(location.search).get("period") || ""; } catch (e) { asked = ""; }
@@ -368,5 +535,14 @@
     state.at = current();
     Array.prototype.forEach.call(el("period").children, function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === asked)); });
   }
-  load();
+  // Who is looking is asked first. Someone who had one of their own boards open last time waits for
+  // that answer, so the global board does not flash up before theirs.
+  var waitsForAccount = remembered() !== "" && remembered() !== "global";
+  account();
+  if (waitsForAccount) {
+    el("results").textContent = "";
+    el("results").appendChild(F.loader("Loading the board…"));
+  } else {
+    load();
+  }
 })();

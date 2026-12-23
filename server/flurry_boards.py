@@ -77,6 +77,10 @@ ORG_ACTIONS = ("allow", "remove", "admin", "unadmin", "add")
 MAX_ORG_HANDLES = 500
 # A sign-in has this long from the app asking for it to the person finishing it in the browser.
 SESSION_SECONDS = 600
+# Signed in on the website: how long the cookie lasts, and the two cookies' names. `flurry_signin`
+# ties the trip to GitHub or Google to the browser that started it; `flurry_web` is the sign-in.
+WEB_SESSION_SECONDS = 30 * 24 * 3600
+WEB_COOKIE, SIGNIN_COOKIE = "flurry_web", "flurry_signin"
 SIGNIN_CODE_LENGTH = 4
 MODE_KEYS = {"net_wpm", "accuracy", "active_minutes", "clean_words", "median_burst_wpm", "burst_count", "rhythm"}
 
@@ -89,6 +93,7 @@ CREATE TABLE IF NOT EXISTS sessions(
     id TEXT PRIMARY KEY, token TEXT NOT NULL, provider TEXT NOT NULL, code TEXT NOT NULL,
     status TEXT NOT NULL, account TEXT, confirm TEXT, created REAL NOT NULL, picture TEXT);
 CREATE TABLE IF NOT EXISTS boards(code TEXT PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS web_sessions(id TEXT PRIMARY KEY, install TEXT NOT NULL, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS memberships(
     board TEXT NOT NULL, install TEXT NOT NULL, PRIMARY KEY(board, install)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS days(
@@ -223,6 +228,24 @@ class SqliteStore:
 
     def purge_sessions(self, before):
         self.db.execute("DELETE FROM sessions WHERE created < ?", (before,))
+
+    # -- people signed in on the website. `key` is the hash of the cookie, never the cookie itself.
+
+    def add_web_session(self, key, install_id, created):
+        self.db.execute("INSERT INTO web_sessions(id, install, created) VALUES(?, ?, ?)", (key, install_id, created))
+
+    def web_session(self, key):
+        row = self.one("SELECT install, created FROM web_sessions WHERE id = ?", (key,))
+        return row and {"install": row["install"], "created": row["created"]}
+
+    def remove_web_session(self, key):
+        self.db.execute("DELETE FROM web_sessions WHERE id = ?", (key,))
+
+    def purge_web_sessions(self, before=None, install_id=None):
+        if before is not None:
+            self.db.execute("DELETE FROM web_sessions WHERE created < ?", (before,))
+        if install_id is not None:
+            self.db.execute("DELETE FROM web_sessions WHERE install = ?", (install_id,))
 
     def set_hidden(self, install_id, hidden):
         self.db.execute("UPDATE installs SET hidden = ? WHERE id = ?", (int(hidden), install_id))
@@ -373,6 +396,7 @@ class MongoStore:
         self.installs, self.boards = db["installs"], db["boards"]
         self.memberships, self.days = db["memberships"], db["days"]
         self.sessions = db["sessions"]
+        self.web_sessions = db["web_sessions"]
         self.installs.create_index("handle_key", unique=True)
         self.installs.create_index("account", unique=True, partialFilterExpression={"account": {"$type": "string"}})
         self.memberships.create_index([("board", 1), ("install", 1)], unique=True)
@@ -440,6 +464,22 @@ class MongoStore:
 
     def purge_sessions(self, before):
         self.sessions.delete_many({"created": {"$lt": before}})
+
+    def add_web_session(self, key, install_id, created):
+        self.web_sessions.insert_one({"_id": key, "install": install_id, "created": created})
+
+    def web_session(self, key):
+        doc = self.web_sessions.find_one({"_id": key})
+        return doc and {"install": doc["install"], "created": doc["created"]}
+
+    def remove_web_session(self, key):
+        self.web_sessions.delete_one({"_id": key})
+
+    def purge_web_sessions(self, before=None, install_id=None):
+        if before is not None:
+            self.web_sessions.delete_many({"created": {"$lt": before}})
+        if install_id is not None:
+            self.web_sessions.delete_many({"install": install_id})
 
     def set_hidden(self, install_id, hidden):
         self.installs.update_one({"_id": install_id}, {"$set": {"hidden": bool(hidden)}})
@@ -714,8 +754,10 @@ class Page:
 
 
 class Redirect:
-    def __init__(self, url):
+    def __init__(self, url, cookies=()):
         self.url = url
+        # Whole `Set-Cookie` values, sent with the redirect.
+        self.cookies = list(cookies)
 
 
 PAGE = """<!DOCTYPE html>
@@ -947,9 +989,10 @@ def period_detail(member_days, first_day, last_day, mode):
     return {"days": typed, "speed": figure("speed", mode_rows, 0), "accuracy": figure("accuracy", mode_rows, 0)}
 
 
-def board_view(store, caller, board, week, mode, metric):
+def board_view(store, caller, board, week, mode, metric, full=False):
     """The board as one person sees it. `caller` is None for the public page, which gets the
-    rows and no `you`."""
+    rows and no `you`. `full` gives a signed-in person on the website the public page's detail
+    for a board they are on, with their `you` as well."""
     # `week` names the period: a week, and since the board gained days and months, a day or a month.
     if week == "all":
         first_day = last_day = None
@@ -982,7 +1025,7 @@ def board_view(store, caller, board, week, mode, metric):
         "board": {"code": board["code"], "name": board["name"]},
         "week": week, "mode": mode, "metric": metric, "notice": NOTICE, "rows": rows[:MAX_ROWS],
     }
-    if caller is None:
+    if caller is None or full:
         view["ranked"] = len(rows)
         # The public page lists everyone who is on the board and not hidden, so the table is whole:
         # those not ranked yet come after the ranks, most typing first, with no figure shown.
@@ -1003,6 +1046,7 @@ def board_view(store, caller, board, week, mode, metric):
         pictured = {member["handle"] for member in members if picture_address(member)}
         for row in view["rows"] + view["waiting"]:
             row["picture"] = row["handle"] in pictured
+    if caller is None:
         return view
 
     member, s = own
@@ -1229,6 +1273,8 @@ class Service:
             return self.register(store, parse_json(body))
         if segments[0] == "auth":
             return self.sign_in(store, method, segments[1:], query, headers, body)
+        if segments[0] == "web":
+            return self.web(store, method, segments[1:], query, headers)
         if len(segments) == 2 and segments[0] == "handles" and method == "GET":
             if not HANDLE.fullmatch(segments[1]):
                 raise ApiError(400, "a handle name is 3 to 24 of A-Z a-z 0-9 _ -")
@@ -1284,8 +1330,10 @@ class Service:
     def sign_in(self, store, method, segments, query, headers, body):
         if segments == ["sessions"] and method == "POST":
             return self.start_session(store, parse_json(body))
+        if len(segments) == 2 and segments[0] == "web" and method == "GET":
+            return self.start_web(store, segments[1])
         if len(segments) == 2 and segments[0] == "callback" and method == "GET":
-            return self.callback(store, segments[1], query)
+            return self.callback(store, segments[1], query, headers)
         if len(segments) >= 2 and segments[0] == "sessions":
             session = store.session(segments[1])
             if session is None or self.clock() - session["created"] > SESSION_SECONDS:
@@ -1330,9 +1378,94 @@ class Service:
             "url": f"{self.public_url}/v1/auth/sessions/{session['id']}/go", "expires_in": SESSION_SECONDS,
         }
 
-    def callback(self, store, name, query):
+    # -- signing in on the website
+    #
+    # Only to look: someone who already has a handle name sees their organisation's board in the
+    # browser. Nothing is created here. An account Flurry has never seen is sent to the install
+    # instructions, because a place on the board comes from typing measured on a Mac.
+
+    def cookie(self, name, value, seconds, path="/"):
+        secure = "; Secure" if self.public_url.startswith("https://") else ""
+        return f"{name}={value}; Max-Age={seconds}; Path={path}; HttpOnly; SameSite=Lax{secure}"
+
+    @staticmethod
+    def cookies_of(headers):
+        found = {}
+        for part in (headers.get("Cookie") or "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name:
+                found[name] = value
+        return found
+
+    def start_web(self, store, name):
+        provider = self.provider(name)
+        store.purge_sessions(self.clock() - SESSION_SECONDS)
+        session = {
+            "id": secrets.token_urlsafe(24), "token": secrets.token_hex(32), "provider": name, "code": "",
+            "status": "web", "account": None, "confirm": None, "created": self.clock(),
+        }
+        store.add_session(session)
+        return 302, Redirect(provider.authorize_url(session["id"], self.redirect_uri(name)),
+                             [self.cookie(SIGNIN_COOKIE, session["token"], SESSION_SECONDS, "/v1/auth")])
+
+    def web_callback(self, store, provider, name, session, query, headers):
+        forget = self.cookie(SIGNIN_COOKIE, "", 0, "/v1/auth")
+        store.remove_session(session["id"])
+        # The browser that comes back must be the one that left: a link made by someone else carries no cookie.
+        mine = self.cookies_of(headers).get(SIGNIN_COOKIE, "")
+        code = query.get("code", [""])[0]
+        if not code or not hmac.compare_digest(mine.encode(), session["token"].encode()):
+            return 302, Redirect("/board?signin=failed", [forget])
+        try:
+            identity = getattr(provider, "identity", None)
+            account = identity(code, self.redirect_uri(name))[0] if identity else provider.account(code, self.redirect_uri(name))
+        except SignInError as error:
+            print(f"flurry-boards: {name} web sign-in failed: {error}", flush=True)
+            return 302, Redirect("/board?signin=failed", [forget])
+        install = store.install_of_account(account)
+        if install is None:
+            return 302, Redirect("/board?signin=new", [forget])
+        store.purge_web_sessions(before=self.clock() - WEB_SESSION_SECONDS)
+        token = secrets.token_urlsafe(32)
+        store.add_web_session(hashlib.sha256(token.encode()).hexdigest(), install["id"], self.clock())
+        return 302, Redirect("/board?signin=done", [forget, self.cookie(WEB_COOKIE, token, WEB_SESSION_SECONDS)])
+
+    def web_caller(self, store, headers):
+        """The person signed in on the website, or None."""
+        token = self.cookies_of(headers).get(WEB_COOKIE, "")
+        if not token:
+            return None
+        key = hashlib.sha256(token.encode()).hexdigest()
+        found = store.web_session(key)
+        if found is None or self.clock() - found["created"] > WEB_SESSION_SECONDS:
+            return None
+        return store.install(found["install"])
+
+    def web(self, store, method, segments, query, headers):
+        caller = self.web_caller(store, headers)
+        if segments == ["me"] and method == "GET":
+            providers = [name for name in ("github", "google") if name in self.providers and self.public_url]
+            if caller is None:
+                return 200, {"signed_in": False, "providers": providers}
+            return 200, {"signed_in": True, "handle": caller["handle"], "boards": store.boards_of(caller["id"])}
+        if segments == ["signout"] and method == "POST":
+            token = self.cookies_of(headers).get(WEB_COOKIE, "")
+            if token:
+                store.remove_web_session(hashlib.sha256(token.encode()).hexdigest())
+            return 303, Redirect("/board", [self.cookie(WEB_COOKIE, "", 0)])
+        if len(segments) == 2 and segments[0] == "boards" and method == "GET":
+            if caller is None:
+                raise ApiError(401, "sign in to see this board")
+            return self.read_board(store, caller, segments[1], query, full=True)
+        raise ApiError(404, "no such endpoint")
+
+    def callback(self, store, name, query, headers=None):
         provider = self.provider(name)
         session = store.session(query.get("state", [""])[0])
+        if session is not None and session["status"] == "web" and session["provider"] == name:
+            if self.clock() - session["created"] > SESSION_SECONDS:
+                return 302, Redirect("/board?signin=failed", [self.cookie(SIGNIN_COOKIE, "", 0, "/v1/auth")])
+            return self.web_callback(store, provider, name, session, query, headers or {})
         if session is None or session["provider"] != name or self.clock() - session["created"] > SESSION_SECONDS:
             return 410, Page("This sign-in has expired", "<p>Start again from Flurry on your Mac.</p>")
         if session["status"] != "pending":
@@ -1446,6 +1579,7 @@ class Service:
         boards = [b["code"] for b in store.boards_of(caller["id"])]
         store.delete_days(caller["id"])
         store.remove_memberships(caller["id"])
+        store.purge_web_sessions(install_id=caller["id"])
         store.remove_install(caller["id"])
         for code in boards:
             self.drop_if_empty(store, code)
@@ -1630,7 +1764,7 @@ class Service:
             store.delete_days(caller["id"])
         return 200, {"left": board["code"], "days_deleted": days_deleted}
 
-    def view(self, store, caller, board, query):
+    def view(self, store, caller, board, query, full=False):
         # One period: `day=yyyy-mm-dd`, `month=yyyy-mm`, or `week=yyyy-Www|all` (this week when none is given).
         week = (query.get("day") or query.get("month") or query.get("week") or [current_week()])[0]
         mode = query.get("mode", ["all"])[0]
@@ -1639,15 +1773,15 @@ class Service:
             raise ApiError(400, "mode must be all or one of " + ", ".join(MODES))
         if metric not in METRICS:
             raise ApiError(400, "metric must be one of " + ", ".join(METRICS))
-        return board_view(store, caller, board, week, mode, metric)
+        return board_view(store, caller, board, week, mode, metric, full)
 
-    def read_board(self, store, caller, code, query):
+    def read_board(self, store, caller, code, query, full=False):
         board = self.board(store, code)
         if not store.is_member(board["code"], caller["id"]):
             raise ApiError(403, "only members may read a board")
         if store.role(board["code"], caller["id"]) == "pending":
             raise ApiError(403, "an admin of " + board["name"] + " has not let you in yet")
-        return 200, self.view(store, caller, board, query)
+        return 200, self.view(store, caller, board, query, full)
 
     # -- days
 
@@ -1737,6 +1871,8 @@ def make_handler(service, serve_page=True):
             if isinstance(payload, Redirect):
                 self.send_response(status)
                 self.send_header("Location", payload.url)
+                for cookie in payload.cookies:
+                    self.send_header("Set-Cookie", cookie)
                 self.send_header("Content-Length", "0")
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()

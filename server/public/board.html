@@ -31,7 +31,7 @@
 <section class="wrap board-top" aria-labelledby="board-h">
 <div class="row">
 <div>
-<p class="kicker">global board <span class="c">// <span id="weekFull" aria-live="polite"></span><span id="ranked"></span></span></p>
+<p class="kicker"><span id="boardName">global board</span> <span class="c">// <span id="weekFull" aria-live="polite"></span><span id="ranked"></span></span></p>
 <h1 id="board-h"><span id="boardTitle">This month's board. <i>Fun, not prizes.</i></span></h1>
 </div>
 <div class="tools">
@@ -40,6 +40,11 @@
 <div class="stepper" role="group" aria-label="Which one"><button type="button" id="prev" aria-label="Earlier week">‹</button><span id="weekNo" aria-live="polite">W</span><button type="button" id="next" aria-label="Later week" disabled>›</button></div>
 </div>
 </div>
+<div class="acct" id="acct">
+<div class="chips2 period" role="group" aria-label="Which board" id="boards"><button type="button" data-v="global" aria-pressed="true">global</button></div>
+<div class="who" id="who"></div>
+</div>
+<div id="acctNote" aria-live="polite"></div>
 <div class="bar">
 <div class="pills" role="tablist" aria-label="Rank by" id="metric"><button type="button" role="tab" class="pill" id="tab-speed" data-v="speed" aria-selected="true" aria-controls="results">Speed</button><button type="button" role="tab" class="pill" id="tab-accuracy" data-v="accuracy" aria-selected="false" aria-controls="results">Accuracy</button><button type="button" role="tab" class="pill" id="tab-consistency" data-v="consistency" aria-selected="false" aria-controls="results">Consistency</button></div>
 <div class="chips2" role="group" aria-label="Kind of typing" id="mode"><button type="button" data-v="all" aria-pressed="true">all typing</button><button type="button" data-v="prose" aria-pressed="false">prose</button><button type="button" data-v="coding" aria-pressed="false">coding</button><button type="button" data-v="terminal" aria-pressed="false">terminal</button><button type="button" data-v="prompting" aria-pressed="false">prompting</button><button type="button" data-v="chat" aria-pressed="false">chat</button><button type="button" data-v="browser" aria-pressed="false">browser</button><button type="button" data-v="other" aria-pressed="false">other</button></div>

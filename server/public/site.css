@@ -632,6 +632,23 @@ h1 i, h2 i, h3 i, .h1 i, .h2 i { font-weight: 500; }
 }
 
 /* ---------- the board's results: room kept for them, and the old ones dimmed while new ones load ---------- */
+.acct { margin-top: 32px; min-height: 44px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; }
+.acct + #acctNote + .bar { margin-top: 20px; }
+.acct .who { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; font-family: var(--mono); font-size: 13px; color: var(--mut); }
+.acct .who b { font-weight: 400; color: var(--fg); }
+.acct .who form { display: inline; }
+.acct .who button, .acct .who a.plain { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--fg); font: inherit; text-decoration: none; display: inline-flex; align-items: center; }
+.acct .who button:hover, .acct .who a.plain:hover { border-color: var(--ember-t); }
+.chips2.period button.locked { color: var(--com); }
+.chips2.period button.locked::after { content: " ·"; color: var(--ember-t); }
+.note-card { position: relative; margin-top: 16px; padding: 20px 56px 20px 22px; border: 1px solid var(--line); border-left: 3px solid var(--ember); border-radius: 12px; background: var(--cell); }
+.note-card h2 { font-size: 20px; line-height: 1.25; font-weight: 500; letter-spacing: -0.01em; }
+.note-card p { margin-top: 6px; max-width: 62ch; color: var(--body); font-size: 15px; }
+.note-card code { font-family: var(--mono); font-size: 13px; padding: 2px 6px; border-radius: 5px; background: var(--cap-bg); }
+.note-card .acts { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px; }
+.note-card .acts .btn { min-height: 40px; padding: 0 18px; font-size: 15px; }
+.note-card .x { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--mut); font-size: 18px; }
+.note-card .x:hover { color: var(--fg); background: var(--cap-bg); }
 #results { min-height: 440px; }
 #results > * { transition: opacity .15s ease; }
 #results.stale > * { opacity: .35; pointer-events: none; }

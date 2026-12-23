@@ -1052,6 +1052,111 @@ class SigningIn(BoardsTestCase):
         self.refused(bare.handle("POST", "/v1/auth/sessions", {}, b'{"provider":"github"}'), 503)
 
 
+class OnTheWebsite(SigningIn):
+    """Signing in on the website, to look at a board: a cookie, and nothing made."""
+
+    def web(self, method, path, cookies=None):
+        headers = {"Cookie": "; ".join(f"{k}={v}" for k, v in cookies.items())} if cookies else {}
+        return self.service.handle(method, path, headers, b"")
+
+    @staticmethod
+    def jar(redirect, into=None):
+        """The cookies a browser would hold after this answer."""
+        jar = dict(into or {})
+        for cookie in redirect.cookies:
+            name, _, value = cookie.split(";")[0].partition("=")
+            if "Max-Age=0;" in cookie:
+                jar.pop(name, None)
+            else:
+                jar[name] = value
+        return jar
+
+    def web_sign_in(self, account="7", provider="github"):
+        status, away = self.web("GET", f"/v1/auth/web/{provider}")
+        self.assertEqual(status, 302)
+        jar = self.jar(away)
+        state = away.url.split("state=")[1].split("&")[0]
+        status, back = self.web("GET", f"/v1/auth/callback/{provider}?code=for-{account}&state={state}", jar)
+        self.assertEqual(status, 302)
+        return back, self.jar(back, jar)
+
+    def test_someone_with_a_handle_signs_in_and_reads_their_organisation(self):
+        ada, bob = self.sign_in("ada", "7"), self.sign_in("bob", "8")
+        code = self.ok(ada.call("POST", "/v1/orgs", {"name": "Flam"}), 201)["code"]
+        self.assertEqual(self.ok(self.web("GET", "/v1/web/me")), {"signed_in": False, "providers": ["github", "google"]})
+        back, jar = self.web_sign_in("7")
+        self.assertEqual(back.url, "/board?signin=done")
+        self.assertEqual(set(jar), {"flurry_web"})
+        for cookie in back.cookies:
+            self.assertIn("HttpOnly; SameSite=Lax; Secure", cookie)
+        me = self.ok(self.web("GET", "/v1/web/me", jar))
+        self.assertEqual((me["signed_in"], me["handle"]), (True, "ada"))
+        self.assertIn({"code": code, "name": "Flam", "org": True, "role": "admin"}, me["boards"])
+        view = self.ok(self.web("GET", f"/v1/web/boards/{code}?month=2026-12", jar))
+        self.assertEqual((view["board"]["name"], view["you"]["handle"]), ("Flam", "ada"))
+        # Not a member, waiting to be let in, or not signed in: no ranking.
+        _, other = self.web_sign_in("8")
+        self.assertEqual(self.web("GET", f"/v1/web/boards/{code}", other)[0], 403)
+        self.ok(bob.call("POST", f"/v1/boards/{code}/join"))
+        self.assertEqual(self.web("GET", f"/v1/web/boards/{code}", other)[0], 403)
+        self.assertEqual(self.web("GET", f"/v1/web/boards/{code}")[0], 401)
+        self.assertEqual(self.web("GET", f"/v1/web/boards/{code}", {"flurry_web": "made-up"})[0], 401)
+        # The cookie reads; it does not act for the app.
+        self.assertEqual(self.web("GET", "/v1/me", jar)[0], 401)
+        self.assertEqual(self.web("POST", f"/v1/boards/{code}/join", jar)[0], 401)
+
+    def test_an_account_flurry_has_never_seen_is_sent_to_install_and_nothing_is_made(self):
+        before = self.rows("installs")
+        back, jar = self.web_sign_in("99")
+        self.assertEqual(back.url, "/board?signin=new")
+        self.assertEqual(jar, {})
+        self.assertEqual(self.rows("installs"), before)
+        self.assertFalse(self.ok(self.web("GET", "/v1/web/me", jar))["signed_in"])
+
+    def test_the_browser_that_comes_back_must_be_the_one_that_left(self):
+        self.sign_in("ada", "7")
+        _, away = self.web("GET", "/v1/auth/web/github")
+        state = away.url.split("state=")[1].split("&")[0]
+        # Someone else's browser, sent the link: no cookie, no sign-in.
+        status, back = self.web("GET", f"/v1/auth/callback/github?code=for-7&state={state}")
+        self.assertEqual((status, back.url), (302, "/board?signin=failed"))
+        self.assertFalse(any(c.startswith("flurry_web=") and "Max-Age=0" not in c for c in back.cookies))
+        # And the same sign-in cannot be tried again.
+        status, page = self.web("GET", f"/v1/auth/callback/github?code=for-7&state={state}", self.jar(away))
+        self.assertEqual(status, 410)
+        # Cancelled at the provider.
+        _, away = self.web("GET", "/v1/auth/web/github")
+        state = away.url.split("state=")[1].split("&")[0]
+        self.assertEqual(self.web("GET", f"/v1/auth/callback/github?state={state}", self.jar(away))[1].url, "/board?signin=failed")
+
+    def test_a_website_sign_in_cannot_be_finished_as_an_app_sign_in(self):
+        _, away = self.web("GET", "/v1/auth/web/github")
+        state = away.url.split("state=")[1].split("&")[0]
+        token = self.jar(away)["flurry_signin"]
+        self.assertEqual(self.ok(self.call("GET", f"/v1/auth/sessions/{state}", token=token)), {"status": "pending"})
+        status, _ = self.call("POST", f"/v1/auth/sessions/{state}/register", {"handle": "mallory"}, token=token)
+        self.assertNotEqual(status, 201)
+        self.assertEqual(self.rows("installs"), 0)
+
+    def test_signing_out_and_deleting_the_account_end_it(self):
+        ada = self.sign_in("ada", "7")
+        _, jar = self.web_sign_in("7")
+        _, second = self.web_sign_in("7")
+        status, back = self.web("POST", "/v1/web/signout", jar)
+        self.assertEqual((status, back.url), (303, "/board"))
+        self.assertEqual(self.jar(back, jar), {})
+        self.assertFalse(self.ok(self.web("GET", "/v1/web/me", jar))["signed_in"])
+        self.assertTrue(self.ok(self.web("GET", "/v1/web/me", second))["signed_in"])
+        self.ok(ada.call("DELETE", "/v1/me"))
+        self.assertFalse(self.ok(self.web("GET", "/v1/web/me", second))["signed_in"])
+
+    def test_the_cookie_runs_out(self):
+        self.sign_in("ada", "7")
+        _, jar = self.web_sign_in("7")
+        self.now += 31 * 24 * 3600
+        self.assertFalse(self.ok(self.web("GET", "/v1/web/me", jar))["signed_in"])
+
+
 class Providers(unittest.TestCase):
     def test_github_reads_only_the_account_number(self):
         asked = []
