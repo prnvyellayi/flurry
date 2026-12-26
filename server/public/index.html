@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flurry · A typing meter for the Mac menu bar</title>
-<meta name="description" content="Flurry measures how you type in every app on your Mac: speed, accuracy and rhythm. Optional leaderboards by day, week and month.">
+<meta name="description" content="Flurry measures how you type in every app on your Mac: speed, accuracy and rhythm. It counts your dictations too. Optional leaderboards by day, week and month, for the world and for your organisation.">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="/theme.js"></script>
@@ -34,7 +34,7 @@
 <div class="hero-text" id="about">
 <p class="kicker">a typing meter for the mac menu bar <span class="c">// macOS 14+</span></p>
 <h1 id="hero-h">How fast do you type <i>when it counts?</i></h1>
-<p class="lede">Typing tests measure a minute of copying. Flurry measures your real day: speed, accuracy and rhythm in every app you work in.</p>
+<p class="lede">Typing tests measure a minute of copying. Flurry measures your real day: speed, accuracy and rhythm in every app you work in, and how often you dictate instead.</p>
 <div class="cta"><a class="btn btn-ember btn-lg" href="/guide#install">Install Flurry</a><a class="btn btn-line btn-lg" href="/board">See this month's board</a></div>
 <div class="paste"><p>// paste into Terminal</p>
 <div class="cmdbox"><code id="cmd-box" tabindex="0"><span class="pr" aria-hidden="true">$</span> <span id="cmd">curl -fsSL https://flurry-boards.vercel.app/install.sh | sh</span></code><button type="button" class="copy" data-copy-from="cmd">copy</button><span class="sr" role="status" data-copy-status></span></div></div>
@@ -66,19 +66,19 @@
 <div class="sect-head">
 <div>
 <p class="eyebrow">// how it measures</p>
-<h2 id="how-h" class="h2">Your real day, <i>measured four ways.</i></h2>
+<h2 id="how-h" class="h2">Your real day, <i>measured five ways.</i></h2>
 </div>
 <p class="side">Click through to see what Flurry measures, what it shares, and what it never sees.</p>
 </div>
 <div class="tabs-box">
 <div class="tabs-nav">
 <p class="lab" id="rules-lab">// rules</p>
-<div role="tablist" aria-labelledby="rules-lab" aria-orientation="vertical" data-panels="swap"><button type="button" role="tab" id="tab-counts" class="tab" aria-selected="true" aria-controls="panel-counts"><i></i>counts</button><button type="button" role="tab" id="tab-modes" class="tab" aria-selected="false" aria-controls="panel-modes"><i></i>modes</button><button type="button" role="tab" id="tab-board" class="tab" aria-selected="false" aria-controls="panel-board"><i></i>board</button><button type="button" role="tab" id="tab-practice" class="tab" aria-selected="false" aria-controls="panel-practice"><i></i>practice</button></div>
+<div role="tablist" aria-labelledby="rules-lab" aria-orientation="vertical" data-panels="swap"><button type="button" role="tab" id="tab-counts" class="tab" aria-selected="true" aria-controls="panel-counts"><i></i>counts</button><button type="button" role="tab" id="tab-modes" class="tab" aria-selected="false" aria-controls="panel-modes"><i></i>modes</button><button type="button" role="tab" id="tab-board" class="tab" aria-selected="false" aria-controls="panel-board"><i></i>board</button><button type="button" role="tab" id="tab-practice" class="tab" aria-selected="false" aria-controls="panel-practice"><i></i>practice</button><button type="button" role="tab" id="tab-voice" class="tab" aria-selected="false" aria-controls="panel-voice"><i></i>voice</button></div>
 <p class="note">// each one is a rule</p>
 </div>
 <div class="tabs-main">
 <div role="tabpanel" id="panel-counts" aria-labelledby="tab-counts" tabindex="0">
-<div class="tabbar"><b>counts</b><span>01 / 04</span></div>
+<div class="tabbar"><b>counts</b><span>01 / 05</span></div>
 <div class="panel">
 <div class="txt"><h3>Every key, <i>counted and timed.</i></h3><p>Flurry counts how many keys, how fast and how often you corrected. Each word stays in memory only until it is checked, then it is overwritten. The part that watches the keyboard has no network code at all.</p></div>
 <div class="demo"><p class="tag">// you type a word</p>
@@ -90,7 +90,7 @@
 <div class="statusbar"><span>counts</span><span>measures keys, pairs, bursts, timings</span></div>
 </div>
 <div role="tabpanel" id="panel-modes" aria-labelledby="tab-modes" tabindex="0" hidden>
-<div class="tabbar"><b>modes</b><span>02 / 04</span></div>
+<div class="tabbar"><b>modes</b><span>02 / 05</span></div>
 <div class="panel">
 <div class="txt"><h3>Prose in words. <i>Code in lines.</i></h3><p>Writing an email and writing a function are different skills, so Flurry measures each app as a mode and reports each mode in its own unit.</p></div>
 <div class="demo"><p class="tag">// one day, per mode (example)</p><div class="mbar"><p><span>prose</span><span><span>92</span> <span>wpm</span></span></p><div class="track" aria-hidden="true"><i class="w84 hot"></i></div></div><div class="mbar"><p><span>chat</span><span><span>74</span> <span>wpm</span></span></p><div class="track" aria-hidden="true"><i class="w67 "></i></div></div><div class="mbar"><p><span>prompting</span><span><span>59</span> <span>wpm</span></span></p><div class="track" aria-hidden="true"><i class="w54 "></i></div></div><div class="mbar"><p><span>coding</span><span><span>9.2</span> <span>lines/min</span></span></p><div class="track" aria-hidden="true"><i class="w77 dim"></i></div></div><p class="plain">Words a minute for prose and chat. Lines a minute for code and the terminal.</p></div>
@@ -98,15 +98,15 @@
 <div class="statusbar"><span>modes</span><span>prose · coding · terminal · prompting · chat · browser · other</span></div>
 </div>
 <div role="tabpanel" id="panel-board" aria-labelledby="tab-board" tabindex="0" hidden>
-<div class="tabbar"><b>board</b><span>03 / 04</span></div>
+<div class="tabbar"><b>board</b><span>03 / 05</span></div>
 <div class="panel">
-<div class="txt"><h3>One line a day <i>puts you on the board.</i></h3><p>Nothing is sent until you sign in. Then one line a day per mode, under a handle name you pick. The server refuses a request that carries anything else.</p></div>
+<div class="txt"><h3>One line a day <i>puts you on the board.</i></h3><p>Nothing is sent until you sign in. Then one line a day per mode, under a handle name you pick. You rank on the global board and in your organisation. The server refuses a request that carries anything else.</p></div>
 <div class="demo"><div class="sentrefused"><div><p class="tag">// sent: one line a day, per mode</p><span class="s"><b>+</b> speed</span><span class="s"><b>+</b> accuracy</span><span class="s"><b>+</b> active minutes</span><span class="s"><b>+</b> word counts</span><span class="s"><b>+</b> burst speed, bursts</span><span class="s"><b>+</b> rhythm, goal met</span></div><div><p class="tag">// never sent</p><span class="r">− what you typed</span><span class="r">− keys and letter pairs</span><span class="r">− app names</span><span class="r">− hours of the day</span><span class="r">− your email or name</span></div></div><p class="cmdline">$ flurry board preview <span>prints the real thing</span></p></div>
 </div>
 <div class="statusbar"><span>board</span><span>hide your rank: flurry board hide on</span></div>
 </div>
 <div role="tabpanel" id="panel-practice" aria-labelledby="tab-practice" tabindex="0" hidden>
-<div class="tabbar"><b>practice</b><span>04 / 04</span></div>
+<div class="tabbar"><b>practice</b><span>04 / 05</span></div>
 <div class="panel">
 <div class="txt"><h3>Drill the pairs <i>that cost you time.</i></h3><p>Short drills in the terminal, built from the letter pairs that cost you the most time. Practice is not counted as real work.</p></div>
 <div class="demo"><pre class="term"><span class="pr">$</span> <span class="f">flurry practice li</span>
@@ -118,6 +118,14 @@
 </div>
 <div class="statusbar"><span>practice</span><span>flurry practice stats shows whether practice shows in real work</span></div>
 </div>
+<div role="tabpanel" id="panel-voice" aria-labelledby="tab-voice" tabindex="0" hidden>
+<div class="tabbar"><b>voice</b><span>05 / 05</span></div>
+<div class="panel">
+<div class="txt"><h3>Dictate, <i>and that counts too.</i></h3><p>When Wispr Flow, Willow or a similar app types for you, Flurry counts the dictation and how long you spoke. It learns this from the app recording and then pasting; it never listens.</p></div>
+<div class="demo"><div class="sentrefused"><div><p class="tag">// counted, per hour</p><span class="s"><b>+</b> how many dictations</span><span class="s"><b>+</b> seconds speaking</span></div><div><p class="tag">// never touched</p><span class="r">− the audio</span><span class="r">− the words</span><span class="r">− which app typed them</span></div></div><p class="cmdline">$ flurry today <span>Voice: 3 dictations, 41s speaking</span></p></div>
+</div>
+<div class="statusbar"><span>voice</span><span>needs macOS 14.2 or later</span></div>
+</div>
 </div>
 </div>
 </section>
@@ -127,7 +135,7 @@
 <div class="facts">
 <div class="fact"><h3>Counts and timings</h3><p>Flurry stores how many keys, how fast and how often you corrected. The letters themselves are dropped the moment they are counted, and the part that watches the keyboard has no network access.</p></div>
 <div class="fact"><h3>Sentences and code, apart</h3><p>Writing an email and writing a function are different skills. Flurry reports words per minute for prose and chat, and lines per minute for code and the terminal.</p></div>
-<div class="fact hot"><h3>On the board from setup</h3><p>Setup signs you in and puts you on the board. Only daily totals are sent, under a handle name you pick. The board lists your handle name and figure, and the Stats page may name you as an award winner. You can hide your rank, which keeps you off both, or delete everything you sent at any time. <a href="/privacy">The rules in full</a>.</p></div>
+<div class="fact hot"><h3>On the board from setup</h3><p>Setup signs you in, asks which organisation you type for, and puts you on the board: the global one and your organisation's. Only daily totals are sent, under a handle name you pick. The board lists your handle name and figure, and the Stats page may name you as an award winner. You can hide your rank, which keeps you off both, or delete everything you sent at any time. <a href="/privacy">The rules in full</a>.</p></div>
 </div>
 </section>
 
@@ -135,19 +143,19 @@
 <p class="eyebrow">// commands</p>
 <h2 id="cmd-h" class="h2">Set up once. <i>Then it's one word.</i></h2>
 <p class="cmds-note">Every command takes <code>--json</code>. Here are eight of them. <a class="ember-link" href="/guide">All of them in the guide →</a></p>
-<ul class="cmd-grid"><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gb h18"></i><i class="gb h30"></i><i class="gb h44 on"></i><i class="gb h26"></i><i class="gb h12"></i></div><h3>flurry today</h3><p>Net wpm, accuracy and active time, split by mode.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gb h10"></i><i class="gb h22"></i><i class="gb h16"></i><i class="gb h40"></i><i class="gb h30"></i><i class="gb h6"></i><i class="gb h48 on"></i></div><h3>flurry week</h3><p>Seven days, peak hours and the costliest letter pairs.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gc on"></i><i class="gc on"></i><i class="gc"></i></div><h3>flurry practice</h3><p>Short terminal drills for the letter pairs that cost you the most time.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gc"></i><i class="gc"></i><i class="gc"></i><i class="gc"></i><i class="gc on"></i></div><h3>flurry coach</h3><p>Shortcuts that would replace long runs of arrow keys and deletes in code.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gw"></i></div><h3>flurry card</h3><p>Last week's totals as a PNG to share.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gb h48 on"></i><i class="gb h34"></i><i class="gb h22"></i></div><h3>flurry board</h3><p>Your rankings on every board you joined.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gp"></i><i class="gp"></i></div><h3>flurry pause 1h</h3><p>Stop measuring for a while. flurry resume starts again.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gc"></i><i class="gc"></i><i class="gc"></i></div><h3>flurry store</h3><p>See exactly what is stored, and delete all of it.</p></li></ul>
+<ul class="cmd-grid"><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gb h18"></i><i class="gb h30"></i><i class="gb h44 on"></i><i class="gb h26"></i><i class="gb h12"></i></div><h3>flurry today</h3><p>Net wpm, accuracy, active time and dictations, split by mode.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gb h10"></i><i class="gb h22"></i><i class="gb h16"></i><i class="gb h40"></i><i class="gb h30"></i><i class="gb h6"></i><i class="gb h48 on"></i></div><h3>flurry week</h3><p>Seven days, peak hours and the costliest letter pairs.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gc on"></i><i class="gc on"></i><i class="gc"></i></div><h3>flurry practice</h3><p>Short terminal drills for the letter pairs that cost you the most time.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gc"></i><i class="gc"></i><i class="gc"></i><i class="gc"></i><i class="gc on"></i></div><h3>flurry coach</h3><p>Shortcuts that would replace long runs of arrow keys and deletes in code.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gw"></i></div><h3>flurry card</h3><p>Last week's totals as a PNG to share.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gb h48 on"></i><i class="gb h34"></i><i class="gb h22"></i></div><h3>flurry board</h3><p>Your rank on the global board and in your organisation.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gp"></i><i class="gp"></i></div><h3>flurry pause 1h</h3><p>Stop measuring for a while. flurry resume starts again.</p></li><li class="cmd-card"><div class="glyph" aria-hidden="true"><i class="gc"></i><i class="gc"></i><i class="gc"></i></div><h3>flurry store</h3><p>See exactly what is stored, and delete all of it.</p></li></ul>
 </section>
 
 <section class="wrap section" id="join" aria-labelledby="join-h">
 <div class="join-card">
 <div class="intro">
 <h2 id="join-h" class="h2 m">Get on <i>the board</i></h2>
-<p>Three steps, about two minutes. Flurry learns your account number at GitHub or Google and shows that account's profile picture beside your handle name. No email, no name.</p>
+<p>Three steps, about two minutes. Flurry learns your account number at GitHub or Google and shows that account's profile picture beside your handle name. No email, no name. Already on it? <a class="ember-link" href="/board">Sign in on the Board page</a> to see your organisation's board.</p>
 </div>
 <ol class="join-steps">
 <li><span class="eyebrow s">// 1</span><h3>Install Flurry</h3><p>Run the install command above and switch on Input Monitoring when macOS asks.</p></li>
 <li><span class="eyebrow s">// 2</span><h3>Sign in</h3><p>Setup asks you to sign in with GitHub or Google. It learns your account number and your profile picture, which the board shows; <code>flurry board picture off</code> removes it.</p></li>
-<li><span class="eyebrow s">// 3</span><h3>Pick a handle name</h3><p>That is the only name the board and the Stats page show. Only totals your Mac has counted are ever sent. Hide your rank or delete it all at any time: <code>flurry board hide on</code>, <code>flurry board delete-me</code>.</p></li>
+<li><span class="eyebrow s">// 3</span><h3>Pick a handle name and your organisation</h3><p>The handle name is the only name the board and the Stats page show. Then choose your organisation, or start one; an admin there lets you in. Only totals your Mac has counted are ever sent. Hide your rank or delete it all at any time: <code>flurry board hide on</code>, <code>flurry board delete-me</code>.</p></li>
 </ol>
 </div>
 </section>

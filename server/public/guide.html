@@ -45,10 +45,10 @@
 <h2 class="h2 m" id="setup">Setup in <i>three steps, once.</i></h2>
 <ol class="steps3">
 <li><span class="keyn on" aria-hidden="true">1</span><h3>Accept the rules</h3><p>Flurry counts keys and timings and never what you type.</p><a class="arrow-link" href="/privacy">The rules in full →</a></li>
-<li><span class="keyn" aria-hidden="true">2</span><h3>Sign in to join the board</h3><p>Pick GitHub or Google, then a handle name. Only daily totals are sent.</p><a class="arrow-link" href="/privacy#sent">What's sent →</a></li>
+<li><span class="keyn" aria-hidden="true">2</span><h3>Sign in to join the board</h3><p>Pick GitHub or Google, a handle name, then your organisation. Only daily totals are sent.</p><a class="arrow-link" href="/privacy#sent">What's sent →</a></li>
 <li><span class="keyn" aria-hidden="true">3</span><h3>Turn on Input Monitoring</h3><p>System Settings opens. Turn on Flurry in the list.</p><a class="arrow-link" href="/help/permission">Step by step →</a></li>
 </ol>
-<p class="after">Setup then starts Flurry at login and puts the <code>flurry</code> command on your PATH. To repair a broken install, run <code>flurry setup</code> again.</p>
+<p class="after">Setup then asks macOS to allow notifications, starts Flurry at login, puts the <code>flurry</code> command on your PATH, and ends with a minute of typing that puts you on today's board. To repair a broken install, run <code>flurry setup</code> again.</p>
 </section>
 
 <section class="wrap block" aria-labelledby="keys">
@@ -60,6 +60,9 @@
 <li><span aria-hidden="true">—</span><span><code>--full</code> on <code>flurry today</code> and <code>flurry week</code> shows every figure, not the short view.</span></li>
 <li><span aria-hidden="true">—</span><span>Every command accepts <code>--json</code>. Add <code>--yes</code> to skip confirmation prompts.</span></li>
 <li><span aria-hidden="true">—</span><span><code>flurry help all</code> lists every command; <code>flurry help</code> shows the short list.</span></li>
+<li><span aria-hidden="true">—</span><span>Dictation counts too. When Wispr Flow, Willow or a similar app types for you, <code>flurry today</code> shows a Voice line: how many dictations and how long you spoke.</span></li>
+<li><span aria-hidden="true">—</span><span>Three notifications, for anyone signed in: your place each morning, a nudge after an hour away from the keyboard, and what changed after an update. Clicking the first two opens the board.</span></li>
+<li><span aria-hidden="true">—</span><span>Sign in on the <a href="/board">Board page</a> to see your organisation's board in the browser.</span></li>
 </ul>
 </div>
 <div class="shortcuts">
@@ -73,12 +76,12 @@
 <p class="eyebrow s">// reference</p>
 <h2 class="h2 m" id="ref-h">Every command, <i>in one place.</i></h2>
 <div class="ref">
-<nav class="ref-nav" aria-label="Command groups"><a href="#g-look"><span>Look</span><span>09</span></a><a href="#g-control"><span>Control</span><span>09</span></a><a href="#g-board"><span>Board</span><span>11</span></a><a href="#g-editor"><span>Editor</span><span>02</span></a><a href="#g-data"><span>Data</span><span>05</span></a><a href="#g-housekeeping"><span>Housekeeping</span><span>05</span></a><p class="note">// every command<br>// takes --json</p></nav>
+<nav class="ref-nav" aria-label="Command groups"><a href="#g-look"><span>Look</span><span>09</span></a><a href="#g-control"><span>Control</span><span>09</span></a><a href="#g-board"><span>Board</span><span>19</span></a><a href="#g-editor"><span>Editor</span><span>02</span></a><a href="#g-data"><span>Data</span><span>05</span></a><a href="#g-housekeeping"><span>Housekeeping</span><span>05</span></a><p class="note">// every command<br>// takes --json</p></nav>
 <div>
 <section class="ref-group" id="g-look" aria-labelledby="g-look-h">
 <header><h3 id="g-look-h">Look</h3><span>01 / 06</span></header>
 <dl class="cmds">
-<div><dt><code>flurry today<span class="args"></span></code></dt><dd>Today's net WPM, accuracy, active time, session and blind time, split by mode.</dd></div>
+<div><dt><code>flurry today<span class="args"></span></code></dt><dd>Today's net WPM, accuracy, active time, dictations, session and blind time, split by mode.</dd></div>
 <div><dt><code>flurry week<span class="args"></span></code></dt><dd>7-day summary with peak hours and the costliest letter pairs.</dd></div>
 <div><dt><code>flurry report<span class="args"></span></code></dt><dd>Last complete week against the one before, with one tip.</dd></div>
 <div><dt><code>flurry report<span class="args"> notify [on|off]</span></code></dt><dd>Post that report as a notification once a week, from Monday 09:00.</dd></div>
@@ -106,7 +109,12 @@
 <section class="ref-group" id="g-board" aria-labelledby="g-board-h">
 <header><h3 id="g-board-h">Board</h3><span>03 / 06</span></header>
 <dl class="cmds">
-<div><dt><code>flurry board<span class="args"></span></code></dt><dd>With no argument, show your rankings.</dd></div>
+<div><dt><code>flurry board<span class="args"></span></code></dt><dd>With no argument, show your rankings: the global board and your organisation's.</dd></div>
+<div><dt><code>flurry board org<span class="args"></span></code></dt><dd>Pick the organisation you type for, or start one. You are in one at a time, and an admin there lets you in. <code>org list</code> shows them all, <code>org create name</code> starts one with you as its admin, <code>org leave</code> takes you out.</dd></div>
+<div><dt><code>flurry board org members<span class="args"></span></code></dt><dd>For admins: who is waiting to join, who the admins are, and every member.</dd></div>
+<div><dt><code>flurry board org allow<span class="args"> handle… | --all</span></code></dt><dd>For admins: let in the people named, or everyone waiting.</dd></div>
+<div><dt><code>flurry board org remove<span class="args"> handle…</span></code></dt><dd>For admins: take someone out of the organisation.</dd></div>
+<div><dt><code>flurry board org admin<span class="args"> handle…</span></code></dt><dd>For admins: make a member an admin. <code>org unadmin</code> takes that back; an organisation always keeps one.</dd></div>
 <div><dt><code>flurry board signin<span class="args"> [github|google]</span></code></dt><dd>Sign in through your browser; a new account then picks a handle name.</dd></div>
 <div><dt><code>flurry board register<span class="args"> handle</span></code></dt><dd>Take a handle name on a board server.</dd></div>
 <div><dt><code>flurry board create<span class="args"> name</span></code></dt><dd>Create a board for friends.</dd></div>
@@ -116,7 +124,8 @@
 <div><dt><code>flurry board push<span class="args"></span></code></dt><dd>Send your daily totals now (the last few days).</dd></div>
 <div><dt><code>flurry board hide<span class="args"> on|off</span></code></dt><dd>Hide your rank, or show it again.</dd></div>
 <div><dt><code>flurry board picture<span class="args"> on|off</span></code></dt><dd>Show your GitHub or Google profile picture beside your handle name on the board, or take it off.</dd></div>
-<div><dt><code>flurry board notify<span class="args"> on|off</span></code></dt><dd>A notification each morning from 09:00 with your place on the board. On for anyone signed in; macOS asks once whether Flurry may notify you.</dd></div>
+<div><dt><code>flurry board notify<span class="args"> on|off</span></code></dt><dd>A notification each morning from 09:00 with your place on the global board and in your organisation. On for anyone signed in; macOS asks once whether Flurry may notify you.</dd></div>
+<div><dt><code>flurry board nudge<span class="args"> on|off</span></code></dt><dd>A notification after an hour without typing, between 09:00 and 21:00, once for each quiet spell. On for anyone signed in.</dd></div>
 <div><dt><code>flurry board delete-me<span class="args"></span></code></dt><dd>Remove everything you sent from the server.</dd></div>
 <div><dt><code>flurry board server<span class="args"> url</span></code></dt><dd>Choose the board server.</dd></div>
 </dl>
