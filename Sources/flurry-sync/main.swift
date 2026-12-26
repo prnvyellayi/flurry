@@ -92,7 +92,7 @@ func daysToSend() throws -> [BoardDay] {
     let range = DayRange.last(Boards.pushDays)
     return Boards.days(
         totals: try store.totalsByDayAndMode(in: range), bursts: try store.bursts(in: range),
-        goal: settings.dailyGoal, rules: settings.rules
+        goal: settings.dailyGoal, rules: settings.rules, voice: try store.voiceByDay(in: range)
     )
 }
 
@@ -454,6 +454,13 @@ func ranks() throws {
                     }
                     views.append(view)
                 }
+            }
+            // The voice ranking has no modes: one view a period.
+            let answer = try client.send("GET", "/v1/boards/\(code)?week=\(period)&mode=all&metric=\(Boards.voiceMetric)")
+            if let view = try? decoder.decode(BoardsCache.View.self, from: JSONSerialization.data(withJSONObject: answer)) {
+                views.append(view)
+            } else {
+                warn("The voice ranking of \(code) could not be read; `flurry board voice` leaves it out.")
             }
         }
         boards.append(BoardsCache.Board(code: code, name: entry["name"] as? String ?? code, views: views, org: entry["org"] as? Bool, role: entry["role"] as? String, waiting: entry["pending"] as? Int))

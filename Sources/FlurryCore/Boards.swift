@@ -87,6 +87,8 @@ public enum Boards {
     /// which a person chose, never leaves the Mac.
     public static let modes = Mode.builtIn.map(\.id)
     public static let metrics = ["speed", "accuracy", "consistency"]
+    /// The fourth ranking, apart from the three above: minutes spent dictating. It has no modes.
+    public static let voiceMetric = "voice"
     /// Active minutes needed in a week to be ranked.
     public static let minimumActiveMinutes = 1
     /// The same, in words: "1 active minute", "5 active minutes".
@@ -184,7 +186,8 @@ public enum Boards {
     /// One day per day with typing in `totals`, oldest first, holding only what the service is
     /// allowed to keep. `bursts` are the bursts of the same days. A custom mode counts as `other`.
     public static func days(
-        totals: [(day: String, modeID: String, totals: Totals)], bursts: [BurstRecord], goal: DailyGoal?, rules: ModeRules
+        totals: [(day: String, modeID: String, totals: Totals)], bursts: [BurstRecord], goal: DailyGoal?, rules: ModeRules,
+        voice: [String: VoiceTotals] = [:]
     ) -> [BoardDay] {
         func sharedMode(_ id: String) -> String { modes.contains(id) ? id : Mode.other.id }
 
@@ -200,7 +203,9 @@ public enum Boards {
             burstsByDay[burst.day, default: [:]][sharedMode(burst.modeID), default: []].append(burst)
         }
 
-        return totalsByDay.keys.sorted().compactMap { day in
+        let spoken = voice.filter { $0.value.dictations > 0 }
+        // A day with dictations and no typing is still a day to send.
+        return Set(totalsByDay.keys).union(spoken.keys).sorted().compactMap { day in
             var figures: [String: BoardDay.ModeFigures] = [:]
             for (mode, t) in totalsByDay[day] ?? [:] where t.chars > 0 {
                 // The same bursts the median is taken over, so the count is its weight.
@@ -212,9 +217,9 @@ public enum Boards {
                     medianBurstWPM: Insights.medianBurstNetWPM(counted), burstCount: counted.count, rhythm: t.rhythmCV
                 )
             }
-            guard !figures.isEmpty else { return nil }
+            guard !figures.isEmpty || spoken[day] != nil else { return nil }
             let goalMet = goal.map { $0.progress(goalInput[day] ?? []) >= $0.target } ?? false
-            return BoardDay(day: day, modes: figures, goalMet: goalMet)
+            return BoardDay(day: day, modes: figures, goalMet: goalMet, voice: spoken[day])
         }
     }
 }
@@ -250,11 +255,14 @@ public struct BoardDay: Equatable, Sendable {
     /// Keyed by one of `Boards.modes`.
     public var modes: [String: ModeFigures]
     public var goalMet: Bool
+    /// The day's dictations: how many, and the seconds spent speaking. Nil on a day with none.
+    public var voice: VoiceTotals?
 
-    public init(day: String, modes: [String: ModeFigures], goalMet: Bool) {
+    public init(day: String, modes: [String: ModeFigures], goalMet: Bool, voice: VoiceTotals? = nil) {
         self.day = day
         self.modes = modes
         self.goalMet = goalMet
+        self.voice = voice
     }
 
     public var path: String { "/v1/days/\(day)" }
@@ -279,7 +287,11 @@ public struct BoardDay: Equatable, Sendable {
                 "rhythm": Self.rounded(m.rhythm, 3),
             ] as [String: Any]
         }
-        return ["modes": modesObject, "goal_met": goalMet]
+        var object: [String: Any] = ["modes": modesObject, "goal_met": goalMet]
+        if let voice, voice.dictations > 0 {
+            object["voice"] = ["dictations": min(voice.dictations, 5000), "seconds": Self.rounded(min(max(voice.seconds, 0), 16 * 3600), 1)] as [String: Any]
+        }
+        return object
     }
 
     /// The exact bytes sent as the request body. Keys are sorted, so the same day always gives
@@ -298,16 +310,19 @@ public struct BoardsCache: Codable, Equatable, Sendable {
         public var handle: String
         public var value: Double
         public var activeMinutes: Double
+        /// On the voice board, how many dictations the minutes come from.
+        public var dictations: Int?
 
-        public init(rank: Int, handle: String, value: Double, activeMinutes: Double) {
+        public init(rank: Int, handle: String, value: Double, activeMinutes: Double, dictations: Int? = nil) {
             self.rank = rank
             self.handle = handle
             self.value = value
             self.activeMinutes = activeMinutes
+            self.dictations = dictations
         }
 
         enum CodingKeys: String, CodingKey {
-            case rank, handle, value
+            case rank, handle, value, dictations
             case activeMinutes = "active_minutes"
         }
     }
@@ -447,7 +462,7 @@ public struct BoardsCache: Codable, Equatable, Sendable {
             board.role = board.role.flatMap { ["member", "admin", "pending"].contains($0) ? $0 : nil }
             board.waiting = board.waiting.map { min(max($0, 0), 100_000) }
             board.views = board.views.filter {
-                ($0.mode == "all" || Boards.modes.contains($0.mode)) && Boards.metrics.contains($0.metric)
+                ($0.mode == "all" || Boards.modes.contains($0.mode)) && (Boards.metrics.contains($0.metric) || ($0.metric == Boards.voiceMetric && $0.mode == "all"))
             }.map { view in
                 var view = view
                 view.week = Self.printable(view.week, limit: 8)

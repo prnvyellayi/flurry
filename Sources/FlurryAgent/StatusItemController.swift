@@ -216,6 +216,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
                 .sorted { $0.totals.activeSeconds > $1.totals.activeSeconds }
             snapshot.byHour = try store.totalsByHour(in: range)
             snapshot.blindSeconds = try store.blindSeconds(in: range)
+            snapshot.voice = try store.voiceTotals(in: range)
             snapshot.goal = try store.goalStatus(settings: capture.settings)
         } catch {
             snapshot.notes = ["Could not read today's numbers: \(error)"]

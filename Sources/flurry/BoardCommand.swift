@@ -10,7 +10,9 @@ func boardCommand() throws -> Int32 {
     if subcommand == "notify" { return try boardNotifyCommand() }
     if subcommand == "nudge" { return try boardNudgeCommand() }
     if subcommand == "org" { return boardOrgCommand() }
-    let known = ["notify", "nudge", "org", "ranks", "signin", "handle", "server", "register", "create", "join", "leave", "preview", "push", "hide", "picture", "delete-me"]
+    // The voice board: who dictated most this week, on every board you are on.
+    if subcommand == "voice", !json { return try boardRanksStyled(metric: Boards.voiceMetric) }
+    let known = ["notify", "nudge", "org", "voice", "ranks", "signin", "handle", "server", "register", "create", "join", "leave", "preview", "push", "hide", "picture", "delete-me"]
     guard known.contains(subcommand) else {
         throw CLIError(message: "Unknown board command \"\(subcommand)\". Use one of: \(known.joined(separator: ", ")).", code: 2)
     }
@@ -317,7 +319,7 @@ private func boardNudgeCommand() throws -> Int32 {
 
 /// `flurry board` on a terminal: `flurry-sync ranks` fetches and saves the rankings, and they are
 /// drawn from what it saved.
-private func boardRanksStyled() throws -> Int32 {
+private func boardRanksStyled(metric: String = "speed") throws -> Int32 {
     let files = BoardsFiles()
     guard let credentials = try? files.loadCredentials(), credentials.isRegistered else {
         throw CLIError(message: "Not signed in yet.", fix: "flurry board signin")
@@ -330,7 +332,8 @@ private func boardRanksStyled() throws -> Int32 {
         throw CLIError(message: "The rankings were fetched but could not be read back from boards.json.")
     }
     let onGlobal = cache.boards.contains { $0.code == Boards.globalBoard }
-    Term.printLines(BoardScreen.lines(Term.screenStyle, cache: cache, serverLink: onGlobal ? Term.style.link("/board?you=" + (credentials.handle ?? ""), base: credentials.server) : nil))
+    Term.printLines(BoardScreen.lines(Term.screenStyle, cache: cache, metric: metric, serverLink: onGlobal ? Term.style.link("/board?you=" + (credentials.handle ?? ""), base: credentials.server) : nil))
+    if metric == "speed" { print(Term.hint("`flurry board voice` ranks dictation: minutes spoken this week.")) }
     return 0
 }
 

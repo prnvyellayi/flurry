@@ -291,7 +291,7 @@ final class ScreenTests: XCTestCase {
 
     func testThePlainHelpTextHasNotMoved() {
         let digest = SHA256.hash(data: Data(PlainHelp.text.utf8)).map { String(format: "%02x", $0) }.joined()
-        XCTAssertEqual(digest, "7b18a5e87af800e954a0e4d29d7da61cb54c906d7dcdf6eb5284fc0018bb31c4")
+        XCTAssertEqual(digest, "235e82d92507a11adbcec0e32444724f132715f4b844dffe2ea725104e66e1e0")
     }
 
     func testPlainStyleDrawsNoMarksOrColour() {
@@ -386,6 +386,22 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(raw[0].contains("\u{1B}[1m") && raw[0].contains("\u{1B}[31m"))
         XCTAssertEqual(plain(ErrorScreen.lines(color, message: "Bad duration", example: "flurry pause 1h")), ["  ✗ Bad duration", "  Try   flurry pause 1h"])
         XCTAssertEqual(plain(ErrorScreen.lines(color, message: "Something broke")), ["  ✗ Something broke"])
+    }
+
+    func testTheVoiceBoardShowsMinutesAndDictationsAndNoWaitingList() {
+        let you = BoardsCache.You(handle: "mira", value: nil, activeMinutes: 12, hidden: false, ranked: false, rank: nil, reason: "no dictations in the period")
+        let view = BoardsCache.View(week: "2026-W52", mode: "all", metric: "voice", rows: [
+            .init(rank: 1, handle: "okafor", value: 8.7, activeMinutes: 0, dictations: 22),
+            .init(rank: 2, handle: "jun", value: 0.2, activeMinutes: 40, dictations: 1),
+        ], you: you, waiting: [.init(handle: "renko", activeMinutes: 0.4)])
+        let cache = BoardsCache(fetchedAt: Date(), handle: "mira", hidden: false, week: "2026-W52",
+                                boards: [.init(code: "global", name: "Global", views: [view])])
+        let lines = plain(BoardScreen.lines(color, cache: cache, metric: "voice", serverLink: nil))
+        XCTAssertTrue(lines.contains("  Global  this week · voice"), lines.joined(separator: "\n"))
+        XCTAssertTrue(lines.contains { $0.contains("okafor") && $0.contains("8.7 min") && $0.contains("22 dictations") }, lines.joined(separator: "\n"))
+        XCTAssertTrue(lines.contains { $0.contains("jun") && $0.contains("1 dictation") && !$0.contains("1 dictations") })
+        XCTAssertFalse(lines.contains { $0.contains("renko") || $0.contains("Not ranked yet") })
+        XCTAssertTrue(lines.contains { $0.contains("No dictations from you this week yet") })
     }
 
     func testBoardRowsAreStyledByRankAndMarkYou() {

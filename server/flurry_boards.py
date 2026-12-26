@@ -46,7 +46,11 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 NOTICE = "Boards are for fun, not prizes."
 MODES = ("prose", "coding", "terminal", "chat", "prompting", "browser", "other")
-METRICS = ("speed", "accuracy", "consistency")
+METRICS = ("speed", "accuracy", "consistency", "voice")
+# Dictation, as a day reports it: how many times a dictation app typed for the person, and the
+# seconds its microphone was on for them. Ranked by minutes spoken; it has no modes.
+VOICE_KEYS = {"dictations", "seconds"}
+MAX_VOICE_DICTATIONS, MAX_VOICE_SECONDS = 5000, 16 * 3600
 GLOBAL_BOARD = "global"
 
 MAX_BODY_BYTES = 8 * 1024
@@ -146,6 +150,10 @@ class SqliteStore:
         # Nor, before organisations, the mark that makes a board one.
         if "org_key" not in {row["name"] for row in db.execute("PRAGMA table_info(boards)")}:
             db.execute("ALTER TABLE boards ADD COLUMN org_key TEXT")
+        # Nor, before dictation was counted, a day's dictations.
+        if "voice_n" not in {row["name"] for row in db.execute("PRAGMA table_info(days)")}:
+            db.execute("ALTER TABLE days ADD COLUMN voice_n INTEGER NOT NULL DEFAULT 0")
+            db.execute("ALTER TABLE days ADD COLUMN voice_s REAL NOT NULL DEFAULT 0")
         # A membership's role: NULL for an ordinary member, `admin`, or `pending` while an admin has not let the person in.
         if "role" not in {row["name"] for row in db.execute("PRAGMA table_info(memberships)")}:
             db.execute("ALTER TABLE memberships ADD COLUMN role TEXT")
@@ -343,9 +351,10 @@ class SqliteStore:
             where += " AND day BETWEEN ? AND ?"
             values += [first_day, last_day]
         days = {}
-        for r in self.db.execute(f"SELECT install, day, goal_met, unranked FROM days WHERE {where}", values):
+        for r in self.db.execute(f"SELECT install, day, goal_met, unranked, voice_n, voice_s FROM days WHERE {where}", values):
             days[(r["install"], r["day"])] = {
                 "day": r["day"], "goal_met": bool(r["goal_met"]), "unranked": bool(r["unranked"]), "modes": {},
+                "voice": {"dictations": r["voice_n"], "seconds": r["voice_s"]},
             }
         for r in self.db.execute(f"SELECT * FROM day_modes WHERE {where}", values):
             day = days.get((r["install"], r["day"]))
@@ -356,11 +365,12 @@ class SqliteStore:
             by_install.setdefault(install_id, []).append(day)
         return by_install
 
-    def put_day(self, install_id, day, goal_met, reason, modes):
+    def put_day(self, install_id, day, goal_met, reason, modes, voice=None):
         self.db.execute("DELETE FROM day_modes WHERE install = ? AND day = ?", (install_id, day))
+        voice = voice or {"dictations": 0, "seconds": 0}
         self.db.execute(
-            "INSERT OR REPLACE INTO days(install, day, goal_met, unranked, reason) VALUES(?,?,?,?,?)",
-            (install_id, day, int(goal_met), int(reason is not None), reason),
+            "INSERT OR REPLACE INTO days(install, day, goal_met, unranked, reason, voice_n, voice_s) VALUES(?,?,?,?,?,?,?)",
+            (install_id, day, int(goal_met), int(reason is not None), reason, voice["dictations"], voice["seconds"]),
         )
         for mode, m in modes.items():
             self.db.execute(
@@ -582,15 +592,16 @@ class MongoStore:
         by_install = {}
         for d in self.days.find(query):
             by_install.setdefault(d["install"], []).append(
-                {"day": d["day"], "goal_met": bool(d["goal_met"]), "unranked": bool(d["unranked"]), "modes": d["modes"]}
+                {"day": d["day"], "goal_met": bool(d["goal_met"]), "unranked": bool(d["unranked"]), "modes": d["modes"],
+                 "voice": d.get("voice") or {"dictations": 0, "seconds": 0}}
             )
         return by_install
 
-    def put_day(self, install_id, day, goal_met, reason, modes):
+    def put_day(self, install_id, day, goal_met, reason, modes, voice=None):
         self.days.replace_one(
             {"install": install_id, "day": day},
             {"install": install_id, "day": day, "goal_met": bool(goal_met), "unranked": reason is not None,
-             "reason": reason, "modes": modes},
+             "reason": reason, "modes": modes, "voice": voice or {"dictations": 0, "seconds": 0}},
             upsert=True,
         )
 
@@ -811,10 +822,20 @@ def count(entry, key):
 
 
 def validate_day(body):
-    """Checks a day's body and returns (modes, goal_met). Anything unexpected is refused, so a
-    client cannot store fields the service never agreed to hold."""
-    if not isinstance(body, dict) or set(body) != {"modes", "goal_met"}:
-        raise ApiError(400, "body must have exactly the keys modes and goal_met")
+    """Checks a day's body and returns (modes, goal_met, voice). Anything unexpected is refused, so
+    a client cannot store fields the service never agreed to hold. `voice` is optional: a copy of
+    Flurry from before dictation was counted does not send it."""
+    if not isinstance(body, dict) or set(body) - {"voice"} != {"modes", "goal_met"}:
+        raise ApiError(400, "body must have exactly the keys modes and goal_met, and may have voice")
+    voice = None
+    if "voice" in body:
+        entry = body["voice"]
+        if not isinstance(entry, dict) or set(entry) != VOICE_KEYS:
+            raise ApiError(400, "voice must have exactly the keys dictations and seconds")
+        dictations = count(entry, "dictations")
+        if dictations > MAX_VOICE_DICTATIONS:
+            raise ApiError(400, f"dictations must be {MAX_VOICE_DICTATIONS} or fewer")
+        voice = {"dictations": dictations, "seconds": number(entry, "seconds", 0, MAX_VOICE_SECONDS)}
     if not isinstance(body["goal_met"], bool):
         raise ApiError(400, "goal_met must be true or false")
     if not isinstance(body["modes"], dict):
@@ -834,7 +855,7 @@ def validate_day(body):
             "burst_count": count(entry, "burst_count"),
             "rhythm": number(entry, "rhythm", 0, 1000, optional=True),
         }
-    return modes, body["goal_met"]
+    return modes, body["goal_met"], voice
 
 
 def plausibility(modes):
@@ -942,6 +963,14 @@ def standing(days, mode, metric):
     unranked_days = len(days) - len(ranked)
     mode_rows = [m for d in ranked for name, m in d["modes"].items() if mode == "all" or name == mode]
     active = round(sum(r["active_minutes"] for r in mode_rows), 1)
+    if metric == "voice":
+        # Minutes spent dictating, over every day sent: it does not depend on how the typing looked,
+        # and someone who only dictates has no active typing minutes at all.
+        dictations = sum(d.get("voice", {}).get("dictations", 0) for d in days)
+        minutes = round(sum(d.get("voice", {}).get("seconds", 0) for d in days) / 60, 1)
+        reason = None if dictations > 0 else "no dictations in the period"
+        return {"value": minutes if dictations > 0 else None, "active_minutes": active, "unranked_days": unranked_days,
+                "reason": reason, "dictations": dictations}
     goal_days = sum(1 for d in ranked if d["goal_met"])
     value = figure(metric, mode_rows, goal_days)
 
@@ -986,7 +1015,12 @@ def period_detail(member_days, first_day, last_day, mode):
         if active > 0 and 0 <= offset < length:
             typed[offset] = True
     mode_rows = [m for d in ranked for name, m in d["modes"].items() if mode == "all" or name == mode]
-    return {"days": typed, "speed": figure("speed", mode_rows, 0), "accuracy": figure("accuracy", mode_rows, 0)}
+    spoke = [False] * length
+    for d in member_days:
+        offset = (datetime.date.fromisoformat(d["day"]) - start).days
+        if d.get("voice", {}).get("dictations", 0) > 0 and 0 <= offset < length:
+            spoke[offset] = True
+    return {"days": typed, "speed": figure("speed", mode_rows, 0), "accuracy": figure("accuracy", mode_rows, 0), "voice_days": spoke}
 
 
 def board_view(store, caller, board, week, mode, metric, full=False):
@@ -1009,9 +1043,11 @@ def board_view(store, caller, board, week, mode, metric, full=False):
         if member["hidden"]:
             continue
         if s["reason"] is None:
-            visible.append({"handle": member["handle"], "value": s["value"], "active_minutes": s["active_minutes"]})
-        else:
+            visible.append({"handle": member["handle"], "value": s["value"], "active_minutes": s["active_minutes"],
+                            "dictations": s.get("dictations")})
+        elif metric != "voice":
             # On the board, not ranked yet: too little typing in the period, or no figure for this metric.
+            # The voice board lists only those who dictated; everyone else is simply not on it.
             waiting.append({"handle": member["handle"], "active_minutes": s["active_minutes"]})
 
     visible.sort(key=lambda r: (-r["value"], r["handle"].lower()))
@@ -1020,6 +1056,8 @@ def board_view(store, caller, board, week, mode, metric, full=False):
         # Equal values share a rank; the next rank skips, as 1, 1, 3.
         rank = rows[-1]["rank"] if rows and rows[-1]["value"] == row["value"] else index + 1
         rows.append({"rank": rank, "handle": row["handle"], "value": row["value"], "active_minutes": row["active_minutes"]})
+        if metric == "voice":
+            rows[-1]["dictations"] = row["dictations"]
 
     view = {
         "board": {"code": board["code"], "name": board["name"]},
@@ -1040,7 +1078,13 @@ def board_view(store, caller, board, week, mode, metric, full=False):
             earlier = store.board_days(board["code"], earlier_first, earlier_last)
             previous = {r["handle"]: r["rank"] for r in ranked_rows(members, earlier, mode, metric)}
             for row in view["rows"]:
-                row.update(period_detail(days.get(by_handle[row["handle"]], []), first_day, last_day, mode))
+                detail = period_detail(days.get(by_handle[row["handle"]], []), first_day, last_day, mode)
+                # The voice board marks the days someone dictated; the other boards the days they typed.
+                # Which days someone dictated is said nowhere but on the voice board.
+                spoke = detail.pop("voice_days")
+                if metric == "voice":
+                    detail["days"] = spoke
+                row.update(detail)
                 row["previous_rank"] = previous.get(row["handle"])
         # Whether there is a profile picture to ask `/v1/public/avatar/<handle>` for.
         pictured = {member["handle"] for member in members if picture_address(member)}
@@ -1791,12 +1835,12 @@ class Service:
         today = datetime.datetime.fromtimestamp(self.clock(), datetime.timezone.utc).date()
         if day > today + datetime.timedelta(days=1):
             raise ApiError(400, "day is in the future")
-        modes, goal_met = validate_day(body)
+        modes, goal_met, voice = validate_day(body)
         # Nothing is published until the person is on a board.
         if not store.on_any_board(caller["id"]):
             raise ApiError(409, "join a board before sending days")
         reason = plausibility(modes)
-        store.put_day(caller["id"], day_text, goal_met, reason, modes)
+        store.put_day(caller["id"], day_text, goal_met, reason, modes, voice)
         return 200, {"day": day_text, "ranked": reason is None, "reason": reason}
 
 

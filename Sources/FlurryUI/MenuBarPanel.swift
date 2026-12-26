@@ -21,6 +21,8 @@ public struct PanelSnapshot {
     /// The burst being typed, once it has run long enough for its speed to mean something.
     public var live: LiveBurst?
     public var blindSeconds: Double = 0
+    /// Today's dictations: how many times a dictation app typed for the person, and the seconds spent speaking.
+    public var voice = VoiceTotals()
     /// The daily goal with today's progress and the streak. Nil when no goal is set.
     public var goal: GoalStatus?
     /// Warnings worth a line: a composing input method, the last error.
@@ -116,6 +118,11 @@ public struct MenuBarPanelView: View {
                 }
             }
 
+            if s.voice.dictations > 0 {
+                Label(Self.voiceLine(s.voice), systemImage: "mic")
+                    .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+            }
+
             if let goal = s.goal, Self.setupPrompt(s.status) == nil {
                 goalLine(goal)
             }
@@ -173,6 +180,12 @@ public struct MenuBarPanelView: View {
     }
 
     /// What to say when there are no numbers for today yet.
+    /// Today's dictations in a line: "3 dictations today · 41s speaking".
+    static func voiceLine(_ voice: VoiceTotals) -> String {
+        let count = "\(voice.dictations) dictation\(voice.dictations == 1 ? "" : "s") today"
+        return voice.seconds >= 1 ? "\(count) · \(Format.duration(voice.seconds)) speaking" : count
+    }
+
     static func emptyMessage(_ status: PanelSnapshot.Status) -> String {
         switch status {
         case .paused: return "Nothing typed yet today, and capture is paused. Nothing is measured until you resume."

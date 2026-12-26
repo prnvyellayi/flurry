@@ -9,6 +9,7 @@ public enum BoardScreen {
         switch metric {
         case "accuracy": return String(format: "%.1f%%", number * 100)
         case "consistency": return "\(Int(number)) day\(Int(number) == 1 ? "" : "s")"
+        case "voice": return String(format: "%.1f min", number)
         default: return String(format: "%.1f wpm", number)
         }
     }
@@ -38,19 +39,25 @@ public enum BoardScreen {
             lines.append("")
             lines.append(Style.margin + style.bold(board.name) + "  " + style.dim("\(period) · \(metric)"))
             lines.append("")
+            // Beside the figure: active typing time, or on the voice board how many dictations.
+            func beside(_ row: BoardsCache.Row) -> String {
+                guard metric == Boards.voiceMetric else { return Format.duration(row.activeMinutes * 60) }
+                let count = row.dictations ?? 0
+                return "\(count) dictation\(count == 1 ? "" : "s")"
+            }
             var entries = view.rows.prefix(rowLimit).map { row in
                 Entry(rank: String(row.rank), handle: row.handle, figure: value(row.value, metric: metric),
-                      time: Format.duration(row.activeMinutes * 60), isYou: row.handle == cache.handle, rankNumber: row.rank)
+                      time: beside(row), isYou: row.handle == cache.handle, rankNumber: row.rank)
             }
             // Your own row, when it is further down than the list shows.
             if let mine = view.rows.first(where: { $0.handle == cache.handle }), !entries.contains(where: \.isYou) {
                 entries.append(Entry(rank: String(mine.rank), handle: mine.handle, figure: value(mine.value, metric: metric),
-                                     time: Format.duration(mine.activeMinutes * 60), isYou: true, rankNumber: mine.rank))
+                                     time: beside(mine), isYou: true, rankNumber: mine.rank))
             }
             let handleWidth = entries.map { $0.handle.count + ($0.isYou ? 7 : 0) }.max() ?? 0
             let figureWidth = entries.map { $0.figure.count }.max() ?? 0
             let timeWidth = entries.map { $0.time.count }.max() ?? 0
-            if entries.isEmpty { lines.append(Style.margin + style.dim("Nobody is ranked yet.")) }
+            if entries.isEmpty { lines.append(Style.margin + style.dim(metric == Boards.voiceMetric ? "Nobody has dictated this week yet." : "Nobody is ranked yet.")) }
             for entry in entries {
                 let name = Style.pad(entry.handle + (entry.isYou ? "  ‹ you" : ""), handleWidth)
                 let figure = Style.pad(entry.figure, figureWidth, right: true)
@@ -69,7 +76,14 @@ public enum BoardScreen {
 
             // Those not ranked yet, most typing first, with how far they have to go.
             var waiting = (view.waiting ?? []).map { (handle: $0.handle, minutes: $0.activeMinutes) }
-            if !view.you.ranked, !view.you.hidden, !waiting.contains(where: { $0.handle == cache.handle }) {
+            if metric == Boards.voiceMetric {
+                // The voice board lists those who dictated and nobody else.
+                waiting = []
+                if !view.you.ranked, !view.you.hidden {
+                    lines.append("")
+                    lines.append(Style.margin + style.dim("No dictations from you this week yet. When a dictation app types for you, it counts."))
+                }
+            } else if !view.you.ranked, !view.you.hidden, !waiting.contains(where: { $0.handle == cache.handle }) {
                 waiting.append((cache.handle, view.you.activeMinutes))
             }
             if !waiting.isEmpty {

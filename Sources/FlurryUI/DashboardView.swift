@@ -324,6 +324,10 @@ struct OverviewView: View {
                              note: "Lower is steadier")
                     StatTile(label: "Working session", value: t.sessionSeconds > 0 ? Format.duration(t.sessionSeconds) : "–",
                              note: "Keyboard use with no gap over 5 minutes")
+                    StatTile(label: "Dictations", value: model.voice.dictations > 0 ? String(model.voice.dictations) : "–",
+                             note: model.voice.dictations > 0
+                                ? (model.voice.seconds >= 1 ? "\(Format.duration(model.voice.seconds)) spent speaking" : "By a dictation app")
+                                : "None in this period")
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 if let blindNote {

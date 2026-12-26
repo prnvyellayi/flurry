@@ -559,6 +559,59 @@ class Ranking(BoardsTestCase):
             self.assertEqual(set(row), {"rank", "handle", "value", "active_minutes"})
 
 
+class Voice(BoardsTestCase):
+    """Dictations: a count and seconds a day, ranked by minutes spoken."""
+
+    def day(self, client, day, voice=None, typing=True):
+        body = {"modes": {"prose": mode()} if typing else {}, "goal_met": False}
+        if voice is not None:
+            body["voice"] = {"dictations": voice[0], "seconds": voice[1]}
+        return client.call("PUT", f"/v1/days/{day}", body)
+
+    def test_people_who_dictated_are_ranked_by_minutes_spoken(self):
+        ada, bob, cyd = (self.register(name) for name in ("ada", "bob", "cyd"))
+        for person in (ada, bob, cyd):
+            self.ok(person.call("POST", "/v1/boards/global/join"))
+        self.ok(self.day(ada, "2026-03-02", (4, 90)))
+        self.ok(self.day(ada, "2026-03-03", (2, 30)))
+        # Bob only dictates: no typing at all that day.
+        self.ok(self.day(bob, "2026-03-03", (10, 600), typing=False))
+        # Cyd sends typing from a copy that knows nothing of dictation.
+        self.ok(self.day(cyd, "2026-03-03"))
+        _, view = self.service.handle("GET", "/v1/public/global?week=2026-W10&metric=voice", {}, b"")
+        self.assertEqual([(r["rank"], r["handle"], r["value"], r["dictations"]) for r in view["rows"]],
+                         [(1, "bob", 10.0, 10), (2, "ada", 2.0, 6)])
+        self.assertEqual(view["waiting"], [])
+        # The squares are the days dictated: Monday and Tuesday for Ada.
+        self.assertEqual(view["rows"][1]["days"], [True, True, False, False, False, False, False])
+        own = self.ok(cyd.call("GET", "/v1/boards/global?week=2026-W10&metric=voice"))["you"]
+        self.assertEqual((own["ranked"], own["reason"]), (False, "no dictations in the period"))
+        # On the speed board nothing about dictation shows, and Bob, with no typing, is not ranked.
+        _, speed = self.service.handle("GET", "/v1/public/global?week=2026-W10&metric=speed", {}, b"")
+        self.assertEqual(sorted(r["handle"] for r in speed["rows"]), ["ada", "cyd"])
+        self.assertTrue(all("dictations" not in r and "voice_days" not in r for r in speed["rows"]))
+        self.assertEqual(speed["rows"][0]["days"][:2], [True, True] if speed["rows"][0]["handle"] == "ada" else [False, True])
+
+    def test_a_day_sent_again_replaces_its_dictations(self):
+        ada = self.register("ada")
+        self.ok(ada.call("POST", "/v1/boards/global/join"))
+        self.ok(self.day(ada, "2026-03-02", (4, 90)))
+        self.ok(self.day(ada, "2026-03-02", (5, 120)))
+        _, view = self.service.handle("GET", "/v1/public/global?day=2026-03-02&metric=voice", {}, b"")
+        self.assertEqual((view["rows"][0]["value"], view["rows"][0]["dictations"]), (2.0, 5))
+
+    def test_bad_voice_is_refused(self):
+        ada = self.register("ada")
+        self.ok(ada.call("POST", "/v1/boards/global/join"))
+        for bad in [{"dictations": 1}, {"dictations": 1, "seconds": 5, "words": 9}, {"dictations": -1, "seconds": 5},
+                    {"dictations": 1.5, "seconds": 5}, {"dictations": 5001, "seconds": 5}, {"dictations": 1, "seconds": 16 * 3600 + 1},
+                    {"dictations": 1, "seconds": "9"}, "lots", None]:
+            status, _ = ada.call("PUT", "/v1/days/2026-03-02", {"modes": {"prose": mode()}, "goal_met": False, "voice": bad})
+            self.assertEqual(status, 400, bad)
+        status, _ = ada.call("PUT", "/v1/days/2026-03-02", {"modes": {"prose": mode()}, "goal_met": False, "audio": "x"})
+        self.assertEqual(status, 400)
+
+
 class Leaving(BoardsTestCase):
     def test_leaving_the_last_board_deletes_days_at_once(self):
         ada = self.register("ada")

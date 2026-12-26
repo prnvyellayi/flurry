@@ -482,6 +482,18 @@ public final class Store {
         """, [.text(day), .int(hour), .double(max(0, seconds))])
     }
 
+    /// Dictations per day, for the days that had any.
+    public func voiceByDay(in range: DayRange) throws -> [String: VoiceTotals] {
+        var days: [String: VoiceTotals] = [:]
+        for row in try db.query(
+            "SELECT day, SUM(dictations), SUM(seconds) FROM voice WHERE day BETWEEN ? AND ? GROUP BY day",
+            [.text(range.from), .text(range.to)], { (day: $0.text(0), totals: VoiceTotals(dictations: $0.int(1), seconds: $0.double(2))) }
+        ) where row.totals.dictations > 0 {
+            days[row.day] = row.totals
+        }
+        return days
+    }
+
     public func voiceTotals(in range: DayRange) throws -> VoiceTotals {
         try db.query(
             "SELECT COALESCE(SUM(dictations), 0), COALESCE(SUM(seconds), 0) FROM voice WHERE day BETWEEN ? AND ?",

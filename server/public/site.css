@@ -411,6 +411,7 @@ h1 i, h2 i, h3 i, .h1 i, .h2 i { font-weight: 500; }
 .pill[aria-selected="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 .chips2 { display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--mono); font-size: 13px; }
 .chips2 button { min-height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--mut); font: inherit; }
+.chips2[hidden] { display: none; }
 .chips2 button:hover { color: var(--fg); }
 .chips2 button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 .explain { margin-top: 16px; max-width: 70ch; font-size: 15px; line-height: 1.55; color: var(--body); }

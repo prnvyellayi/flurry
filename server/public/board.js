@@ -46,11 +46,15 @@
     var noun = words[state.period].noun;
     if (metric === "speed") return "Speed is the typical words per minute of your typing bursts over the " + noun + ".";
     if (metric === "accuracy") return "Accuracy is the share of keystrokes that did not need correcting, weighted by time typing.";
+    if (metric === "voice") return "Voice is the minutes you spent dictating over the " + noun + ": the time a dictation app's microphone was on before it typed for you. Flurry never hears it.";
     return state.period === "day" ? "Consistency is whether you met your own daily goal that day."
       : "Consistency is the number of days in the " + noun + " you met your own daily goal.";
   }
-  var units = { speed: "wpm", accuracy: "accurate", consistency: "met the daily goal" };
-  var heads = { speed: "wpm", accuracy: "accuracy", consistency: "goal days" };
+  var units = { speed: "wpm", accuracy: "accurate", consistency: "met the daily goal", voice: "min spoken" };
+  var heads = { speed: "wpm", accuracy: "accuracy", consistency: "goal days", voice: "min spoken" };
+  // The voice board has no kinds of typing, no second figure and no minimum of typing.
+  function isVoice() { return state.metric === "voice"; }
+  function dictations(row) { var n = Number(row.dictations) || 0; return n + (n === 1 ? " dictation" : " dictations"); }
 
   function figure(metric, value) {
     if (metric === "accuracy") return (value * 100).toFixed(1) + "%";
@@ -146,7 +150,7 @@
       val.appendChild(make("span", "", units[state.metric]));
       li.appendChild(val);
       var other = second(row);
-      li.appendChild(make("p", "meta", mins(row.active_minutes) + " active min" + (other ? " · " + other.text : "")));
+      li.appendChild(make("p", "meta", isVoice() ? dictations(row) : mins(row.active_minutes) + " active min" + (other ? " · " + other.text : "")));
       list.appendChild(li);
     });
     section.appendChild(list);
@@ -159,6 +163,7 @@
   function otherNumber(row) { return state.metric === "accuracy" ? row.speed : row.accuracy; }
   function findStrongest(rows) {
     strongest = {};
+    if (isVoice()) return;
     var reads = [["val", function (r) { return r.value; }], ["other", otherNumber], ["act", function (r) { return r.active_minutes; }]];
     rows.forEach(function (row) {
       var bestPlace = Infinity, bestKey = "";
@@ -183,10 +188,10 @@
     var head = make("tr");
     var detailed = rows.some(function (r) { return Array.isArray(r.days); });
     var showDays = detailed && state.period !== "day";
-    var otherHead = detailed ? (state.metric === "accuracy" ? "wpm" : "accuracy") : null;
+    var otherHead = detailed && !isVoice() ? (state.metric === "accuracy" ? "wpm" : "accuracy") : null;
     var columns = [["rank", ""], ["handle name", ""]];
     if (showDays) columns.push([state.period === "week" ? "mon → sun" : "1st → last", ""]);
-    columns.push(["active", "num"]);
+    columns.push([isVoice() ? "dictations" : "active", "num"]);
     if (otherHead) columns.push([otherHead, "num"]);
     columns.push([heads[state.metric], "num"]);
     if (detailed) columns.push(["vs last", "num"]);
@@ -214,7 +219,7 @@
         if (Array.isArray(row.days)) days.appendChild(daySquares(row.days));
         tr.appendChild(days);
       }
-      tr.appendChild(make("td", "num act" + (top === "act" ? " best" : ""), mins(row.active_minutes) + " min"));
+      tr.appendChild(make("td", "num act" + (top === "act" ? " best" : ""), isVoice() ? String(Number(row.dictations) || 0) : mins(row.active_minutes) + " min"));
       if (otherHead) {
         var other = second(row), cell = make("td", "num act");
         var chip = make("span", "chip" + (top === "other" ? " hi" : ""), other ? other.text.replace(" wpm", "") : "–");
@@ -230,7 +235,7 @@
     t.appendChild(body);
     wrap.appendChild(t);
     section.appendChild(wrap);
-    section.appendChild(make("p", "best-note", "// in colour: each person's strongest figure, against everyone ranked"));
+    if (!isVoice()) section.appendChild(make("p", "best-note", "// in colour: each person's strongest figure, against everyone ranked"));
     return section;
   }
 
@@ -277,6 +282,10 @@
     var rows = body.rows || [], waiting = body.waiting || [], minimum = body.minimum_active_minutes || 1;
     el("ranked").textContent = " · " + (body.ranked === undefined ? rows.length : body.ranked) + " ranked";
     var w = words[state.period], isCurrent = state.at === current();
+    if (!rows.length && isVoice()) {
+      return show(F.notice(isCurrent ? "Nobody has dictated " + w.here + " yet." : "Nobody dictated " + w.that + ".",
+        "When a dictation app such as Wispr Flow or Willow types for you, Flurry counts it and you appear here."));
+    }
     if (!rows.length && !waiting.length) {
       var link = make("a", "btn btn-ember", "See how to get on the board");
       link.href = "/#join";
@@ -294,7 +303,7 @@
     } else {
       parts.push(make("p", "none", "// nobody is ranked yet for " + (isCurrent ? w.here : w.that) + " and this measure"));
     }
-    parts.push(waitingCard(waiting, minimum));
+    if (!isVoice()) parts.push(waitingCard(waiting, minimum));
     show(parts);
   }
 
@@ -322,7 +331,9 @@
       results.appendChild(F.loader("Loading the board…"));
     }
     var source = state.board === "global" ? "/v1/public/global" : "/v1/web/boards/" + encodeURIComponent(state.board);
-    F.getJSON(source + "?" + state.period + "=" + key + "&mode=" + state.mode + "&metric=" + state.metric).then(function (result) {
+    // Dictation has no kinds of typing: the row of them is put away while Voice is open.
+    el("mode").hidden = isVoice();
+    F.getJSON(source + "?" + state.period + "=" + key + "&mode=" + (isVoice() ? "all" : state.mode) + "&metric=" + state.metric).then(function (result) {
       if (mine !== request) return;
       if (!result.ok && state.board !== "global" && (result.status === 401 || result.status === 403)) return lostBoard(result.status);
       if (!result.ok) return failed(result.body && result.body.error);

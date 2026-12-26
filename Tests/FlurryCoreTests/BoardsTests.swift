@@ -151,6 +151,41 @@ final class BoardsTests: XCTestCase {
         XCTAssertTrue(prose["rhythm"] is NSNull)
     }
 
+    func testDictationsGoWithTheDayAndADayOfOnlyDictationIsSent() throws {
+        var t = Totals()
+        t.chars = 300
+        t.activeSeconds = 120
+        let days = Boards.days(
+            totals: [(day: "2026-12-08", modeID: "prose", totals: t)], bursts: [], goal: nil, rules: ModeRules(),
+            voice: ["2026-12-08": VoiceTotals(dictations: 3, seconds: 41.26), "2026-12-09": VoiceTotals(dictations: 1, seconds: 14.8),
+                    "2026-12-10": VoiceTotals(dictations: 0, seconds: 0)]
+        )
+        XCTAssertEqual(days.map(\.day), ["2026-12-08", "2026-12-09"])
+        let typed = try XCTUnwrap(JSONSerialization.jsonObject(with: try days[0].body()) as? [String: Any])
+        XCTAssertEqual(Set(typed.keys), ["modes", "goal_met", "voice"])
+        let voice = try XCTUnwrap(typed["voice"] as? [String: Any])
+        XCTAssertEqual(voice["dictations"] as? Int, 3)
+        XCTAssertEqual((voice["seconds"] as? NSNumber)?.doubleValue ?? 0, 41.3, accuracy: 0.0001)
+        // Dictation alone: no modes, and still a day.
+        let spoken = try XCTUnwrap(JSONSerialization.jsonObject(with: try days[1].body()) as? [String: Any])
+        XCTAssertEqual((spoken["modes"] as? [String: Any])?.count, 0)
+        XCTAssertNotNil(spoken["voice"])
+        // No dictation: the body is what it always was, with no voice key at all.
+        let plain = Boards.days(totals: [(day: "2026-12-08", modeID: "prose", totals: t)], bursts: [], goal: nil, rules: ModeRules())
+        XCTAssertEqual(Set(try XCTUnwrap(JSONSerialization.jsonObject(with: try plain[0].body()) as? [String: Any]).keys), ["modes", "goal_met"])
+    }
+
+    func testTheCacheKeepsTheVoiceRankingForAllModesOnly() {
+        let you = BoardsCache.You(handle: "mira", value: nil, activeMinutes: 0, hidden: false, ranked: false, rank: nil, reason: "no dictations in the period")
+        func view(_ mode: String, _ metric: String) -> BoardsCache.View {
+            BoardsCache.View(week: "2026-W52", mode: mode, metric: metric, rows: [.init(rank: 1, handle: "jun", value: 8.7, activeMinutes: 0, dictations: 22)], you: you)
+        }
+        let cache = BoardsCache(fetchedAt: Date(), handle: "mira", hidden: false, week: "2026-W52",
+                                boards: [.init(code: "global", name: "Global", views: [view("all", "voice"), view("prose", "voice"), view("all", "volume")])]).sanitized()
+        XCTAssertEqual(cache.boards[0].views.map { "\($0.mode)/\($0.metric)" }, ["all/voice"])
+        XCTAssertEqual(cache.boards[0].views[0].rows[0].dictations, 22)
+    }
+
     // MARK: - Signing
 
     func testSignatureMatchesTheServersForAKnownRequest() {

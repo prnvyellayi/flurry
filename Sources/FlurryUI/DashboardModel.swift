@@ -53,6 +53,8 @@ public final class DashboardModel: ObservableObject {
     @Published public private(set) var improvementDays = 0
     /// Time in the period when another app's secure input hid the keys, per holding app, longest first.
     @Published public private(set) var blindByHolder: [(holder: String, seconds: Double)] = []
+    /// Dictations in the period: how many, and the seconds spent speaking.
+    @Published public private(set) var voice = VoiceTotals()
     /// Typing per keyboard and layout in the period, whatever the mode filter.
     @Published public private(set) var keyboardStats: [KeyboardStatRow] = []
     @Published public private(set) var inventory: [TableInventory] = []
@@ -99,6 +101,7 @@ public final class DashboardModel: ObservableObject {
             keys = try store.keyStats(in: range, mode: modeFilter)
             bigrams = try store.bigrams(in: range)
             blindByHolder = try store.blindByHolder(in: range)
+            voice = try store.voiceTotals(in: range)
             keyboardStats = try store.keyboardStats(in: range)
             medianBurstWPM = filteredRule == .token
                 ? nil
