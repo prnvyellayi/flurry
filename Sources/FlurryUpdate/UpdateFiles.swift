@@ -21,6 +21,26 @@ public struct UpdatePaths: Sendable {
     public func staged(_ version: String) -> URL { stagedRoot.appendingPathComponent(version, isDirectory: true) }
 }
 
+/// The notification posted once after an update: which version, and what is new in it.
+public enum UpdateNotice {
+    /// A notification shows a few lines; the notes are cut at a word to fit.
+    public static let bodyLimit = 240
+
+    /// `available` is the last manifest this Mac fetched. Its notes are used only when it describes
+    /// the version now running; otherwise the notification says only that the update happened.
+    public static func text(running: String, available: UpdateManifest?) -> (title: String, body: String) {
+        let safe = "Your stats were backed up first."
+        guard let available, available.version == running else { return ("Flurry updated to \(running)", safe) }
+        var notes = available.notes.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        guard !notes.isEmpty else { return ("Flurry updated to \(running)", safe) }
+        if notes.count > bodyLimit {
+            let cut = notes.prefix(bodyLimit)
+            notes = String(cut[..<(cut.lastIndex(of: " ") ?? cut.endIndex)]) + "…"
+        }
+        return ("New in Flurry \(running)", notes)
+    }
+}
+
 public struct AvailableUpdate: Equatable, Sendable {
     public var manifest: UpdateManifest
     public var checkedAt: Date

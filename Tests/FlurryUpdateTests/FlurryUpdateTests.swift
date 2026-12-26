@@ -59,6 +59,25 @@ final class VersionAndManifestTests: XCTestCase {
         XCTAssertThrowsError(try UpdateManifest.parse(Data(repeating: 0x20, count: 70_000)))
     }
 
+    func testTheNoticeAfterAnUpdateSaysWhatIsNew() {
+        func manifest(_ version: String, _ notes: String) -> UpdateManifest {
+            UpdateManifest(version: version, build: 30, sha256: String(repeating: "a", count: 64), size: 10, path: "/download/Flurry.zip",
+                           rollout: 100, minimumOS: "14.0", notes: notes, published: "2026-12-26")
+        }
+        let told = UpdateNotice.text(running: "0.2.20", available: manifest("0.2.20", "Your organisation has its own board.  See it with flurry board."))
+        XCTAssertEqual(told.title, "New in Flurry 0.2.20")
+        XCTAssertEqual(told.body, "Your organisation has its own board. See it with flurry board.")
+        // Notes for another version, no notes, or no manifest: only that it happened.
+        for other in [manifest("0.2.21", "Something newer."), manifest("0.2.20", "  "), nil] {
+            let plain = UpdateNotice.text(running: "0.2.20", available: other)
+            XCTAssertEqual(plain.title, "Flurry updated to 0.2.20")
+            XCTAssertEqual(plain.body, "Your stats were backed up first.")
+        }
+        let long = UpdateNotice.text(running: "0.2.20", available: manifest("0.2.20", String(repeating: "word ", count: 59)))
+        XCTAssertLessThanOrEqual(long.body.count, UpdateNotice.bodyLimit + 1)
+        XCTAssertTrue(long.body.hasSuffix("word…"), long.body)
+    }
+
     func testNotesLoseControlCharacters() throws {
         var object = goodManifest
         object["notes"] = "one\nline\u{1B}[31m"

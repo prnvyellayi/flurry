@@ -229,7 +229,9 @@ final class UpdateNotifier {
         guard let state = try? UpdateFiles.loadState(paths) else { return }
         var notices: [(id: String, key: String, title: String, body: String)] = []
         if state.installedVersion == running, state.notifiedInstalled != running {
-            notices.append(("app.flurry.updated", running, "Flurry updated to \(running)", "Your stats were backed up first."))
+            // What is new comes from the notes published with this version, kept from the check that found it.
+            let text = UpdateNotice.text(running: running, available: UpdateFiles.loadAvailable(paths)?.manifest)
+            notices.append(("app.flurry.updated", running, text.title, text.body))
         }
         if state.permissionDropped, !permissionGranted, state.notifiedProblem != "permission-\(running)" {
             notices.append(("app.flurry.update-problem", "permission-\(running)", "Flurry stopped measuring",
