@@ -146,7 +146,14 @@ Set `FLURRY_DB` to point every binary at a different file.
   panel and as a Dictations tile on the dashboard. A signed-in Mac sends each day's two numbers
   with its totals (`"voice": {"dictations", "seconds"}`, optional in the day's body), and the
   boards have a fourth ranking, `metric=voice`: minutes spoken, with no modes and no minimum of
-  typing. `flurry board voice` prints it; the website's board has a Voice tab. Needs macOS 14.2
+  typing. Voice is a board of its own on the website (Typing | Voice), with nine rankings, time
+  saved first: `voice_saved`, `voice_faster`, `voice_speed`, `voice_fix` (fewest first),
+  `voice_share`, `voice`, `voice_count`, `voice_avg`, `voice_days`. `flurry board voice` prints the
+  time-saved ranking. With `countDictatedWords` on (`flurry voice words on`, off by default) the
+  agent counts the words of each dictation from the clipboard, in memory, and a day also sends
+  `words` with `counted_seconds`; `fixes` (delete keys within 30 s of a dictation) is always
+  sent. Figures built on words are marked "≈" for anyone whose words were reckoned at 150 a
+  minute rather than counted. `flurry voice` prints one person's figures. Needs macOS 14.2
   or later for the per-app recording state; on older systems nothing is counted. `flurry-dev
   voice-watch <seconds>` runs the same detector live for checking against a real app.
 - **A nudge after an hour away.** When no key has been seen for an hour, between 09:00 and 21:00,

@@ -256,7 +256,8 @@ public struct BoardDay: Equatable, Sendable {
     /// Keyed by one of `Boards.modes`.
     public var modes: [String: ModeFigures]
     public var goalMet: Bool
-    /// The day's dictations: how many, and the seconds spent speaking. Nil on a day with none.
+    /// The day's dictations: how many, the seconds spent speaking, the corrections after them and,
+    /// when words were counted, how many words. Nil on a day with none.
     public var voice: VoiceTotals?
 
     public init(day: String, modes: [String: ModeFigures], goalMet: Bool, voice: VoiceTotals? = nil) {
@@ -290,7 +291,17 @@ public struct BoardDay: Equatable, Sendable {
         }
         var object: [String: Any] = ["modes": modesObject, "goal_met": goalMet]
         if let voice, voice.dictations > 0 {
-            object["voice"] = ["dictations": min(voice.dictations, 5000), "seconds": Self.rounded(min(max(voice.seconds, 0), 16 * 3600), 1)] as [String: Any]
+            let seconds = min(max(voice.seconds, 0), 16 * 3600)
+            var spoken: [String: Any] = ["dictations": min(voice.dictations, 5000), "seconds": Self.rounded(seconds, 1)]
+            // Words go only when they were counted, with the speaking time they cover; never more
+            // than the server would believe for that time.
+            if voice.counted > 0, voice.words > 0 {
+                let covered = min(max(voice.countedSeconds, 0), seconds)
+                spoken["words"] = min(voice.words, Int(covered / 60 * 400) + 20)
+                spoken["counted_seconds"] = Self.rounded(covered, 1)
+            }
+            if voice.fixes > 0 { spoken["fixes"] = min(voice.fixes, 100_000) }
+            object["voice"] = spoken
         }
         return object
     }
@@ -313,17 +324,26 @@ public struct BoardsCache: Codable, Equatable, Sendable {
         public var activeMinutes: Double
         /// On the voice board, how many dictations the minutes come from.
         public var dictations: Int?
+        /// On the voice board, true when every word behind the figure was counted on that person's
+        /// Mac; false or absent when some were reckoned from speaking time, and the figure is an estimate.
+        public var measured: Bool?
 
-        public init(rank: Int, handle: String, value: Double, activeMinutes: Double, dictations: Int? = nil) {
+        public init(rank: Int, handle: String, value: Double, activeMinutes: Double, dictations: Int? = nil, measured: Bool? = nil) {
             self.rank = rank
             self.handle = handle
             self.value = value
             self.activeMinutes = activeMinutes
             self.dictations = dictations
+            self.measured = measured
+        }
+
+        /// The row's figure on the voice board, "≈" in front unless it was measured.
+        public var timeSaved: String {
+            (measured == true ? "" : "≈ ") + String(format: "%.1f min saved", value)
         }
 
         enum CodingKeys: String, CodingKey {
-            case rank, handle, value, dictations
+            case rank, handle, value, dictations, measured
             case activeMinutes = "active_minutes"
         }
     }

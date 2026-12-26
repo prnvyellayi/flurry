@@ -166,6 +166,21 @@ final class BoardsTests: XCTestCase {
         let voice = try XCTUnwrap(typed["voice"] as? [String: Any])
         XCTAssertEqual(voice["dictations"] as? Int, 3)
         XCTAssertEqual((voice["seconds"] as? NSNumber)?.doubleValue ?? 0, 41.3, accuracy: 0.0001)
+        XCTAssertEqual(Set(voice.keys), ["dictations", "seconds"])
+        // With words counted and fixes made, those go too; words never beyond what the time allows.
+        let counted = Boards.days(
+            totals: [], bursts: [], goal: nil, rules: ModeRules(),
+            voice: ["2026-12-08": VoiceTotals(dictations: 4, seconds: 60, longest: 30, words: 150, counted: 3, countedSeconds: 45.04, fixes: 7),
+                    "2026-12-09": VoiceTotals(dictations: 1, seconds: 6, words: 9000, counted: 1, countedSeconds: 6)]
+        )
+        let sent = try XCTUnwrap((JSONSerialization.jsonObject(with: try counted[0].body()) as? [String: Any])?["voice"] as? [String: Any])
+        XCTAssertEqual(Set(sent.keys), ["dictations", "seconds", "words", "counted_seconds", "fixes"])
+        XCTAssertEqual(sent["words"] as? Int, 150)
+        XCTAssertEqual((sent["counted_seconds"] as? NSNumber)?.doubleValue ?? 0, 45.0, accuracy: 0.0001)
+        XCTAssertEqual(sent["fixes"] as? Int, 7)
+        XCTAssertNil(sent["longest"])
+        let capped = try XCTUnwrap((JSONSerialization.jsonObject(with: try counted[1].body()) as? [String: Any])?["voice"] as? [String: Any])
+        XCTAssertEqual(capped["words"] as? Int, 60)
         // Dictation alone: no modes, and still a day.
         let spoken = try XCTUnwrap(JSONSerialization.jsonObject(with: try days[1].body()) as? [String: Any])
         XCTAssertEqual((spoken["modes"] as? [String: Any])?.count, 0)

@@ -392,14 +392,15 @@ final class ScreenTests: XCTestCase {
         let you = BoardsCache.You(handle: "mira", value: nil, activeMinutes: 12, hidden: false, ranked: false, rank: nil, reason: "no dictations in the period")
         let view = BoardsCache.View(week: "2026-W52", mode: "all", metric: "voice_saved", rows: [
             .init(rank: 1, handle: "okafor", value: 8.7, activeMinutes: 0, dictations: 22),
-            .init(rank: 2, handle: "jun", value: 0.2, activeMinutes: 40, dictations: 1),
+            .init(rank: 2, handle: "jun", value: 0.2, activeMinutes: 40, dictations: 1, measured: true),
         ], you: you, waiting: [.init(handle: "renko", activeMinutes: 0.4)])
         let cache = BoardsCache(fetchedAt: Date(), handle: "mira", hidden: false, week: "2026-W52",
                                 boards: [.init(code: "global", name: "Global", views: [view])])
         let lines = plain(BoardScreen.lines(color, cache: cache, metric: "voice_saved", serverLink: nil))
         XCTAssertTrue(lines.contains("  Global  this week · voice, by time saved"), lines.joined(separator: "\n"))
         XCTAssertTrue(lines.contains { $0.contains("okafor") && $0.contains("≈ 8.7 min saved") && $0.contains("22 dictations") }, lines.joined(separator: "\n"))
-        XCTAssertTrue(lines.contains { $0.contains("jun") && $0.contains("1 dictation") && !$0.contains("1 dictations") })
+        // Jun's words were counted, so the figure carries no "≈".
+        XCTAssertTrue(lines.contains { $0.contains("jun") && $0.contains("1 dictation") && !$0.contains("1 dictations") && $0.contains("0.2 min saved") && !$0.contains("≈") })
         XCTAssertFalse(lines.contains { $0.contains("renko") || $0.contains("Not ranked yet") })
         XCTAssertTrue(lines.contains { $0.contains("You are not on it yet this week: no dictations in the period.") })
     }

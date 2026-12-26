@@ -48,7 +48,10 @@ NOTICE = "Boards are for fun, not prizes."
 MODES = ("prose", "coding", "terminal", "chat", "prompting", "browser", "other")
 # The voice board's own measures: minutes spoken, how many dictations, the seconds an average one
 # lasted, the days with one, and an estimate of the minutes saved against the person's own typing.
-VOICE_METRICS = ("voice", "voice_count", "voice_avg", "voice_days", "voice_saved")
+VOICE_METRICS = ("voice", "voice_count", "voice_avg", "voice_days", "voice_saved",
+                 "voice_faster", "voice_speed", "voice_fix", "voice_share")
+# Ranked lowest first: fewer corrections for each 100 words dictated is better.
+LOWER_IS_BETTER = ("voice_fix",)
 METRICS = ("speed", "accuracy", "consistency") + VOICE_METRICS
 # The estimate reckons speech at this many words a minute: nobody's words are ever seen.
 SPOKEN_WPM = 150
@@ -58,7 +61,11 @@ TYPING_SPEED_DAYS = 30
 # Dictation, as a day reports it: how many times a dictation app typed for the person, and the
 # seconds its microphone was on for them. Ranked by minutes spoken; it has no modes.
 VOICE_KEYS = {"dictations", "seconds"}
+# Sent as well by a Mac that counts dictated words and the corrections after a dictation.
+VOICE_OPTIONAL = {"words", "counted_seconds", "fixes"}
 MAX_VOICE_DICTATIONS, MAX_VOICE_SECONDS = 5000, 16 * 3600
+# Nobody speaks faster than this for long: more words than it allows for the time is refused.
+MAX_SPOKEN_WPM = 400
 GLOBAL_BOARD = "global"
 
 MAX_BODY_BYTES = 8 * 1024
@@ -162,6 +169,11 @@ class SqliteStore:
         if "voice_n" not in {row["name"] for row in db.execute("PRAGMA table_info(days)")}:
             db.execute("ALTER TABLE days ADD COLUMN voice_n INTEGER NOT NULL DEFAULT 0")
             db.execute("ALTER TABLE days ADD COLUMN voice_s REAL NOT NULL DEFAULT 0")
+        # Nor, before words were counted, the words, the time they cover and the corrections.
+        if "voice_w" not in {row["name"] for row in db.execute("PRAGMA table_info(days)")}:
+            db.execute("ALTER TABLE days ADD COLUMN voice_w INTEGER NOT NULL DEFAULT 0")
+            db.execute("ALTER TABLE days ADD COLUMN voice_cs REAL NOT NULL DEFAULT 0")
+            db.execute("ALTER TABLE days ADD COLUMN voice_f INTEGER NOT NULL DEFAULT 0")
         # A membership's role: NULL for an ordinary member, `admin`, or `pending` while an admin has not let the person in.
         if "role" not in {row["name"] for row in db.execute("PRAGMA table_info(memberships)")}:
             db.execute("ALTER TABLE memberships ADD COLUMN role TEXT")
@@ -359,10 +371,11 @@ class SqliteStore:
             where += " AND day BETWEEN ? AND ?"
             values += [first_day, last_day]
         days = {}
-        for r in self.db.execute(f"SELECT install, day, goal_met, unranked, voice_n, voice_s FROM days WHERE {where}", values):
+        for r in self.db.execute(f"SELECT install, day, goal_met, unranked, voice_n, voice_s, voice_w, voice_cs, voice_f FROM days WHERE {where}", values):
             days[(r["install"], r["day"])] = {
                 "day": r["day"], "goal_met": bool(r["goal_met"]), "unranked": bool(r["unranked"]), "modes": {},
-                "voice": {"dictations": r["voice_n"], "seconds": r["voice_s"]},
+                "voice": {"dictations": r["voice_n"], "seconds": r["voice_s"], "words": r["voice_w"],
+                          "counted_seconds": r["voice_cs"], "fixes": r["voice_f"]},
             }
         for r in self.db.execute(f"SELECT * FROM day_modes WHERE {where}", values):
             day = days.get((r["install"], r["day"]))
@@ -377,8 +390,10 @@ class SqliteStore:
         self.db.execute("DELETE FROM day_modes WHERE install = ? AND day = ?", (install_id, day))
         voice = voice or {"dictations": 0, "seconds": 0}
         self.db.execute(
-            "INSERT OR REPLACE INTO days(install, day, goal_met, unranked, reason, voice_n, voice_s) VALUES(?,?,?,?,?,?,?)",
-            (install_id, day, int(goal_met), int(reason is not None), reason, voice["dictations"], voice["seconds"]),
+            "INSERT OR REPLACE INTO days(install, day, goal_met, unranked, reason, voice_n, voice_s, voice_w, voice_cs, voice_f)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (install_id, day, int(goal_met), int(reason is not None), reason, voice["dictations"], voice["seconds"],
+             voice.get("words", 0), voice.get("counted_seconds", 0), voice.get("fixes", 0)),
         )
         for mode, m in modes.items():
             self.db.execute(
@@ -838,12 +853,25 @@ def validate_day(body):
     voice = None
     if "voice" in body:
         entry = body["voice"]
-        if not isinstance(entry, dict) or set(entry) != VOICE_KEYS:
-            raise ApiError(400, "voice must have exactly the keys dictations and seconds")
+        if not isinstance(entry, dict) or not VOICE_KEYS <= set(entry) <= VOICE_KEYS | VOICE_OPTIONAL:
+            raise ApiError(400, "voice must have the keys dictations and seconds, and may have words, counted_seconds and fixes")
         dictations = count(entry, "dictations")
         if dictations > MAX_VOICE_DICTATIONS:
             raise ApiError(400, f"dictations must be {MAX_VOICE_DICTATIONS} or fewer")
         voice = {"dictations": dictations, "seconds": number(entry, "seconds", 0, MAX_VOICE_SECONDS)}
+        if "words" in entry or "counted_seconds" in entry:
+            if not {"words", "counted_seconds"} <= set(entry):
+                raise ApiError(400, "words and counted_seconds go together")
+            voice["words"] = count(entry, "words")
+            voice["counted_seconds"] = number(entry, "counted_seconds", 0, MAX_VOICE_SECONDS)
+            if voice["counted_seconds"] > voice["seconds"] + 1:
+                raise ApiError(400, "counted_seconds cannot be more than seconds")
+            if voice["words"] > voice["counted_seconds"] / 60 * MAX_SPOKEN_WPM + 20:
+                raise ApiError(400, f"more words than {MAX_SPOKEN_WPM} a minute of speaking allows")
+        if "fixes" in entry:
+            voice["fixes"] = count(entry, "fixes")
+            if voice["fixes"] > 100_000:
+                raise ApiError(400, "fixes must be 100000 or fewer")
     if not isinstance(body["goal_met"], bool):
         raise ApiError(400, "goal_met must be true or false")
     if not isinstance(body["modes"], dict):
@@ -964,6 +992,50 @@ def figure(metric, mode_rows, goal_days):
     return goal_days
 
 
+VOICE_REASONS = {
+    "voice_saved": "no typing speed in the last %d days to compare with" % TYPING_SPEED_DAYS,
+    "voice_faster": "no typing speed in the last %d days to compare with" % TYPING_SPEED_DAYS,
+    "voice_speed": "word counting is off, so there is no voice speed",
+    "voice_share": "no speaking time recorded",
+}
+
+
+def voice_figures(days, speed_source, active_minutes):
+    """Every voice measure for one member over a period, from the dictation numbers of each day.
+
+    Dictation does not depend on how the typing looked, so every day sent counts, and someone who
+    only dictates has no active typing minutes at all. Words are measured where the person's Mac
+    counted them and reckoned otherwise from speaking time, at the pace they were measured speaking
+    at or else at SPOKEN_WPM; `measured` says whether every second spoken had its words counted.
+    `speed_source` is the ranked days the person's typing speed is read from."""
+    spoke = [d.get("voice") or {} for d in days]
+    dictations = sum(v.get("dictations", 0) for v in spoke)
+    seconds = sum(v.get("seconds", 0) for v in spoke)
+    counted_words = sum(v.get("words", 0) for v in spoke)
+    counted_seconds = min(seconds, sum(v.get("counted_seconds", 0) for v in spoke))
+    fixes = sum(v.get("fixes", 0) for v in spoke)
+    speed = counted_words / (counted_seconds / 60) if counted_seconds >= 1 and counted_words > 0 else None
+    words = counted_words + (seconds - counted_seconds) / 60 * (speed or SPOKEN_WPM)
+    measured = counted_words > 0 and counted_seconds >= seconds - 0.5
+    typing = figure("speed", [m for d in speed_source for m in d["modes"].values()], 0)
+    # A fix is a delete key and the key retyped, each at the person's own pace of five keys a word.
+    fix_seconds = fixes * 2 * 60 / (typing * 5) if typing else 0
+    values = {
+        "voice": round(seconds / 60, 1),
+        "voice_count": dictations,
+        "voice_avg": round(seconds / dictations, 1) if dictations else None,
+        "voice_days": sum(1 for v in spoke if v.get("dictations", 0) > 0),
+        "voice_speed": round(speed, 1) if speed else None,
+        "voice_fix": round(fixes / words * 100, 1) if words >= 1 else None,
+        "voice_share": round(seconds / (seconds + active_minutes * 60), 4) if seconds > 0 else None,
+        "voice_saved": None, "voice_faster": None,
+    }
+    if typing and seconds > 0:
+        values["voice_saved"] = round(max(0.0, words / typing - seconds / 60 - fix_seconds / 60), 1)
+        values["voice_faster"] = round(words / ((seconds + fix_seconds) / 60) / typing, 1)
+    return {"values": values, "dictations": dictations, "minutes": values["voice"], "measured": measured}
+
+
 def standing(days, mode, metric, speed_days=None):
     """A member's figure for the period from their days in it, and why they are not ranked if
     they are not."""
@@ -972,35 +1044,15 @@ def standing(days, mode, metric, speed_days=None):
     mode_rows = [m for d in ranked for name, m in d["modes"].items() if mode == "all" or name == mode]
     active = round(sum(r["active_minutes"] for r in mode_rows), 1)
     if metric in VOICE_METRICS:
-        # Dictation, over every day sent: it does not depend on how the typing looked, and someone
-        # who only dictates has no active typing minutes at all.
-        spoke = [d.get("voice") or {} for d in days]
-        dictations = sum(v.get("dictations", 0) for v in spoke)
-        seconds = sum(v.get("seconds", 0) for v in spoke)
-        minutes = round(seconds / 60, 1)
-        value, reason = None, None
-        if dictations <= 0:
-            reason = "no dictations in the period"
-        elif metric == "voice":
-            value = minutes
-        elif metric == "voice_count":
-            value = dictations
-        elif metric == "voice_avg":
-            value = round(seconds / dictations, 1)
-        elif metric == "voice_days":
-            value = sum(1 for v in spoke if v.get("dictations", 0) > 0)
-        else:
-            # An estimate: the words that time holds at a speaking pace, typed at this person's own
-            # speed, less the time spent speaking. It needs a typing speed to compare with.
-            # `speed_days` are the days the typing speed is read from; the period's own when none are given.
-            source = ranked if speed_days is None else [d for d in speed_days if not d["unranked"]]
-            typing = figure("speed", [m for d in source for m in d["modes"].values()], 0)
-            if not typing:
-                reason = "no typing speed in the last %d days to compare with" % TYPING_SPEED_DAYS
-            else:
-                value = round(max(0.0, seconds / 60 * SPOKEN_WPM / typing - seconds / 60), 1)
-        return {"value": value, "active_minutes": active, "unranked_days": unranked_days,
-                "reason": reason, "dictations": dictations, "minutes": minutes}
+        v = voice_figures(days, ranked if speed_days is None else [d for d in speed_days if not d["unranked"]], active)
+        value, reason = v["values"].get(metric), None
+        if v["dictations"] <= 0:
+            value, reason = None, "no dictations in the period"
+        elif value is None:
+            reason = VOICE_REASONS.get(metric, "no figure for this measure yet")
+        return {"value": value, "active_minutes": active, "unranked_days": unranked_days, "reason": reason,
+                "dictations": v["dictations"], "minutes": v["minutes"], "measured": v["measured"]}
+
     goal_days = sum(1 for d in ranked if d["goal_met"])
     value = figure(metric, mode_rows, goal_days)
 
@@ -1014,6 +1066,12 @@ def standing(days, mode, metric, speed_days=None):
     return {"value": value, "active_minutes": active, "unranked_days": unranked_days, "reason": reason}
 
 
+def order_of(metric):
+    """The sort key that puts the best first: the highest value, or for a few measures the lowest."""
+    sign = 1 if metric in LOWER_IS_BETTER else -1
+    return lambda r: (sign * r["value"], r["handle"].lower())
+
+
 def ranked_rows(members, days, mode, metric):
     """The visible, ranked members in order, each with its rank. Equal values share a rank; the
     next rank skips, as 1, 1, 3."""
@@ -1024,7 +1082,7 @@ def ranked_rows(members, days, mode, metric):
         s = standing(days.get(member["id"], []), mode, metric)
         if s["reason"] is None:
             visible.append({"id": member["id"], "handle": member["handle"], "value": s["value"]})
-    visible.sort(key=lambda r: (-r["value"], r["handle"].lower()))
+    visible.sort(key=order_of(metric))
     rows = []
     for index, row in enumerate(visible):
         rank = rows[-1]["rank"] if rows and rows[-1]["value"] == row["value"] else index + 1
@@ -1082,13 +1140,13 @@ def board_view(store, caller, board, week, mode, metric, full=False):
             continue
         if s["reason"] is None:
             visible.append({"handle": member["handle"], "value": s["value"], "active_minutes": s["active_minutes"],
-                            "dictations": s.get("dictations"), "minutes": s.get("minutes")})
+                            "dictations": s.get("dictations"), "minutes": s.get("minutes"), "measured": s.get("measured")})
         elif metric not in VOICE_METRICS:
             # On the board, not ranked yet: too little typing in the period, or no figure for this metric.
             # The voice board lists only those who dictated; everyone else is simply not on it.
             waiting.append({"handle": member["handle"], "active_minutes": s["active_minutes"]})
 
-    visible.sort(key=lambda r: (-r["value"], r["handle"].lower()))
+    visible.sort(key=order_of(metric))
     rows = []
     for index, row in enumerate(visible):
         # Equal values share a rank; the next rank skips, as 1, 1, 3.
@@ -1097,6 +1155,8 @@ def board_view(store, caller, board, week, mode, metric, full=False):
         if metric in VOICE_METRICS:
             rows[-1]["dictations"] = row["dictations"]
             rows[-1]["minutes"] = row["minutes"]
+            # False when some of the words behind the figure were reckoned from speaking time.
+            rows[-1]["measured"] = bool(row["measured"])
 
     view = {
         "board": {"code": board["code"], "name": board["name"]},
@@ -1139,7 +1199,8 @@ def board_view(store, caller, board, week, mode, metric, full=False):
     }
     if s["reason"] is None:
         # The place the caller holds, or would hold among the visible rows while hidden.
-        you["rank"] = 1 + sum(1 for r in rows if r["value"] > s["value"])
+        better = (lambda r: r["value"] < s["value"]) if metric in LOWER_IS_BETTER else (lambda r: r["value"] > s["value"])
+        you["rank"] = 1 + sum(1 for r in rows if better(r))
         if member["hidden"]:
             you["reason"] = "your rank is hidden"
         else:

@@ -112,7 +112,7 @@ struct VoiceView: View {
                                 }
                                 Spacer()
                                 Text("\(row.dictations ?? 0) dictation\(row.dictations == 1 ? "" : "s")").font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                                Text(String(format: "≈ %.1f min saved", row.value)).monospacedDigit().frame(width: 140, alignment: .trailing)
+                                Text(row.timeSaved).monospacedDigit().frame(width: 140, alignment: .trailing)
                             }
                             .padding(.vertical, 4)
                         }

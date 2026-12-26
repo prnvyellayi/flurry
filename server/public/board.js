@@ -53,14 +53,23 @@
     if (metric === "voice_count") return "Dictations is how many times a dictation app typed for you over the " + noun + ".";
     if (metric === "voice_avg") return "Average length is the seconds one dictation lasted, over the " + noun + ".";
     if (metric === "voice_days") return state.period === "day" ? "Days is whether you dictated that day." : "Days is how many days in the " + noun + " you dictated.";
-    if (metric === "voice_saved") return "Time saved is the main voice ranking, and an estimate: the words your speaking time holds at 150 a minute, typed at your own speed over the last 30 days, less the time you spent speaking. It needs a typing speed, so people who never type are not on it.";
+    if (metric === "voice_saved") return "Time saved is the main voice ranking: how much longer typing your dictated words would have taken at your own speed over the last 30 days, less the time you spent speaking and fixing. Words are counted for people who turned that on; for everyone else they are reckoned at 150 a minute and the figure is marked ≈.";
+    if (metric === "voice_faster") return "Faster by voice is your words a minute by voice, after fixes, over your typing speed in the last 30 days. Marked ≈ where the words are reckoned, not counted.";
+    if (metric === "voice_speed") return "Voice speed is words a minute while speaking. It lists only people who turned on word counting, so every figure here is measured.";
+    if (metric === "voice_fix") return "Fix rate is the delete keys pressed within 30 seconds of a dictation, for each 100 words dictated. Fewest first.";
+    if (metric === "voice_share") return "Voice share is how much of your time speaking or typing over the " + noun + " was speaking.";
     return state.period === "day" ? "Consistency is whether you met your own daily goal that day."
       : "Consistency is the number of days in the " + noun + " you met your own daily goal.";
   }
   var units = { speed: "wpm", accuracy: "accurate", consistency: "met the daily goal", voice: "min spoken",
-                voice_count: "dictations", voice_avg: "sec each", voice_days: "days dictated", voice_saved: "min saved, est." };
+                voice_count: "dictations", voice_avg: "sec each", voice_days: "days dictated", voice_saved: "min saved",
+                voice_faster: "faster than typing", voice_speed: "wpm by voice", voice_fix: "fixes per 100 words", voice_share: "by voice" };
   var heads = { speed: "wpm", accuracy: "accuracy", consistency: "goal days", voice: "min spoken",
-                voice_count: "dictations", voice_avg: "sec each", voice_days: "days", voice_saved: "min saved" };
+                voice_count: "dictations", voice_avg: "sec each", voice_days: "days", voice_saved: "min saved",
+                voice_faster: "× faster", voice_speed: "wpm", voice_fix: "fixes / 100 words", voice_share: "by voice" };
+  // Figures built on words carry ≈ unless every word behind them was counted on that person's Mac.
+  var wordBuilt = { voice_saved: true, voice_faster: true, voice_fix: true };
+  function approx(row) { return wordBuilt[state.metric] && row && row.measured === false ? "≈ " : ""; }
   // The voice board has no kinds of typing, no second figure and no minimum of typing.
   function isVoice() { return state.kind === "voice"; }
   // Beside a voice figure: how many dictations it comes from, or on the dictations measure the minutes.
@@ -73,7 +82,8 @@
     if (metric === "accuracy") return (value * 100).toFixed(1) + "%";
     if (metric === "consistency") return value + (value === 1 ? " day" : " days");
     if (metric === "voice_count" || metric === "voice_days") return String(value);
-    if (metric === "voice_saved") return "≈ " + value.toFixed(1);
+    if (metric === "voice_faster") return value.toFixed(1) + "×";
+    if (metric === "voice_share") return (value * 100).toFixed(1) + "%";
     return value.toFixed(1);
   }
   function two(n) { return n < 10 ? "0" + n : String(n); }
@@ -161,7 +171,7 @@
       if (isYou(row)) who.appendChild(make("span", "youmark", "← you"));
       li.appendChild(who);
       var val = make("p", "val");
-      val.appendChild(make("b", "", figure(state.metric, row.value)));
+      val.appendChild(make("b", "", approx(row) + figure(state.metric, row.value)));
       val.appendChild(make("span", "", units[state.metric]));
       li.appendChild(val);
       var other = second(row);
@@ -241,7 +251,7 @@
         cell.appendChild(chip);
         tr.appendChild(cell);
       }
-      var val = make("td", "num val" + (top === "val" ? " best" : ""), figure(state.metric, row.value));
+      var val = make("td", "num val" + (top === "val" ? " best" : ""), approx(row) + figure(state.metric, row.value));
       if (state.metric === "speed") val.appendChild(make("small", "", "wpm"));
       tr.appendChild(val);
       if (detailed) tr.appendChild(movement(row));
@@ -300,7 +310,8 @@
     var w = words[state.period], isCurrent = state.at === current();
     if (!rows.length && isVoice()) {
       return show(F.notice(isCurrent ? "Nobody is on this one " + w.here + " yet." : "Nobody was on this one " + w.that + ".",
-        state.metric === "voice_saved" ? "It lists people who both dictated and typed in the " + w.noun + ", so there is a typing speed to compare with."
+        state.metric === "voice_speed" ? "It lists people who turned on word counting: in the app's Voice page, or with flurry voice words on."
+          : state.metric === "voice_saved" || state.metric === "voice_faster" ? "It lists people who dictated and have typed in the last 30 days, so there is a typing speed to compare with."
           : "When a dictation app such as Wispr Flow or Willow types for you, Flurry counts it and you appear here."));
     }
     if (!rows.length && !waiting.length) {

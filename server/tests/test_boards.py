@@ -630,6 +630,51 @@ class Voice(BoardsTestCase):
         _, view = self.service.handle("GET", "/v1/public/global?day=2026-05-10&metric=voice_saved", {}, b"")
         self.assertEqual(view["rows"], [])
 
+    def test_measured_words_and_fixes_give_four_more_rankings(self):
+        ada, bob, cyd = (self.register(name) for name in ("ada", "bob", "cyd"))
+        for person in (ada, bob, cyd):
+            self.ok(person.call("POST", "/v1/boards/global/join"))
+
+        def send(person, voice):
+            return person.call("PUT", "/v1/days/2026-03-03", {"modes": {"prose": mode()}, "goal_met": False, "voice": voice})
+
+        # Ada counts her words: 280 in 2 minutes, with 6 fixes. Bob sends only time. Cyd fixes a lot.
+        self.ok(send(ada, {"dictations": 6, "seconds": 120, "words": 280, "counted_seconds": 120, "fixes": 6}))
+        self.ok(send(bob, {"dictations": 2, "seconds": 60}))
+        self.ok(send(cyd, {"dictations": 4, "seconds": 60, "words": 150, "counted_seconds": 60, "fixes": 30}))
+
+        def board(metric):
+            _, view = self.service.handle("GET", f"/v1/public/global?week=2026-W10&metric={metric}", {}, b"")
+            return [(r["handle"], r["value"], r["measured"]) for r in view["rows"]]
+
+        # Voice speed lists only those whose words were counted.
+        self.assertEqual(board("voice_speed"), [("cyd", 150.0, True), ("ada", 140.0, True)])
+        # Fix rate ranks the fewest first; Bob's words are reckoned at 150 a minute, so his is an estimate.
+        self.assertEqual(board("voice_fix"), [("bob", 0.0, False), ("ada", 2.1, True), ("cyd", 20.0, True)])
+        # Typing is 62 wpm for all three. Ada: 280 words is 4.52 min of typing, less 2 speaking and
+        # 6 fixes at 2 keys each, 310 keys a minute: 4.52 - 2 - 0.04 = 2.5.
+        self.assertEqual(board("voice_saved"), [("ada", 2.5, True), ("bob", 1.4, False), ("cyd", 1.2, True)])
+        self.assertEqual(board("voice_faster"), [("bob", 2.4, False), ("ada", 2.2, True), ("cyd", 2.0, True)])
+        # Share of the time speaking or typing: 70 active minutes of typing each.
+        self.assertEqual(board("voice_share"), [("ada", 0.0278, True), ("bob", 0.0141, False), ("cyd", 0.0141, True)])
+        own = self.ok(bob.call("GET", "/v1/boards/global?week=2026-W10&metric=voice_speed"))["you"]
+        self.assertEqual(own["reason"], "word counting is off, so there is no voice speed")
+        own = self.ok(cyd.call("GET", "/v1/boards/global?week=2026-W10&metric=voice_fix"))["you"]
+        self.assertEqual((own["ranked"], own["rank"]), (True, 3))
+
+    def test_word_counts_that_cannot_be_are_refused(self):
+        ada = self.register("ada")
+        self.ok(ada.call("POST", "/v1/boards/global/join"))
+        for bad in [{"dictations": 1, "seconds": 60, "words": 100}, {"dictations": 1, "seconds": 60, "counted_seconds": 60},
+                    {"dictations": 1, "seconds": 60, "words": 100, "counted_seconds": 90},
+                    {"dictations": 1, "seconds": 60, "words": 5000, "counted_seconds": 60},
+                    {"dictations": 1, "seconds": 60, "fixes": -1}, {"dictations": 1, "seconds": 60, "fixes": 100001},
+                    {"dictations": 1, "seconds": 60, "text": "hello"}]:
+            status, _ = ada.call("PUT", "/v1/days/2026-03-02", {"modes": {"prose": mode()}, "goal_met": False, "voice": bad})
+            self.assertEqual(status, 400, bad)
+        self.ok(ada.call("PUT", "/v1/days/2026-03-02", {"modes": {"prose": mode()}, "goal_met": False,
+                                                        "voice": {"dictations": 1, "seconds": 60, "fixes": 3}}))
+
     def test_a_day_sent_again_replaces_its_dictations(self):
         ada = self.register("ada")
         self.ok(ada.call("POST", "/v1/boards/global/join"))

@@ -260,7 +260,7 @@ public struct BoardsView: View {
                             : "Nobody is ranked here yet. It takes \(Boards.minimumActiveText) in the \(allTime ? "period" : "week") and mode.")
                     }
                     ForEach(Array(view.rows.enumerated()), id: \.offset) { _, row in
-                        RankRow(rank: String(row.rank), handle: row.handle, value: formatted(row.value),
+                        RankRow(rank: String(row.rank), handle: row.handle, value: metric == Boards.voiceMetric ? row.timeSaved : formatted(row.value),
                                 minutes: row.activeMinutes, isYou: row.handle == cache.handle,
                                 detail: metric == Boards.voiceMetric ? "\(row.dictations ?? 0) dictation\(row.dictations == 1 ? "" : "s")" : nil)
                     }

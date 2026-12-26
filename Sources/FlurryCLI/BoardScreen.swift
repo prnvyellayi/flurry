@@ -47,12 +47,12 @@ public enum BoardScreen {
                 return "\(count) dictation\(count == 1 ? "" : "s")"
             }
             var entries = view.rows.prefix(rowLimit).map { row in
-                Entry(rank: String(row.rank), handle: row.handle, figure: value(row.value, metric: metric),
+                Entry(rank: String(row.rank), handle: row.handle, figure: metric == Boards.voiceMetric ? row.timeSaved : value(row.value, metric: metric),
                       time: beside(row), isYou: row.handle == cache.handle, rankNumber: row.rank)
             }
             // Your own row, when it is further down than the list shows.
             if let mine = view.rows.first(where: { $0.handle == cache.handle }), !entries.contains(where: \.isYou) {
-                entries.append(Entry(rank: String(mine.rank), handle: mine.handle, figure: value(mine.value, metric: metric),
+                entries.append(Entry(rank: String(mine.rank), handle: mine.handle, figure: metric == Boards.voiceMetric ? mine.timeSaved : value(mine.value, metric: metric),
                                      time: beside(mine), isYou: true, rankNumber: mine.rank))
             }
             let handleWidth = entries.map { $0.handle.count + ($0.isYou ? 7 : 0) }.max() ?? 0
