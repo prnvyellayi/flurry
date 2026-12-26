@@ -184,7 +184,7 @@ public enum PracticeSummary {
 /// a place on the board from the first day. Unlike a drill, this typing is counted.
 public struct WarmUpScreen: Equatable, Sendable {
     /// Seconds of typing the warm-up asks for: a little over the minute the board needs.
-    public static let goalSeconds = 64.0
+    public static let goalSeconds = SetupFlow.firstMinuteSeconds
 
     public var target: [Character]
     public var typed: [Character]

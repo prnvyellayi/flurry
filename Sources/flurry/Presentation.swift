@@ -26,9 +26,17 @@ func headlineRows(_ totals: Totals, _ byMode: [String: Totals], _ rules: ModeRul
     return rows
 }
 
+/// Dictations in words: how many, and how long was spent speaking when that is known.
+func voiceLine(_ voice: VoiceTotals, styled: Bool) -> String {
+    let count = "\(voice.dictations) dictation\(voice.dictations == 1 ? "" : "s")"
+    let spoken = voice.seconds >= 1 ? "\(Format.duration(voice.seconds)) speaking" : "speaking time not known"
+    return styled ? "\(Term.bold(count))  \(Term.dim(spoken + "; a dictation app typed for you"))" : "\(count), \(spoken)"
+}
+
 /// Time at the keyboard, time in calls and time capture was blind.
-func sessionRows(_ totals: Totals, _ blind: [(holder: String, seconds: Double)]) -> [String] {
+func sessionRows(_ totals: Totals, _ blind: [(holder: String, seconds: Double)], voice: VoiceTotals = VoiceTotals()) -> [String] {
     var rows: [String] = []
+    if voice.dictations > 0 { rows.append(Term.row("Voice", voiceLine(voice, styled: true), width: summaryLabelWidth)) }
     if totals.sessionSeconds > 0 {
         rows.append(Term.row("Session", "\(Format.duration(totals.sessionSeconds))  " + Term.dim("keyboard use with no gap over 5 minutes"), width: summaryLabelWidth))
     }
@@ -69,14 +77,14 @@ func printTodayStyled(_ store: Store, _ range: DayRange, _ totals: Totals, _ byM
     print("")
     if totals.isEmpty {
         print("  No typing recorded yet today.")
-        Term.printLines(sessionRows(totals, blind))
+        Term.printLines(sessionRows(totals, blind, voice: try store.voiceTotals(in: range)))
         if let goal { Term.printLines(goalRows(goal)) }
         try printAllMacs(store, range, own: byMode, rules)
         print(Term.hint("Capture is running only if `flurry status` says so."))
         return
     }
     Term.printLines(headlineRows(totals, byMode, rules))
-    Term.printLines(sessionRows(totals, blind))
+    Term.printLines(sessionRows(totals, blind, voice: try store.voiceTotals(in: range)))
     if let goal { Term.printLines(goalRows(goal)) }
     Term.printLines(modeTableLines(byMode, rules))
     try printAllMacs(store, range, own: byMode, rules)

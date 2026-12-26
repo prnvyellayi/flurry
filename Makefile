@@ -3,7 +3,7 @@
 # the Command Line Tools, this uses the Xcode in /Applications for the test run only.
 XCODE_DEV := /Applications/Xcode.app/Contents/Developer
 
-.PHONY: build test app run demo clean install release rollout
+.PHONY: dmg build test app run demo clean install release rollout
 
 build:
 	swift build
@@ -49,6 +49,10 @@ release:
 	cp scripts/get-flurry.sh server/public/install.sh
 
 # Rewrites only `rollout` in server/public/download/latest.json. 0 halts it. Does not deploy.
+# A disk image of the release build, for people who do not use a terminal (build/release/Flurry.dmg).
+dmg:
+	./scripts/make-dmg.sh
+
 rollout:
 	./scripts/set-rollout.sh "$(PERCENT)"
 

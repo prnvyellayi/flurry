@@ -33,7 +33,7 @@ let package = Package(
         // Pure functions over a `Style`, so tests can run them. No I/O, no network.
         .target(name: "FlurryCLI", dependencies: ["FlurryCore"]),
         // The `flurry` command-line tool.
-        .executableTarget(name: "flurry", dependencies: ["FlurryCore", "FlurryStore", "FlurryUI", "FlurryCLI", "FlurryUpdate"]),
+        .executableTarget(name: "flurry", dependencies: ["FlurryCore", "FlurryStore", "FlurrySystem", "FlurryUI", "FlurryCLI", "FlurryUpdate"]),
         // Leaderboard sync. The only target with network code; the others start it as a child process.
         .executableTarget(name: "flurry-sync", dependencies: ["FlurryCore", "FlurryStore", "FlurryUpdate"]),
         // Developer tool: simulated data and offscreen dashboard renders. Not shipped.
@@ -42,5 +42,6 @@ let package = Package(
         .testTarget(name: "FlurryStoreTests", dependencies: ["FlurryCore", "FlurryStore"]),
         .testTarget(name: "FlurryUpdateTests", dependencies: ["FlurryCore", "FlurryStore", "FlurryUpdate"]),
         .testTarget(name: "FlurryCLITests", dependencies: ["FlurryCore", "FlurryCLI"]),
+        .testTarget(name: "FlurryUITests", dependencies: ["FlurryCore", "FlurryStore", "FlurryUI"]),
     ]
 )

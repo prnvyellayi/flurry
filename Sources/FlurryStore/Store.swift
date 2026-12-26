@@ -210,6 +210,10 @@ public final class Store {
             words INTEGER NOT NULL DEFAULT 0, clean_words INTEGER NOT NULL DEFAULT 0,
             clean_chars INTEGER NOT NULL DEFAULT 0, lines INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(day, keyboard, layout)) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS voice(
+            day TEXT NOT NULL, hour INTEGER NOT NULL,
+            dictations INTEGER NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0,
+            PRIMARY KEY(day, hour)) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS practice(
             day TEXT NOT NULL, pair TEXT NOT NULL,
@@ -467,6 +471,21 @@ public final class Store {
         """, [.text(day), .int(hour), .text(holder), .double(seconds)])
     }
 
+    /// Adds one dictation to its hour: that it happened, and the seconds spent speaking.
+    public func addDictation(day: String, hour: Int, seconds: Double) throws {
+        try db.run("""
+        INSERT INTO voice(day, hour, dictations, seconds) VALUES(?,?,1,?)
+        ON CONFLICT(day, hour) DO UPDATE SET dictations = dictations + 1, seconds = seconds + excluded.seconds
+        """, [.text(day), .int(hour), .double(max(0, seconds))])
+    }
+
+    public func voiceTotals(in range: DayRange) throws -> VoiceTotals {
+        try db.query(
+            "SELECT COALESCE(SUM(dictations), 0), COALESCE(SUM(seconds), 0) FROM voice WHERE day BETWEEN ? AND ?",
+            [.text(range.from), .text(range.to)]
+        ) { VoiceTotals(dictations: $0.int(0), seconds: $0.double(1)) }.first ?? VoiceTotals()
+    }
+
     public func blindSeconds(in range: DayRange) throws -> Double {
         try db.query(
             "SELECT SUM(seconds) FROM blind WHERE day BETWEEN ? AND ?", [.text(range.from), .text(range.to)]
@@ -541,6 +560,8 @@ public final class Store {
          "For each day, keyboard and keyboard layout: active typing seconds, characters typed and deleted, words, clean words and the characters in them, and lines. The keyboard is \"Built-in\", \"External\" or the product name an external keyboard reports; the layout is the one selected in macOS."),
         ("practice", "Practice drills",
          "For each day and letter pair you practised in Flurry's own window: lines finished, characters typed, characters that did not match the line, and seconds. The lines are dictionary words Flurry chose; what you typed is not kept."),
+        ("voice", "Dictations",
+         "For each hour: how many times a dictation app typed for you, and the seconds its microphone was on for them. Flurry learns this from the app recording and then pasting; it never touches the audio or the text."),
         ("synced_hourly", "Hourly totals from your other Macs",
          "Only if you set a sync folder. A copy of the hourly totals each of your other Macs wrote there, with that Mac's random id and the label you gave it. Turning sync off deletes these rows."),
     ]
@@ -563,7 +584,7 @@ public final class Store {
             throw DatabaseError(message: "unknown table \(table)", code: -1)
         }
         let columns = try db.query("SELECT name FROM pragma_table_info('\(table)')") { $0.text(0) }
-        let order = table == "bursts" ? "start_ts DESC" : (["blind", "editor_stats", "synced_hourly"].contains(table) ? "day DESC, hour DESC" : "day DESC")
+        let order = table == "bursts" ? "start_ts DESC" : (["blind", "editor_stats", "synced_hourly", "voice"].contains(table) ? "day DESC, hour DESC" : "day DESC")
         let rows = try db.query("SELECT * FROM \(table) ORDER BY \(order) LIMIT ?", [.int(limit)]) { row in
             columns.indices.map { row.text(Int32($0)) }
         }

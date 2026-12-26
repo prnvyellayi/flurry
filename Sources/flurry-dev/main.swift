@@ -367,8 +367,7 @@ func renderAll(databasePath: String, outputDirectory: String) throws {
                size: NSSize(width: 670, height: 760), to: output.appendingPathComponent("boards-hidden-terminal.png"))
     try render(BoardsView(databaseURL: hidden.appendingPathComponent("flurry.sqlite"), metric: "consistency").padding(24).frame(maxHeight: .infinity, alignment: .top),
                size: NSSize(width: 670, height: 900), dark: true, to: output.appendingPathComponent("boards-hidden-consistency-dark.png"))
-    try render(OnboardingView(permissionGranted: false, onContinue: {}, onQuit: {}), size: NSSize(width: 560, height: 470),
-               to: output.appendingPathComponent("onboarding.png"))
+    try renderSetup(output: output)
     try renderWidgets(store: store, output: output)
     try renderImprove(besideDatabase: databasePath, output: output)
 }
@@ -489,6 +488,8 @@ func printKeyboards() {
 let arguments = Array(CommandLine.arguments.dropFirst())
 do {
     switch arguments.first {
+    case "voice-watch":
+        VoiceWatch.run(seconds: Double(arguments.dropFirst().first ?? "300") ?? 300)
     case "simulate" where arguments.count >= 2:
         try simulate(databasePath: arguments[1], days: arguments.count > 2 ? Int(arguments[2]) ?? 10 : 10)
     case "render" where arguments.count == 3:

@@ -13,10 +13,15 @@ see docs/delegation.md before delegating.
   places see characters: `TypingEngine` in the app, and the change handler in
   `editor-extension/src/extension.ts`, which reads inserted text for its length and shape and drops
   it. Everything either hands out is counts, timings and, from the extension, language names.
-  Three inputs of the app's own are apart from this: the practice drill box, `flurry practice` in a
+  Four inputs of the app's own are apart from this: the practice drill box, `flurry practice` in a
   terminal (it reads keys to compare them with the drill line in memory, and stores counts and
-  seconds), and the handle box shown after signing in to the leaderboard, whose text is the public
-  handle the person chose to send.
+  seconds), the first-minute box of the app's setup window (the same comparison; its keys are also
+  measured by the capture process as prose, under a `PracticeHold`), and the handle and
+  organisation name boxes, whose text is the public name the person chose to send.
+- Keys sent by other programs are never read. `EventTap` passes on only that a program pasted or
+  typed (asking for the event's length with no buffer), and `DictationDetector` joins that with
+  which app was recording from the microphone. What is stored is a count and seconds per hour:
+  no app name, no audio, no text. Flurry never opens an audio stream.
 - Network code lives only in the `flurry-sync` target (opt-in leaderboards). The agent, the CLI,
   the UI and the libraries they link stay free of it: no URLSession, no sockets. They reach the
   leaderboard service only by starting `flurry-sync` as a child process. `NetworkBoundaryTests`

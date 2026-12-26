@@ -98,6 +98,15 @@ public struct UserSettings: Codable, Equatable, Sendable {
         return mode
     }
 
+    /// True while the setup window's first minute is open and Flurry's own window is in front. Flurry's
+    /// own windows are excluded from capture (the dashboard's drills are typed there), and this is the one
+    /// exception: a hold that names a mode and the app itself. Nothing else in Flurry's windows is counted.
+    public func countsOwnWindow(frontmost bundleID: String?, at now: Date = Date()) -> Bool {
+        guard bundleID?.lowercased() == ModeRules.ownBundleID, let hold = practiceHold,
+              hold.countAs != nil, hold.bundleID?.lowercased() == ModeRules.ownBundleID else { return false }
+        return warmUpMode(frontmost: bundleID, at: now) != nil
+    }
+
     public func isPaused(at now: Date = Date()) -> Bool {
         guard paused else { return false }
         if let pauseEnds { return now < pauseEnds }
@@ -172,6 +181,7 @@ public enum PrivacyRules {
         "What is stored is counts and timings only: per key, per letter pair, per hour, per mode, per keyboard and keyboard layout (by their names), plus the length of each typing burst.",
         "The part of Flurry that watches the keyboard has no network code. One thing leaves this Mac, once you sign in to the leaderboard: your daily totals (speed, accuracy, active minutes, word counts) under a handle name you pick. `flurry board preview` prints exactly what is sent, and `flurry board delete-me` removes it from the server. Flurry also asks its website every few hours, and when you open its panel, whether a newer version exists; that request carries nothing about you or your typing, and `flurry update off` stops it.",
         "Excluded apps record nothing, not even counts. While a password field or other secure input is active, macOS hides every keystroke; Flurry records only how long that lasted and which app held it.",
+        "When a dictation app types for you, Flurry counts that it happened and how long that app's microphone was on. It never touches the audio or the text.",
         "You can see exactly what is stored, and delete all of it, at any time.",
     ]
 

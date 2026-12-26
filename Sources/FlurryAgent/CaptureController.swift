@@ -15,6 +15,10 @@ final class CaptureController {
     let store: Store
     private let engine: TypingEngine
     private let tap = EventTap()
+    /// Which apps record from the microphone, and what that and a program's paste add up to.
+    private let microphone = MicrophoneWatcher()
+    private var dictation = DictationDetector()
+    private var senderNames: [pid_t: String] = [:]
 
     private(set) var settings: UserSettings
     private(set) var state: AgentState
@@ -66,6 +70,9 @@ final class CaptureController {
         state = AgentState(pid: ProcessInfo.processInfo.processIdentifier, startedAt: Date(), appPath: Bundle.main.bundlePath)
         state.version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         tap.onKey = { [weak self] in self?.received($0) }
+        tap.onProgramInsert = { [weak self] in self?.programInserted(by: $0) }
+        microphone.onStart = { [weak self] in self?.dictation.microphoneOn(app: $0, at: ProcessInfo.processInfo.systemUptime) }
+        microphone.onStop = { [weak self] in self?.dictation.microphoneOff(app: $0, at: ProcessInfo.processInfo.systemUptime) }
         tap.keyboardLabel = { [weak self] type in self?.keyboardLabel(eventType: type) }
         do {
             keyboardLabeler.builtInType = try store.builtInKeyboardType()
@@ -192,6 +199,7 @@ final class CaptureController {
 
     /// Saves what is pending. Call before the app quits.
     func shutdown() {
+        microphone.stop()
         tap.setEnabled(false)
         engine.setMode(nil)
         flush()
@@ -308,10 +316,18 @@ final class CaptureController {
         let resolution = settings.rules.resolve(bundleID: frontmostBundleID)
         // A drill open in the terminal in front: its keys are practice, not work, exactly as in the dashboard's own window.
         let practising = settings.holdsPractice(frontmost: frontmostBundleID)
+        // The setup window's first minute is typed in Flurry's own window, which is otherwise excluded.
+        let ownWarmUp = resolution == .excluded && settings.countsOwnWindow(frontmost: frontmostBundleID)
+        let warmUp = settings.warmUpMode(frontmost: frontmostBundleID).flatMap { settings.rules.mode(id: $0) }
         var mode: Mode?
-        if case .mode(let resolved) = resolution, tap.isInstalled, granted, !paused, !practising {
-            // Setup's warm-up is real typing of words, measured as the mode it names wherever it is typed.
-            mode = settings.warmUpMode(frontmost: frontmostBundleID).flatMap { settings.rules.mode(id: $0) } ?? resolved
+        if tap.isInstalled, granted, !paused, !practising {
+            switch resolution {
+            case .mode(let resolved):
+                // Setup's warm-up is real typing of words, measured as the mode it names wherever it is typed.
+                mode = warmUp ?? resolved
+            case .excluded:
+                if ownWarmUp { mode = warmUp }
+            }
         }
 
         let burstWasOpen = engine.liveBurst != nil
@@ -327,9 +343,9 @@ final class CaptureController {
         state.permissionGranted = granted
         state.tapRunning = tap.isEnabled
         state.modeID = mode?.id
-        state.frontmostExcluded = resolution == .excluded
+        state.frontmostExcluded = resolution == .excluded && !ownWarmUp
         state.paused = paused
-        captureWanted = granted && consented && !paused && resolution != .excluded && !practising
+        captureWanted = granted && consented && !paused && (resolution != .excluded || ownWarmUp) && !practising
         state.composingInputSource = engine.wordLogicPaused
         writeState()
         onChange?()
@@ -369,6 +385,10 @@ final class CaptureController {
             folderSync.tick(storeURL: store.url) { [weak self] message in self?.fail(message) }
         }
         pollMicrophone()
+        // Follows a change of microphone; a no-op otherwise. Watching starts with consent.
+        if settings.consentedAt != nil { microphone.refresh() }
+        dictation.prune(before: ProcessInfo.processInfo.systemUptime - 60)
+        if senderNames.count > 200 { senderNames.removeAll() }
         postWeeklyReportIfDue()
         postBoardNoticeIfDue()
         postAwayNudgeIfDue()
@@ -505,6 +525,29 @@ final class CaptureController {
         state.secureInputHolder = status.active ? status.holder : nil
         writeState()
         onChange?()
+    }
+
+    // MARK: - Dictation
+
+    /// A program sent a paste or typed for the person. With that app's recording just before it, this
+    /// is a dictation: one more for the hour, with the seconds spent speaking. The tap delivers this
+    /// only while capture is on, so nothing is counted in an excluded app or while paused.
+    private func programInserted(by sender: pid_t) {
+        let name: String
+        if let known = senderNames[sender] {
+            name = known
+        } else {
+            name = NSRunningApplication(processIdentifier: sender)?.bundleIdentifier ?? ""
+            senderNames[sender] = name
+        }
+        guard !name.isEmpty, let found = dictation.textInserted(by: name, at: ProcessInfo.processInfo.systemUptime) else { return }
+        var clock = DayClock()
+        let when = clock.dayHour(Date())
+        do {
+            try store.addDictation(day: when.day, hour: when.hour, seconds: found.seconds)
+        } catch {
+            fail("Could not save a dictation: \(error)")
+        }
     }
 
     // MARK: - Keys

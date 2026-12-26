@@ -103,7 +103,7 @@ Releases use a separate identity, see [Updates](#updates).
 | `Sources/FlurryStore` | SQLite storage of aggregates, settings and agent state. |
 | `Sources/FlurrySystem` | Adapters to macOS: the clean-word check backed by the system spell checker, and the probes for Secure Input, attached keyboards and layout, and microphone use. |
 | `Sources/FlurryUpdate` | Updates: version comparison, the release manifest's validation, the rollout bucket, the trust check on a downloaded bundle, the stats backup and fingerprint, the swap and the rollback. No network code. |
-| `Sources/FlurryUI` | SwiftUI dashboard and onboarding. Talks only to the store, never to the event tap. |
+| `Sources/FlurryUI` | SwiftUI dashboard and the guided setup window (`SetupView`). Talks only to the store, never to the event tap. |
 | `Sources/FlurryAgent` | The menu-bar agent: event tap, capture control, status item, hotkey. |
 | `Sources/FlurryWidgetViews` | What the desktop widgets draw, in plain SwiftUI. Reads a `WidgetSnapshot`, nothing else. |
 | `Sources/FlurryWidgets` | The WidgetKit extension. `scripts/bundle.sh` wraps it into `Flurry.app/Contents/PlugIns/FlurryWidgets.appex`. |
@@ -137,6 +137,14 @@ Set `FLURRY_DB` to point every binary at a different file.
   admin lets the person in: `flurry board org members | allow <handle name>... | allow --all |
   remove | admin | unadmin`. When the last admin leaves, the member whose handle name sorts first
   takes over. The morning notification gives both places, and tells an admin how many are waiting.
+- **Dictations.** When a dictation app (Wispr Flow, Willow and the like) types for the person,
+  the agent counts it. It learns this from two facts: CoreAudio says which app is recording
+  (`MicrophoneWatcher`, by notification, no audio stream), and the key tap sees that same app
+  send a paste or characters right after (`DictationDetector`). A call never pastes and a text
+  expander never records, so neither counts. Stored per hour in `voice`: how many, and the
+  seconds spent speaking. Shown as "Voice" in `flurry today` and `flurry week`. Needs macOS 14.2
+  or later for the per-app recording state; on older systems nothing is counted. `flurry-dev
+  voice-watch <seconds>` runs the same detector live for checking against a real app.
 - **A nudge after an hour away.** When no key has been seen for an hour, between 09:00 and 21:00,
   the agent posts one notification calling the person back to the board, once for each quiet spell.
   A Mac that slept through the hour says nothing on waking. Same conditions as the morning one:
@@ -145,6 +153,16 @@ Set `FLURRY_DB` to point every binary at a different file.
   makes no connection itself.
 - **Setup asks for notifications.** After the checklist, `flurry setup` has the agent ask macOS
   whether Flurry may notify and waits up to a minute for the answer; a refusal does not stop setup.
+- **Setup inside the app.** Opening Flurry before it is set up (a `.dmg` install, no terminal) shows a
+  guided window, `SetupView` in `Sources/FlurryUI/SetupView.swift`: the rules, sign-in, organisation,
+  Input Monitoring, notifications, login item and editor extension, a first minute of typing, and the
+  rank. Which screen follows which is `SetupFlow` in `FlurryCore`. The screen reached is kept in the
+  store (`setup_step`), because macOS tells a running app about a newly granted Input Monitoring only
+  after a restart: "I've turned it on" relaunches Flurry and the window opens on the same screen. The
+  first minute is typed in Flurry's own window, which capture excludes; for those minutes only, a
+  `practiceHold` naming Flurry's own bundle id and `countAs: "prose"` makes the agent count it
+  (`UserSettings.countsOwnWindow`). The hold is withdrawn when the window loses focus or the screen is
+  left, so the dashboard's Practice view stays uncounted. `flurry setup` in a terminal is unchanged.
 
 ## Reporting a problem
 
@@ -652,7 +670,7 @@ what was tried and what the system said.
   `Tests/` (`make test`).
 - Engine to SQLite to CLI and dashboard, on simulated typing, including working-session time and
   blind time.
-- Every dashboard section and the onboarding screen, rendered offscreen in light and dark.
+- Every dashboard section and every screen of the guided setup window (`setup-*.png`), rendered offscreen; the first screen in light and dark.
 - Live key capture on real typing: the event tap delivers physical key presses, none are wrongly
   dropped as program-generated, and the aggregates reach the database and the CLI.
 - Migration of a real first-schema database, with its rows intact.

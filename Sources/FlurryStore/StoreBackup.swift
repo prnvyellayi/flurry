@@ -25,7 +25,7 @@ public struct StatsFingerprint: Equatable, Codable, Sendable {
     /// read offsets (`kv`, `editor_ingest`) are not stats.
     public static let statsTables = [
         "hourly", "key_stats", "bigram_stats", "bursts", "blind", "editor_stats",
-        "keyboard_stats", "practice", "synced_hourly",
+        "keyboard_stats", "practice", "voice", "synced_hourly",
     ]
 
     private static func close(_ a: Double, _ b: Double) -> Bool {

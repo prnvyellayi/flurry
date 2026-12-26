@@ -310,8 +310,8 @@ final class StoreTests: XCTestCase {
         try store.addBlindTime(day: "2026-12-08", hour: 10, holder: "com.apple.Terminal", seconds: 12)
 
         let inventory = try store.inventory()
-        XCTAssertEqual(inventory.map(\.table), ["hourly", "key_stats", "bigram_stats", "bursts", "blind", "editor_stats", "keyboard_stats", "practice", "synced_hourly"])
-        XCTAssertEqual(inventory.map(\.rows), [1, 1, 1, 1, 1, 0, 1, 0, 0])
+        XCTAssertEqual(inventory.map(\.table), ["hourly", "key_stats", "bigram_stats", "bursts", "blind", "editor_stats", "keyboard_stats", "practice", "voice", "synced_hourly"])
+        XCTAssertEqual(inventory.map(\.rows), [1, 1, 1, 1, 1, 0, 1, 0, 0, 0])
         XCTAssertEqual(inventory[0].firstDay, "2026-12-08")
         XCTAssertEqual(inventory[4].lastDay, "2026-12-08")
 
@@ -325,7 +325,7 @@ final class StoreTests: XCTestCase {
         XCTAssertThrowsError(try store.sample(table: "kv"))
 
         try store.deleteAllData()
-        XCTAssertEqual(try store.inventory().map(\.rows), [0, 0, 0, 0, 0, 0, 0, 0, 0])
+        XCTAssertEqual(try store.inventory().map(\.rows), [0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
         XCTAssertTrue(try store.keyboardStats(in: day).isEmpty)
         XCTAssertEqual(try store.blindSeconds(in: day), 0)
         XCTAssertEqual(try store.loadSettings().gapThreshold, 4, "settings survive a data wipe")
@@ -363,9 +363,10 @@ final class StoreTests: XCTestCase {
         let editorRecord = try XCTUnwrap(EditorRecord.parse(editorLine, now: Date(timeIntervalSince1970: 1_796_800_000)))
         try store.ingest([editorRecord], writer: editorRecord.writer, file: 0, offset: 0)
         try store.addPractice(day: "2026-12-08", pair: "th", PracticeStat(drills: 1, chars: 40, errors: 2, seconds: 12))
+        try store.addDictation(day: "2026-12-08", hour: 10, seconds: 4.5)
         try store.replaceSynced(machine: "11111111-2222-3333-4444-555555555555", label: "Mac",
                                 rows: [(HourKey(day: "2026-12-08", hour: 10, modeID: "prose"), Totals())])
-        XCTAssertEqual(try store.inventory().map(\.table).sorted(), ["bigram_stats", "blind", "bursts", "editor_stats", "hourly", "key_stats", "keyboard_stats", "practice", "synced_hourly"])
+        XCTAssertEqual(try store.inventory().map(\.table).sorted(), ["bigram_stats", "blind", "bursts", "editor_stats", "hourly", "key_stats", "keyboard_stats", "practice", "synced_hourly", "voice"])
         for table in try store.inventory().map(\.table) {
             let sample = try store.sample(table: table)
             XCTAssertFalse(sample.rows.isEmpty, table)
@@ -405,6 +406,24 @@ final class StoreTests: XCTestCase {
     }
 
     // MARK: - Blind time
+
+    func testDictationsAddUpByHourAndAreDeletedWithTheRest() throws {
+        let store = try makeStore()
+        XCTAssertEqual(try store.voiceTotals(in: DayRange(from: "2026-12-26", to: "2026-12-26")), VoiceTotals())
+        try store.addDictation(day: "2026-12-26", hour: 10, seconds: 6.1)
+        try store.addDictation(day: "2026-12-26", hour: 10, seconds: 3.8)
+        try store.addDictation(day: "2026-12-26", hour: 14, seconds: 0)
+        try store.addDictation(day: "2026-12-27", hour: 9, seconds: -5)
+        let day = try store.voiceTotals(in: DayRange(from: "2026-12-26", to: "2026-12-26"))
+        XCTAssertEqual(day.dictations, 3)
+        XCTAssertEqual(day.seconds, 9.9, accuracy: 0.0001)
+        // A negative length is stored as none.
+        XCTAssertEqual(try store.voiceTotals(in: DayRange(from: "2026-12-27", to: "2026-12-27")), VoiceTotals(dictations: 1, seconds: 0))
+        XCTAssertEqual(try store.sample(table: "voice").columns, ["day", "hour", "dictations", "seconds"])
+        XCTAssertEqual(try store.inventory().first { $0.table == "voice" }?.rows, 3)
+        try store.deleteAllData()
+        XCTAssertEqual(try store.voiceTotals(in: DayRange(from: "2026-12-01", to: "2026-12-31")), VoiceTotals())
+    }
 
     func testBlindTimeAddsUpAndSortsHoldersLongestFirst() throws {
         let store = try makeStore()

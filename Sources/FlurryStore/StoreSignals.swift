@@ -105,3 +105,22 @@ extension Store {
         try setValue("board_notice_asked", true)
     }
 }
+
+extension Store {
+    // MARK: - Guided setup
+
+    /// The screen of the app's setup window the person has reached (a `SetupStep` raw value), so a
+    /// relaunch carries on there. Nil when setup is not under way.
+    public func setupStep() throws -> Int? {
+        guard let data = try value("setup_step") else { return nil }
+        return try JSONDecoder().decode(Int.self, from: data)
+    }
+
+    public func setSetupStep(_ step: Int?) throws {
+        if let step {
+            try setValue("setup_step", step)
+        } else {
+            try db.run("DELETE FROM kv WHERE key = ?", [.text("setup_step")])
+        }
+    }
+}

@@ -2,6 +2,7 @@ import AppKit
 import FlurryCLI
 import FlurryCore
 import FlurryStore
+import FlurrySystem
 import FlurryUpdate
 
 // The `flurry` command-line tool. It reads the same database as the agent and changes settings
@@ -108,11 +109,12 @@ func holderName(_ holder: String) -> String {
 }
 
 /// Time at the keyboard, and time capture was blind, for the text summaries.
-func printSessionAndBlind(_ totals: Totals, _ blind: [(holder: String, seconds: Double)]) {
+func printSessionAndBlind(_ totals: Totals, _ blind: [(holder: String, seconds: Double)], voice: VoiceTotals = VoiceTotals()) {
     if Term.styled {
-        Term.printLines(sessionRows(totals, blind))
+        Term.printLines(sessionRows(totals, blind, voice: voice))
         return
     }
+    if voice.dictations > 0 { print("  Voice: \(voiceLine(voice, styled: false))") }
     if totals.sessionSeconds > 0 {
         print("  Working session \(Format.duration(totals.sessionSeconds)) (keyboard use with no gap over 5 minutes)")
     }
@@ -444,6 +446,7 @@ func today() throws {
     let settings = try store.loadSettings()
     let rules = settings.rules
     let blind = try store.blindByHolder(in: range)
+    let voice = try store.voiceTotals(in: range)
     let goal = try store.goalStatus(settings: settings)
     if json {
         var object = summary(totals)
@@ -462,6 +465,8 @@ func today() throws {
         object["modes"] = modes
         object.merge(splitJSON(byMode, rules)) { _, new in new }
         object.merge(blindJSON(blind)) { _, new in new }
+        object["voice_dictations"] = voice.dictations
+        object["voice_seconds"] = round(voice.seconds)
         try addAllMacs(&object, store, range, own: byMode, rules)
         try emit(object)
         return
@@ -477,13 +482,13 @@ func today() throws {
     print("Today · \(range.to)")
     if totals.isEmpty {
         print("  No typing recorded yet today.")
-        printSessionAndBlind(totals, blind)
+        printSessionAndBlind(totals, blind, voice: voice)
         if let goal { print("  \(goal.line)") }
         try printAllMacs(store, range, own: byMode, rules)
         return
     }
     print(headline(totals, byMode, rules))
-    printSessionAndBlind(totals, blind)
+    printSessionAndBlind(totals, blind, voice: voice)
     if let goal { print("  \(goal.line)\(goal.isMet ? " · met" : "")") }
     printModes(byMode, rules)
     try printAllMacs(store, range, own: byMode, rules)
@@ -676,11 +681,14 @@ func week() throws {
     let peak = Insights.peakWindow(byHour: try store.totalsByHour(in: month, modes: sentenceModes), daysWithData: days)
     let bigrams = try store.bigrams(in: range).filter { $0.stat.count >= 5 && $0.stat.errors > 0 }.prefix(3)
     let blind = try store.blindByHolder(in: range)
+    let voice = try store.voiceTotals(in: range)
 
     if json {
         var object = summary(totals)
         object.merge(splitJSON(byMode, rules)) { _, new in new }
         object.merge(blindJSON(blind)) { _, new in new }
+        object["voice_dictations"] = voice.dictations
+        object["voice_seconds"] = round(voice.seconds)
         object["from"] = range.from
         object["to"] = range.to
         object["days"] = byDay.map { entry -> [String: Any] in
@@ -711,13 +719,13 @@ func week() throws {
         print("")
         guard !totals.isEmpty else {
             print("  No typing recorded in this period.")
-            Term.printLines(sessionRows(totals, blind))
+            Term.printLines(sessionRows(totals, blind, voice: voice))
             try printAllMacs(store, range, own: byMode, rules)
             print(Term.hint("`flurry today` shows today so far."))
             return
         }
         Term.printLines(headlineRows(totals, byMode, rules))
-        Term.printLines(sessionRows(totals, blind))
+        Term.printLines(sessionRows(totals, blind, voice: voice))
         print(Term.section("By day", "speed in sentences, accuracy and active time over everything"))
         let busiest = byDay.map(\.totals.activeSeconds).max() ?? 0
         Term.printLines(Term.table(["Day", "Speed", "Accuracy", "Active", ""], byDay.map { entry in
@@ -748,12 +756,12 @@ func week() throws {
     print("Last 7 days · \(range.from) to \(range.to)")
     if totals.isEmpty {
         print("  No typing recorded in this period.")
-        printSessionAndBlind(totals, blind)
+        printSessionAndBlind(totals, blind, voice: voice)
         try printAllMacs(store, range, own: byMode, rules)
         return
     }
     print(headline(totals, byMode, rules))
-    printSessionAndBlind(totals, blind)
+    printSessionAndBlind(totals, blind, voice: voice)
     print("\nBy day (speed in sentences, accuracy and active time over everything)")
     for entry in byDay {
         print("  \(entry.day)  \(pad(Format.wpm(sentencesByDay[entry.day]?.netWPM) + " wpm", 9)) \(pad(Format.percent(entry.totals.accuracy), 7)) \(Format.duration(entry.totals.activeSeconds))")
@@ -1092,65 +1100,20 @@ To grant it by hand:
 
 // MARK: - Install helpers
 
-/// Runs a program and returns its exit status and output.
-func run(_ executable: String, _ arguments: [String]) -> (status: Int32, output: String) {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: executable)
-    process.arguments = arguments
-    let pipe = Pipe()
-    process.standardOutput = pipe
-    process.standardError = pipe
-    do { try process.run() } catch { return (-1, "\(error.localizedDescription)") }
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    return (process.terminationStatus, String(decoding: data, as: UTF8.self))
-}
-
 /// Editors built on VS Code that are installed here, with the command-line tool each ships.
 func installedEditors() -> [(name: String, cli: String)] {
-    let known: [(String, String, String)] = [
-        ("Cursor", "/Applications/Cursor.app/Contents/Resources/app/bin/cursor", "cursor"),
-        ("VS Code", "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code", "code"),
-        ("Windsurf", "/Applications/Windsurf.app/Contents/Resources/app/bin/windsurf", "windsurf"),
-        ("VSCodium", "/Applications/VSCodium.app/Contents/Resources/app/bin/codium", "codium"),
-    ]
-    let home = FileManager.default.homeDirectoryForCurrentUser.path
-    let searchPath = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
-    var found: [(String, String)] = []
-    for (name, bundled, command) in known {
-        let candidates = [bundled, bundled.replacingOccurrences(of: "/Applications/", with: "\(home)/Applications/")]
-            + searchPath.map { "\($0)/\(command)" }
-        if let cli = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
-            found.append((name, cli))
-        }
-    }
-    return found
+    EditorInstall.installedEditors().map { ($0.name, $0.cli) }
 }
 
 /// The packaged editor extension that ships inside the app.
-func bundledExtension(_ app: URL?) -> URL? {
-    guard let url = app?.appendingPathComponent("Contents/Resources/flurry-editor.vsix"),
-          FileManager.default.fileExists(atPath: url.path) else { return nil }
-    return url
-}
+func bundledExtension(_ app: URL?) -> URL? { EditorInstall.bundledExtension(app) }
 
 /// Installs the editor extension into each VS Code-based editor found. Returns what happened per editor.
 func installEditorExtension(app: URL?) throws -> [(editor: String, installed: Bool, detail: String)] {
     guard let vsix = bundledExtension(app) else {
         throw CLIError(message: "This build of Flurry does not include the editor extension. Rebuild with `make app` on a Mac that has Node.js, or install editor-extension/ by hand.")
     }
-    var results: [(String, Bool, String)] = []
-    for editor in installedEditors() {
-        var arguments = ["--install-extension", vsix.path, "--force"]
-        // Tests point this at a scratch folder so no real editor profile is touched.
-        if let scratch = ProcessInfo.processInfo.environment["FLURRY_SETUP_EXTENSIONS_DIR"], !scratch.isEmpty {
-            arguments = ["--extensions-dir", "\(scratch)/\(editor.name)"] + arguments
-        }
-        let outcome = run(editor.cli, arguments)
-        let lastLine = outcome.output.split(separator: "\n").last.map(String.init) ?? ""
-        results.append((editor.name, outcome.status == 0, lastLine))
-    }
-    return results
+    return EditorInstall.install(vsix: vsix).map { ($0.editor, $0.installed, $0.detail) }
 }
 
 func extensionCommand() throws {

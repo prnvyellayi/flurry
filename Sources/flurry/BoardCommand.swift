@@ -92,20 +92,13 @@ struct OrgEntry: Equatable {
 /// Nil with the reason printed when the list could not be fetched.
 private func loadOrgs() -> (orgs: [OrgEntry], mine: String?, name: String?, role: String?, waiting: Int)? {
     let result = SyncTool.run(["orgs"], databaseURL: Store.defaultURL, capture: true)
-    let line = result.output.split(separator: "\n").last { $0.hasPrefix("{") }
-    guard result.status == 0, let line, let answer = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else {
+    guard result.status == 0, let listing = OrgListing.parse(result.output) else {
         warnLoud("The list of organisations could NOT be fetched.")
         for message in syncMessages(result.output) where !message.hasPrefix("{") { warnLoud(message) }
         return nil
     }
-    let orgs: [OrgEntry] = (answer["orgs"] as? [[String: Any]] ?? []).compactMap { entry in
-        guard let code = entry["code"] as? String, Boards.isValidCode(code) else { return nil }
-        let name = BoardsCache.printable(entry["name"] as? String ?? "", limit: 40).trimmingCharacters(in: .whitespaces)
-        return name.isEmpty ? nil : OrgEntry(code: code, name: name, members: max(0, entry["members"] as? Int ?? 0))
-    }
-    let mine = (answer["mine"] as? String).flatMap { Boards.isValidCode($0) ? $0 : nil }
-    let name = (answer["name"] as? String).map { BoardsCache.printable($0, limit: 40) }
-    return (orgs, mine, mine == nil ? nil : name, answer["role"] as? String, max(0, answer["pending"] as? Int ?? 0))
+    let orgs = listing.orgs.map { OrgEntry(code: $0.code, name: $0.name, members: $0.members) }
+    return (orgs, listing.mine, listing.name, listing.role, listing.waiting)
 }
 
 private func people(_ count: Int) -> String { "\(count) \(count == 1 ? "person" : "people")" }
