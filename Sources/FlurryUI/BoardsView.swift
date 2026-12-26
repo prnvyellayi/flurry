@@ -200,7 +200,7 @@ public struct BoardsView: View {
         switch metric {
         case "accuracy": return String(format: "%.1f%%", value * 100)
         case "consistency": return "\(Int(value)) day\(Int(value) == 1 ? "" : "s") on goal"
-        case "voice": return String(format: "%.1f min spoken", value)
+        case "voice_saved": return String(format: "≈ %.1f min saved", value)
         default: return String(format: "%.1f wpm", value)
         }
     }
@@ -209,7 +209,7 @@ public struct BoardsView: View {
         switch metric {
         case "accuracy": return "Accuracy across the period, weighted by active minutes."
         case "consistency": return "Days in the period on which the daily goal was met."
-        case "voice": return "Minutes spent dictating in the period: the time a dictation app's microphone was on before it typed for you. Modes do not apply."
+        case "voice_saved": return "The voice board: an estimate of the minutes dictation saved against each person's own typing speed over 30 days. Modes do not apply."
         default: return "The median of each day's median burst speed, so one lucky run does not win."
         }
     }
@@ -243,7 +243,7 @@ public struct BoardsView: View {
                         Text("Speed").tag("speed")
                         Text("Accuracy").tag("accuracy")
                         Text("Consistency").tag("consistency")
-                        Text("Voice").tag("voice")
+                        Text("Voice").tag("voice_saved")
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -252,22 +252,22 @@ public struct BoardsView: View {
             }
 
             Card(title: "\(board.name.isEmpty ? board.code : board.name) · \(allTime ? "all time" : "week \(cache.week)")") {
-                if let view = board.view(week: allTime ? "all" : cache.week, mode: metric == "voice" ? "all" : mode, metric: metric) {
+                if let view = board.view(week: allTime ? "all" : cache.week, mode: metric == Boards.voiceMetric ? "all" : mode, metric: metric) {
                     Text(metricNote).font(.caption).foregroundStyle(.secondary)
                     if view.rows.isEmpty {
-                        EmptyNote(text: metric == "voice"
+                        EmptyNote(text: metric == Boards.voiceMetric
                             ? "Nobody has dictated in this \(allTime ? "period" : "week") yet. When a dictation app types for you, it counts."
                             : "Nobody is ranked here yet. It takes \(Boards.minimumActiveText) in the \(allTime ? "period" : "week") and mode.")
                     }
                     ForEach(Array(view.rows.enumerated()), id: \.offset) { _, row in
                         RankRow(rank: String(row.rank), handle: row.handle, value: formatted(row.value),
                                 minutes: row.activeMinutes, isYou: row.handle == cache.handle,
-                                detail: metric == "voice" ? "\(row.dictations ?? 0) dictation\(row.dictations == 1 ? "" : "s")" : nil)
+                                detail: metric == Boards.voiceMetric ? "\(row.dictations ?? 0) dictation\(row.dictations == 1 ? "" : "s")" : nil)
                     }
                     if !view.you.ranked {
                         Divider()
                         RankRow(rank: "–", handle: cache.handle, value: formatted(view.you.value),
-                                minutes: view.you.activeMinutes, isYou: true, detail: metric == "voice" ? "" : nil)
+                                minutes: view.you.activeMinutes, isYou: true, detail: metric == Boards.voiceMetric ? "" : nil)
                         // While hidden, the server still says which place the caller would hold.
                         Text(view.you.hidden && view.you.rank != nil
                             ? "Your rank is hidden from others. You would be number \(view.you.rank ?? 0)."

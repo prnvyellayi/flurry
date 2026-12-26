@@ -199,6 +199,7 @@ final class CaptureController {
 
     /// Saves what is pending. Call before the app quits.
     func shutdown() {
+        saveVoiceFixes()
         microphone.stop()
         tap.setEnabled(false)
         engine.setMode(nil)
@@ -388,6 +389,7 @@ final class CaptureController {
         // Follows a change of microphone; a no-op otherwise. Watching starts with consent.
         if settings.consentedAt != nil { microphone.refresh() }
         dictation.prune(before: ProcessInfo.processInfo.systemUptime - 60)
+        saveVoiceFixes()
         if senderNames.count > 200 { senderNames.removeAll() }
         postWeeklyReportIfDue()
         postBoardNoticeIfDue()
@@ -541,12 +543,52 @@ final class CaptureController {
             senderNames[sender] = name
         }
         guard !name.isEmpty, let found = dictation.textInserted(by: name, at: ProcessInfo.processInfo.systemUptime) else { return }
+        saveVoiceFixes()
+        lastDictationUptime = ProcessInfo.processInfo.systemUptime
         var clock = DayClock()
         let when = clock.dayHour(Date())
+        lastDictationHour = when
+        guard settings.countDictatedWords else {
+            saveDictation(found, at: when, words: nil)
+            return
+        }
+        // The app puts its text on the clipboard, sends the paste, and takes the text off again a
+        // moment later. Looked at once in between, for how many words it holds, and let go.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+            let words = NSPasteboard.general.string(forType: .string).map(VoiceInsights.wordCount)
+            self?.saveDictation(found, at: when, words: words)
+        }
+    }
+
+    private var lastDictationUptime: TimeInterval?
+    private var lastDictationHour: (day: String, hour: Int)?
+    private var pendingVoiceFixes = 0
+
+    private func saveDictation(_ found: DictationDetector.Dictation, at when: (day: String, hour: Int), words: Int?) {
         do {
-            try store.addDictation(day: when.day, hour: when.hour, seconds: found.seconds)
+            try store.addDictation(day: when.day, hour: when.hour, seconds: found.seconds, words: words)
         } catch {
             fail("Could not save a dictation: \(error)")
+        }
+    }
+
+    /// A delete key pressed within half a minute of a dictation is a correction to what it typed.
+    /// Only the key's kind and the time are looked at.
+    private func noteVoiceFix(_ input: KeyInput) {
+        guard let last = lastDictationUptime, input.keyCode == 51 || input.keyCode == 117,
+              input.uptime >= last, input.uptime - last <= VoiceInsights.fixWindow else { return }
+        pendingVoiceFixes += 1
+    }
+
+    /// Writes the corrections counted since the last dictation. Called before the next one is
+    /// counted and with each housekeeping pass, so a write does not ride on every key.
+    private func saveVoiceFixes() {
+        guard pendingVoiceFixes > 0, let when = lastDictationHour else { return }
+        do {
+            try store.addVoiceFixes(day: when.day, hour: when.hour, count: pendingVoiceFixes)
+            pendingVoiceFixes = 0
+        } catch {
+            fail("Could not save corrections after a dictation: \(error)")
         }
     }
 
@@ -554,6 +596,7 @@ final class CaptureController {
 
     private func received(_ input: KeyInput) {
         lastKeyAt = Date()
+        noteVoiceFix(input)
         // Only the time of the event is passed on; a reminder is due at most once per threshold.
         if let minutes = breaks.key(at: input.uptime) { breakNotifier.post(minutes: minutes) }
         // The fatigue detector gets the time and the kind of key, never the key itself. It always

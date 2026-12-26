@@ -76,7 +76,7 @@
 <p class="eyebrow s">// reference</p>
 <h2 class="h2 m" id="ref-h">Every command, <i>in one place.</i></h2>
 <div class="ref">
-<nav class="ref-nav" aria-label="Command groups"><a href="#g-look"><span>Look</span><span>09</span></a><a href="#g-control"><span>Control</span><span>09</span></a><a href="#g-board"><span>Board</span><span>20</span></a><a href="#g-editor"><span>Editor</span><span>02</span></a><a href="#g-data"><span>Data</span><span>05</span></a><a href="#g-housekeeping"><span>Housekeeping</span><span>05</span></a><p class="note">// every command<br>// takes --json</p></nav>
+<nav class="ref-nav" aria-label="Command groups"><a href="#g-look"><span>Look</span><span>10</span></a><a href="#g-control"><span>Control</span><span>09</span></a><a href="#g-board"><span>Board</span><span>20</span></a><a href="#g-editor"><span>Editor</span><span>02</span></a><a href="#g-data"><span>Data</span><span>05</span></a><a href="#g-housekeeping"><span>Housekeeping</span><span>05</span></a><p class="note">// every command<br>// takes --json</p></nav>
 <div>
 <section class="ref-group" id="g-look" aria-labelledby="g-look-h">
 <header><h3 id="g-look-h">Look</h3><span>01 / 06</span></header>
@@ -86,6 +86,7 @@
 <div><dt><code>flurry report<span class="args"></span></code></dt><dd>Last complete week against the one before, with one tip.</dd></div>
 <div><dt><code>flurry report<span class="args"> notify [on|off]</span></code></dt><dd>Post that report as a notification once a week, from Monday 09:00.</dd></div>
 <div><dt><code>flurry practice<span class="args"></span></code></dt><dd>Type short drills, in the terminal, for the letter pairs that cost you the most time. Practice is not counted as real work. <code>practice th</code> drills a pair you pick, <code>practice stats</code> prints the pairs and whether practice shows in real work.</dd></div>
+<div><dt><code>flurry voice<span class="args"> [--days N]</span></code></dt><dd>Dictation: time saved, how much faster than your typing, voice speed, fix rate, voice share and streak. <code>voice words on</code> counts the real words a dictation app types for you; off, they are estimated from speaking time.</dd></div>
 <div><dt><code>flurry keyboards<span class="args"> [--days N]</span></code></dt><dd>Speed and accuracy per keyboard and keyboard layout.</dd></div>
 <div><dt><code>flurry coach<span class="args"> [--days N]</span></code></dt><dd>Shortcuts that would replace long runs of arrow keys and deletes in code.</dd></div>
 <div><dt><code>flurry card<span class="args"> [--out path] [--dark]</span></code></dt><dd>Write last week's totals as a PNG to share (default flurry-week.png).</dd></div>
@@ -110,7 +111,7 @@
 <header><h3 id="g-board-h">Board</h3><span>03 / 06</span></header>
 <dl class="cmds">
 <div><dt><code>flurry board<span class="args"></span></code></dt><dd>With no argument, show your rankings: the global board and your organisation's.</dd></div>
-<div><dt><code>flurry board voice<span class="args"></span></code></dt><dd>The voice ranking: minutes spent dictating this week, on the global board and in your organisation.</dd></div>
+<div><dt><code>flurry board voice<span class="args"></span></code></dt><dd>The voice ranking: time saved by dictating this week, on the global board and in your organisation.</dd></div>
 <div><dt><code>flurry board org<span class="args"></span></code></dt><dd>Pick the organisation you type for, or start one. You are in one at a time, and an admin there lets you in. <code>org list</code> shows them all, <code>org create name</code> starts one with you as its admin, <code>org leave</code> takes you out.</dd></div>
 <div><dt><code>flurry board org members<span class="args"></span></code></dt><dd>For admins: who is waiting to join, who the admins are, and every member.</dd></div>
 <div><dt><code>flurry board org allow<span class="args"> handle… | --all</span></code></dt><dd>For admins: let in the people named, or everyone waiting.</dd></div>

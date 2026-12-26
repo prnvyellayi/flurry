@@ -108,6 +108,26 @@ final class DictationTests: XCTestCase {
         XCTAssertNil(none.averageSeconds)
         XCTAssertNil(none.share)
         XCTAssertNil(none.estimatedSecondsSaved)
+        // With words counted, the figures are measured: 280 words in those 2 minutes is 140 wpm by voice.
+        let measured = VoiceInsights(totals: VoiceTotals(dictations: 6, seconds: 120, longest: 41, words: 280, counted: 6, countedSeconds: 120, fixes: 6),
+                                     typingSeconds: 480, typingWPM: 60)
+        XCTAssertTrue(measured.wordsMeasured)
+        XCTAssertFalse(v.wordsMeasured)
+        XCTAssertNil(v.voiceWPM)
+        XCTAssertEqual(measured.voiceWPM ?? 0, 140, accuracy: 0.0001)
+        XCTAssertEqual(measured.words, 280)
+        // Six fixes in 280 words; each is two keys at 300 keys a minute, 0.4 s, so 2.4 s of fixing.
+        XCTAssertEqual(measured.fixesPer100Words ?? 0, 6.0 / 280 * 100, accuracy: 0.0001)
+        XCTAssertEqual(measured.fixSeconds, 2.4, accuracy: 0.0001)
+        // 280 words at 60 wpm is 280 s of typing; less 120 s speaking and 2.4 s fixing.
+        XCTAssertEqual(measured.secondsSaved ?? 0, 157.6, accuracy: 0.0001)
+        XCTAssertEqual(measured.speedUp ?? 0, 280 / (122.4 / 60) / 60, accuracy: 0.0001)
+        // Half counted: the rest is reckoned at the pace the counted half was spoken at.
+        let half = VoiceInsights(totals: VoiceTotals(dictations: 2, seconds: 120, words: 100, counted: 1, countedSeconds: 60), typingSeconds: 0, typingWPM: 60)
+        XCTAssertFalse(half.wordsMeasured)
+        XCTAssertEqual(half.words, 200)
+        XCTAssertEqual(VoiceInsights.wordCount("  ship it,  then\nwe talk "), 5)
+        XCTAssertEqual(VoiceInsights.wordCount(""), 0)
         // Dictations counted without a speaking time have no average length.
         XCTAssertNil(VoiceInsights(totals: VoiceTotals(dictations: 3, seconds: 0), typingSeconds: 10, typingWPM: 60).averageSeconds)
     }

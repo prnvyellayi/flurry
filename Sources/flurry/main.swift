@@ -1263,6 +1263,7 @@ do {
     case "goal": try goalCommand()
     case "breaks": try breaksCommand()
     case "fatigue": try fatigueCommand()
+    case "voice": try voiceCommand()
     case "report": if arguments.first == "notify" { try reportNotifyCommand() } else { try reportCommand() }
     case "practice": try practiceCommand()
     case "card": try cardCommand()

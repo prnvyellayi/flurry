@@ -34,7 +34,7 @@
   // Two boards share the page: typing, and voice. `metric` is the measure on show; each board
   // remembers its own, so going back to one finds it as it was left.
   var state = { metric: "speed", mode: "all", period: "month", at: startOf("month", now), board: "global",
-                kind: "typing", typingMetric: "speed", voiceMetric: "voice" };
+                kind: "typing", typingMetric: "speed", voiceMetric: "voice_saved" };
   function current() { return startOf(state.period, now); }
   var words = {
     day: { noun: "day", here: "today", this_: "Today's board. ", last: "Yesterday's board. ", that: "that day" },
@@ -53,7 +53,7 @@
     if (metric === "voice_count") return "Dictations is how many times a dictation app typed for you over the " + noun + ".";
     if (metric === "voice_avg") return "Average length is the seconds one dictation lasted, over the " + noun + ".";
     if (metric === "voice_days") return state.period === "day" ? "Days is whether you dictated that day." : "Days is how many days in the " + noun + " you dictated.";
-    if (metric === "voice_saved") return "Time saved is an estimate: the words that speaking time holds at 150 a minute, typed at your own typing speed, less the time you spent speaking. It needs a typing speed, so people who never type are not on it.";
+    if (metric === "voice_saved") return "Time saved is the main voice ranking, and an estimate: the words your speaking time holds at 150 a minute, typed at your own speed over the last 30 days, less the time you spent speaking. It needs a typing speed, so people who never type are not on it.";
     return state.period === "day" ? "Consistency is whether you met your own daily goal that day."
       : "Consistency is the number of days in the " + noun + " you met your own daily goal.";
   }

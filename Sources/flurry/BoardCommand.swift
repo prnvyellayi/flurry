@@ -333,7 +333,7 @@ private func boardRanksStyled(metric: String = "speed") throws -> Int32 {
     }
     let onGlobal = cache.boards.contains { $0.code == Boards.globalBoard }
     Term.printLines(BoardScreen.lines(Term.screenStyle, cache: cache, metric: metric, serverLink: onGlobal ? Term.style.link("/board?you=" + (credentials.handle ?? ""), base: credentials.server) : nil))
-    if metric == "speed" { print(Term.hint("`flurry board voice` ranks dictation: minutes spoken this week.")) }
+    if metric == "speed" { print(Term.hint("`flurry board voice` ranks dictation: time saved this week.")) }
     return 0
 }
 

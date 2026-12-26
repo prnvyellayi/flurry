@@ -181,8 +181,8 @@ final class BoardsTests: XCTestCase {
             BoardsCache.View(week: "2026-W52", mode: mode, metric: metric, rows: [.init(rank: 1, handle: "jun", value: 8.7, activeMinutes: 0, dictations: 22)], you: you)
         }
         let cache = BoardsCache(fetchedAt: Date(), handle: "mira", hidden: false, week: "2026-W52",
-                                boards: [.init(code: "global", name: "Global", views: [view("all", "voice"), view("prose", "voice"), view("all", "volume")])]).sanitized()
-        XCTAssertEqual(cache.boards[0].views.map { "\($0.mode)/\($0.metric)" }, ["all/voice"])
+                                boards: [.init(code: "global", name: "Global", views: [view("all", "voice_saved"), view("prose", "voice_saved"), view("all", "voice"), view("all", "volume")])]).sanitized()
+        XCTAssertEqual(cache.boards[0].views.map { "\($0.mode)/\($0.metric)" }, ["all/voice_saved"])
         XCTAssertEqual(cache.boards[0].views[0].rows[0].dictations, 22)
     }
 

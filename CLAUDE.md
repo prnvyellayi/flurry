@@ -20,8 +20,12 @@ see docs/delegation.md before delegating.
   organisation name boxes, whose text is the public name the person chose to send.
 - Keys sent by other programs are never read. `EventTap` passes on only that a program pasted or
   typed (asking for the event's length with no buffer), and `DictationDetector` joins that with
-  which app was recording from the microphone. What is stored is a count and seconds per hour:
+  which app was recording from the microphone. What is stored is counts and seconds per hour:
   no app name, no audio, no text. Flurry never opens an audio stream.
+- One more place sees text, and only when the person has turned `countDictatedWords` on:
+  `CaptureController.programInserted` reads the clipboard once, 80 ms after a dictation app's
+  paste, hands it to `VoiceInsights.wordCount`, and keeps the number. Nowhere else may read the
+  clipboard, and never when the setting is off.
 - Network code lives only in the `flurry-sync` target (opt-in leaderboards). The agent, the CLI,
   the UI and the libraries they link stay free of it: no URLSession, no sockets. They reach the
   leaderboard service only by starting `flurry-sync` as a child process. `NetworkBoundaryTests`

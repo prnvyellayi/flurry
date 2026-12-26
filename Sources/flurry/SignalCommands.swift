@@ -200,3 +200,92 @@ func reportNotifyCommand() throws {
     }
     if let warning, !json { warnLoud(warning) }
 }
+
+// MARK: - Voice
+
+/// `flurry voice [--days N] [words on|off]`: everything Flurry knows about dictation, and the switch
+/// that lets it count the words.
+func voiceCommand() throws {
+    let store = try openStore(mustExist: false)
+    if arguments.first == "words" {
+        arguments.removeFirst()
+        try applyOnOff(usage: "Usage: flurry voice words [on|off]", { $0.countDictatedWords = $1 }, store: store)
+        let on = try store.loadSettings().countDictatedWords
+        if json {
+            try emit(["count_dictated_words": on] as [String: Any])
+            return
+        }
+        print(Term.styled ? Term.title("Word counting") + "\n" : "", terminator: "")
+        print((Term.styled ? "  " : "Word counting: ") + (on ? "on" : "off"))
+        print((Term.styled ? "  " : "") + (on
+            ? "Flurry reads what a dictation app pasted, in memory, to count its words. The text is never stored or sent. macOS may ask once whether Flurry may read what other apps paste."
+            : "Words, time saved and the speed-up are estimates from speaking time, at \(Int(VoiceInsights.spokenWordsPerMinute)) words a minute. `flurry voice words on` measures them."))
+        return
+    }
+    var days = 1
+    if let index = arguments.firstIndex(of: "--days") {
+        guard arguments.count > index + 1, let n = Int(arguments[index + 1]), (1...365).contains(n) else {
+            throw CLIError(message: "Usage: flurry voice [--days N] | flurry voice words [on|off]", code: 2, example: "flurry voice --days 7")
+        }
+        days = n
+    } else if !arguments.isEmpty {
+        throw CLIError(message: "Usage: flurry voice [--days N] | flurry voice words [on|off]", code: 2)
+    }
+    let settings = try store.loadSettings()
+    let range = DayRange.last(days)
+    let totals = try store.voiceTotals(in: range)
+    func modes(_ range: DayRange) throws -> [(mode: Mode, totals: Totals)] {
+        try store.totalsByMode(in: range).map {
+            (mode: settings.rules.mode(id: $0.key) ?? Mode(id: $0.key, name: $0.key.capitalized, wordRule: .dictionary), totals: $0.value)
+        }
+    }
+    let v = VoiceInsights(
+        totals: totals, typingSeconds: try modes(range).reduce(0) { $0 + $1.totals.activeSeconds },
+        typingWPM: try modes(.last(VoiceInsights.typingSpeedDays)).splitByRule().sentences.netWPM,
+        days: try store.voiceByDay(in: range).count, streak: VoiceInsights.streak(days: try store.voiceDays(), today: Date())
+    )
+    if json {
+        func tenth(_ value: Double?) -> Any { value.map { ($0 * 10).rounded() / 10 } ?? NSNull() }
+        var object: [String: Any] = ["days": days, "dictations": totals.dictations, "fixes": totals.fixes, "words": v.words]
+        object["speaking_seconds"] = round(totals.seconds)
+        object["longest_seconds"] = round(totals.longest)
+        object["words_measured"] = v.wordsMeasured
+        object["voice_wpm"] = tenth(v.voiceWPM)
+        object["fixes_per_100_words"] = tenth(v.fixesPer100Words)
+        object["voice_share"] = v.share.map { ($0 * 1000).rounded() / 1000 } ?? NSNull()
+        object["seconds_saved"] = v.secondsSaved.map { $0.rounded() } ?? NSNull()
+        object["times_faster"] = tenth(v.speedUp)
+        object["typing_wpm_30_days"] = tenth(v.typingWPM)
+        object["streak_days"] = v.streak
+        object["count_dictated_words"] = settings.countDictatedWords
+        try emit(object)
+        return
+    }
+    let period = days == 1 ? "today" : "last \(days) days"
+    let about = v.wordsMeasured ? "" : "≈ "
+    var rows: [(String, String)] = []
+    if v.isEmpty {
+        rows.append(("Dictations", "none \(period). When a dictation app types for you, it counts."))
+    } else {
+        rows.append(("Time saved", v.secondsSaved.map { about + Format.duration($0) + (v.typingWPM.map { " against your \(Format.wpm($0)) wpm typing over 30 days" } ?? "") } ?? "– (needs typing in the last 30 days)"))
+        rows.append(("Faster", v.speedUp.map { about + String(format: "%.1f× by voice, fixes included", $0) } ?? "–"))
+        rows.append(("Speaking", "\(Format.duration(totals.seconds)) in \(totals.dictations) dictation\(totals.dictations == 1 ? "" : "s")"))
+        rows.append(("Voice speed", v.voiceWPM.map { "\(Format.wpm($0)) wpm while speaking" } ?? "– (turn on counting: flurry voice words on)"))
+        rows.append(("Words", about + "\(v.words)" + (v.wordsMeasured ? "" : " (estimate)")))
+        rows.append(("Fix rate", v.fixesPer100Words.map { about + String(format: "%.1f per 100 words", $0) + " (\(totals.fixes) deletes within 30 s)" } ?? "–"))
+        rows.append(("Voice share", v.share.map { Format.percent($0, digits: 0) + " of your time speaking or typing" } ?? "–"))
+        rows.append(("Average", v.averageSeconds.map { Format.duration($0) + " each" } ?? "–"))
+        rows.append(("Longest", totals.longest >= 1 ? Format.duration(totals.longest) : "–"))
+        rows.append(("Streak", "\(v.streak) day\(v.streak == 1 ? "" : "s") in a row"))
+    }
+    if Term.styled {
+        print(Term.title("Voice", period))
+        print("")
+        for (label, value) in rows { Term.printLines(Term.wrappedRow(label, value, width: 13)) }
+        print(Term.hint(settings.countDictatedWords ? "Words are counted. `flurry voice --days 7` for a week; `flurry board voice` for the ranking."
+                                                    : "`flurry voice words on` counts real words instead of estimating them. `flurry board voice` is the ranking."))
+    } else {
+        print("Voice · \(period)")
+        for (label, value) in rows { print("  \(label): \(value)") }
+    }
+}

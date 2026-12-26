@@ -55,6 +55,9 @@ public struct UserSettings: Codable, Equatable, Sendable {
     /// Post a nudge after an hour with no typing, between 09:00 and 21:00. On unless turned off; like
     /// the one above it only ever fires for someone signed in to the board.
     public var awayNudge = true
+    /// Count the words a dictation app types for the person. Off unless turned on: it means reading
+    /// what that app put on the clipboard, in memory, for its length; the text is never kept.
+    public var countDictatedWords = false
     /// Set by `flurry setup` to the moment it wants macOS asked whether Flurry may notify. The agent
     /// asks when it sees a new, recent value; an old one does nothing.
     public var notificationAsk: Date?
@@ -81,6 +84,7 @@ public struct UserSettings: Codable, Equatable, Sendable {
         weeklyReportNotification = try c.decodeIfPresent(Bool.self, forKey: .weeklyReportNotification) ?? false
         boardNotification = try c.decodeIfPresent(Bool.self, forKey: .boardNotification) ?? true
         awayNudge = try c.decodeIfPresent(Bool.self, forKey: .awayNudge) ?? true
+        countDictatedWords = try c.decodeIfPresent(Bool.self, forKey: .countDictatedWords) ?? false
         notificationAsk = (try? c.decodeIfPresent(Date.self, forKey: .notificationAsk)) ?? nil
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
         practiceHold = (try? c.decodeIfPresent(PracticeHold.self, forKey: .practiceHold)) ?? nil
@@ -181,7 +185,7 @@ public enum PrivacyRules {
         "What is stored is counts and timings only: per key, per letter pair, per hour, per mode, per keyboard and keyboard layout (by their names), plus the length of each typing burst.",
         "The part of Flurry that watches the keyboard has no network code. One thing leaves this Mac, once you sign in to the leaderboard: your daily totals (speed, accuracy, active minutes, word counts, and how many dictations with the seconds spent speaking) under a handle name you pick. `flurry board preview` prints exactly what is sent, and `flurry board delete-me` removes it from the server. Flurry also asks its website every few hours, and when you open its panel, whether a newer version exists; that request carries nothing about you or your typing, and `flurry update off` stops it.",
         "Excluded apps record nothing, not even counts. While a password field or other secure input is active, macOS hides every keystroke; Flurry records only how long that lasted and which app held it.",
-        "When a dictation app types for you, Flurry counts that it happened and how long that app's microphone was on. It never touches the audio or the text.",
+        "When a dictation app types for you, Flurry counts that it happened, how long that app's microphone was on, and the delete keys you press just after. It never touches the audio. Only if you turn on word counting, it reads what the app pasted, in memory, to count the words; that text is never stored or sent.",
         "You can see exactly what is stored, and delete all of it, at any time.",
     ]
 

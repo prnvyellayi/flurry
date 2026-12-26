@@ -214,7 +214,7 @@ public struct MenuBarPanelView: View {
     @ViewBuilder private func voicePane(_ s: PanelSnapshot) -> some View {
         let v = s.voiceInsights
         if v.isEmpty {
-            Text("No dictations yet today. When Wispr Flow, Willow or a similar app types for you, it shows here. Flurry never hears the audio or sees the words.")
+            Text("No dictations yet today. When Wispr Flow, Willow or a similar app types for you, it shows here. Flurry never hears the audio and keeps none of the words.")
                 .font(.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
         } else {
             HStack(alignment: .bottom, spacing: 12) {
@@ -233,7 +233,10 @@ public struct MenuBarPanelView: View {
                 VStack(alignment: .trailing, spacing: 5) {
                     sideStat(Format.duration(v.totals.seconds), label: "speaking")
                         .help("How long the dictation app's microphone was on for those dictations.")
-                    if let average = v.averageSeconds {
+                    if let speed = v.voiceWPM {
+                        sideStat(Format.wpm(speed) + " wpm", label: "by voice")
+                            .help("Words a minute while speaking, from the words counted.")
+                    } else if let average = v.averageSeconds {
                         sideStat(Format.duration(average), label: "each")
                             .help("Speaking time of an average dictation today.")
                     }
@@ -241,12 +244,12 @@ public struct MenuBarPanelView: View {
             }
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 GridRow {
-                    voiceChip(v.estimatedSecondsSaved.map { "≈ " + Format.duration($0) } ?? "–", "saved")
-                        .help("An estimate: how much longer typing those words would have taken at your typing speed over the last 30 days, reckoning speech at \(Int(VoiceInsights.spokenWordsPerMinute)) words a minute.")
+                    voiceChip(v.secondsSaved.map { (v.wordsMeasured ? "" : "≈ ") + Format.duration($0) } ?? "–", "saved")
+                        .help("How much longer typing those words would have taken at your typing speed over the last 30 days, less the time spent speaking and fixing. An estimate unless word counting is on.")
                     voiceChip(v.share.map { Format.percent($0, digits: 0) } ?? "–", "by voice")
                         .help("The share of today's time speaking or typing that was speaking.")
-                    voiceChip(v.totals.longest >= 1 ? Format.duration(v.totals.longest) : "–", "longest")
-                        .help("Your longest single dictation today.")
+                    voiceChip(v.speedUp.map { (v.wordsMeasured ? "" : "≈ ") + String(format: "%.1f×", $0) } ?? "–", "faster")
+                        .help("Voice speed after fixes, over your typing speed in the last 30 days.")
                 }
             }
             VStack(alignment: .leading, spacing: 6) {

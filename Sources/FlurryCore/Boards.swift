@@ -87,8 +87,9 @@ public enum Boards {
     /// which a person chose, never leaves the Mac.
     public static let modes = Mode.builtIn.map(\.id)
     public static let metrics = ["speed", "accuracy", "consistency"]
-    /// The fourth ranking, apart from the three above: minutes spent dictating. It has no modes.
-    public static let voiceMetric = "voice"
+    /// The voice board's main ranking, apart from the three above: the minutes dictation saved
+    /// against the person's own typing, as the server reckons them. It has no modes.
+    public static let voiceMetric = "voice_saved"
     /// Active minutes needed in a week to be ranked.
     public static let minimumActiveMinutes = 1
     /// The same, in words: "1 active minute", "5 active minutes".

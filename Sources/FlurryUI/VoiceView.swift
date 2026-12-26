@@ -24,39 +24,46 @@ struct VoiceView: View {
         let v = insights
         VStack(alignment: .leading, spacing: 16) {
             SectionHeader(title: "Voice", model: model, showsModeFilter: false)
-            Text("When a dictation app such as Wispr Flow or Willow types for you, Flurry counts it. It never hears the audio or sees the words.")
+            Text("When a dictation app such as Wispr Flow or Willow types for you, Flurry counts it. It never hears the audio and keeps none of the words.")
                 .foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
 
             if v.isEmpty {
                 EmptyNote(text: "No dictations \(periodWords). Dictate into any app and it shows up here within a second.")
             } else {
+                // Words are counted when the person has turned that on, and reckoned from speaking time otherwise.
+                let about = v.wordsMeasured ? "" : "≈ "
+                let basis = v.wordsMeasured ? "Measured" : "Estimate"
                 HStack(alignment: .top, spacing: 14) {
-                    StatTile(label: "Dictations", value: String(v.totals.dictations),
-                             note: v.days > 1 ? "On \(v.days) days" : "Times a dictation app typed for you", prominent: true)
-                    StatTile(label: "Time speaking", value: Format.duration(v.totals.seconds),
-                             note: "The app's microphone was on", prominent: true)
-                    StatTile(label: "Time saved", value: v.estimatedSecondsSaved.map { "≈ " + Format.duration($0) } ?? "–",
-                             note: v.typingWPM.map { "Estimate, against your \(Format.wpm($0)) wpm typing this month" } ?? "Needs some typing in the last 30 days",
+                    StatTile(label: "Time saved", value: v.secondsSaved.map { about + Format.duration($0) } ?? "–",
+                             note: v.typingWPM.map { "\(basis), against your \(Format.wpm($0)) wpm typing this month, fixes taken off" } ?? "Needs some typing in the last 30 days",
                              prominent: true)
+                    StatTile(label: "Faster by voice", value: v.speedUp.map { about + String(format: "%.1f×", $0) } ?? "–",
+                             note: "Voice speed after fixes, over your typing speed", prominent: true)
+                    StatTile(label: "Time speaking", value: Format.duration(v.totals.seconds),
+                             note: "\(v.totals.dictations) dictation\(v.totals.dictations == 1 ? "" : "s")\(v.days > 1 ? " on \(v.days) days" : "")", prominent: true)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .top, spacing: 14) {
+                    StatTile(label: "Voice speed", value: v.voiceWPM.map { Format.wpm($0) } ?? "–", unit: v.voiceWPM == nil ? "" : "wpm",
+                             note: v.voiceWPM == nil ? "Turn on word counting below" : "Words a minute while speaking")
+                    StatTile(label: "Fix rate", value: v.fixesPer100Words.map { about + String(format: "%.1f", $0) } ?? "–",
+                             note: "\(v.totals.fixes) delete\(v.totals.fixes == 1 ? "" : "s") within 30 s, per 100 words")
+                    StatTile(label: "Voice share", value: v.share.map { Format.percent($0, digits: 0) } ?? "–",
+                             note: "Of your time speaking or typing")
+                    StatTile(label: "Streak", value: "\(v.streak)", unit: v.streak == 1 ? "day" : "days",
+                             note: "In a row with a dictation")
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .top, spacing: 14) {
+                    StatTile(label: "Words spoken", value: about + String(v.words),
+                             note: v.wordsMeasured ? "Counted from what was typed for you" : "Estimate, at \(Int(v.voiceWPM ?? VoiceInsights.spokenWordsPerMinute)) words a minute")
+                    StatTile(label: "Dictations", value: String(v.totals.dictations), note: "Times a dictation app typed for you")
                     StatTile(label: "Average dictation", value: v.averageSeconds.map { Format.duration($0) } ?? "–",
                              note: "Speaking time each")
                     StatTile(label: "Longest", value: v.totals.longest >= 1 ? Format.duration(v.totals.longest) : "–",
                              note: "One dictation")
-                    StatTile(label: "Voice share", value: v.share.map { Format.percent($0, digits: 0) } ?? "–",
-                             note: "Of your time speaking or typing")
-                    StatTile(label: "Words spoken", value: "≈ \(v.estimatedWords)",
-                             note: "Estimate, at \(Int(VoiceInsights.spokenWordsPerMinute)) words a minute")
-                    StatTile(label: "Against typing", value: v.speedUp.map { String(format: "≈ %.1f×", $0) } ?? "–",
-                             note: "Estimate of how much faster")
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                if v.streak > 1 {
-                    Label("\(v.streak) days in a row with a dictation.", systemImage: "flame")
-                        .font(.callout).foregroundStyle(Brand.muted)
-                }
 
                 Card(title: "Dictations by hour of day") {
                     VoiceHourChart(byHour: model.voiceByHour, barWidth: 22).frame(height: 190)
@@ -72,8 +79,16 @@ struct VoiceView: View {
                     }
                 }
             }
+            Card(title: "Word counting") {
+                Toggle("Count the words I dictate", isOn: Binding(
+                    get: { model.settings.countDictatedWords },
+                    set: { value in model.update { $0.countDictatedWords = value } }
+                ))
+                Text("Off, Flurry knows how long you spoke and reckons the words at \(Int(VoiceInsights.spokenWordsPerMinute)) a minute, so time saved, words and the speed-up are estimates and voice speed is not shown. On, it reads what the dictation app pasted, in memory, for one thing: how many words it holds. That text is never stored or sent. macOS may ask once whether Flurry may read what other apps paste.")
+                    .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+            }
             boardCard
-            Text("Time saved, words spoken and the speed against typing are estimates: Flurry knows how long you spoke, not what you said, and reckons the words at \(Int(VoiceInsights.spokenWordsPerMinute)) a minute. Your typing speed is the last 30 days', whichever period is shown.")
+            Text("Your typing speed is the last 30 days', whichever period is shown. A fix is a delete key pressed within 30 seconds of a dictation, reckoned as one key to delete and one to retype.")
                 .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -83,7 +98,7 @@ struct VoiceView: View {
         if let cache {
             ForEach(cache.boards.filter { $0.view(week: cache.week, mode: "all", metric: Boards.voiceMetric) != nil }) { board in
                 if let view = board.view(week: cache.week, mode: "all", metric: Boards.voiceMetric) {
-                    Card(title: "\(board.name.isEmpty ? board.code : board.name) · voice board this week") {
+                    Card(title: "\(board.name.isEmpty ? board.code : board.name) · voice board this week, by time saved") {
                         if view.rows.isEmpty {
                             EmptyNote(text: "Nobody has dictated this week yet. The first dictation takes the top spot.")
                         }
@@ -97,7 +112,7 @@ struct VoiceView: View {
                                 }
                                 Spacer()
                                 Text("\(row.dictations ?? 0) dictation\(row.dictations == 1 ? "" : "s")").font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                                Text(String(format: "%.1f min", row.value)).monospacedDigit().frame(width: 90, alignment: .trailing)
+                                Text(String(format: "≈ %.1f min saved", row.value)).monospacedDigit().frame(width: 140, alignment: .trailing)
                             }
                             .padding(.vertical, 4)
                         }

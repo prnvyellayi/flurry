@@ -94,26 +94,45 @@ public struct DictationDetector {
     }
 }
 
-/// Dictations over some stretch of time, as stored: how many, the seconds spent speaking, and the
-/// longest single one.
+/// Dictations over some stretch of time, as stored. Counts and seconds only.
 public struct VoiceTotals: Equatable, Sendable {
     public var dictations: Int
+    /// Seconds spent speaking.
     public var seconds: Double
+    /// The longest single dictation, in seconds.
     public var longest: Double
+    /// Words dictated, over the dictations whose words were counted (`counted` of them, lasting
+    /// `countedSeconds`). Counting is a setting, off unless the person turns it on.
+    public var words: Int
+    public var counted: Int
+    public var countedSeconds: Double
+    /// Delete-key presses in the half minute after a dictation: corrections to what it typed.
+    public var fixes: Int
 
-    public init(dictations: Int = 0, seconds: Double = 0, longest: Double = 0) {
+    public init(dictations: Int = 0, seconds: Double = 0, longest: Double = 0, words: Int = 0, counted: Int = 0,
+                countedSeconds: Double = 0, fixes: Int = 0) {
         self.dictations = dictations
         self.seconds = seconds
         self.longest = longest
+        self.words = words
+        self.counted = counted
+        self.countedSeconds = countedSeconds
+        self.fixes = fixes
     }
 }
 
 /// What the Voice pages show, worked out from the dictation counts and the person's own typing.
-/// Two of the figures are estimates and are named as such wherever they are shown: Flurry never
-/// sees the words, so it reckons them from the time spent speaking at an ordinary speaking pace.
+///
+/// Words are measured when the person has turned word counting on, and reckoned otherwise from the
+/// time spent speaking at an ordinary speaking pace. `wordsMeasured` says which, and every figure
+/// built on words is shown as an estimate when it is false.
 public struct VoiceInsights: Equatable, Sendable {
     /// The pace the estimates assume. Conversational English runs at about 150 words a minute.
     public static let spokenWordsPerMinute = 150.0
+    /// Corrections count for this long after a dictation.
+    public static let fixWindow: TimeInterval = 30
+    /// The days the typing speed is taken over.
+    public static let typingSpeedDays = 30
 
     public var totals: VoiceTotals
     /// Active typing time in the same period, for the share.
@@ -121,8 +140,6 @@ public struct VoiceInsights: Equatable, Sendable {
     /// The person's own typing speed in sentences, when there is one. Always taken over the last
     /// 30 days, whatever period the dictations are for: one day's typing is too little to compare with.
     public var typingWPM: Double?
-    /// The days the typing speed is taken over.
-    public static let typingSpeedDays = 30
     /// Days in the period with at least one dictation.
     public var days: Int
     /// Days in a row with a dictation, ending today or yesterday.
@@ -138,6 +155,9 @@ public struct VoiceInsights: Equatable, Sendable {
 
     public var isEmpty: Bool { totals.dictations == 0 }
 
+    /// True when every dictation with a speaking time had its words counted.
+    public var wordsMeasured: Bool { totals.counted > 0 && totals.countedSeconds >= totals.seconds - 0.5 }
+
     /// Seconds a dictation lasted on average; nil with none, or when no speaking time is known.
     public var averageSeconds: Double? {
         totals.dictations > 0 && totals.seconds > 0 ? totals.seconds / Double(totals.dictations) : nil
@@ -149,22 +169,53 @@ public struct VoiceInsights: Equatable, Sendable {
         return all > 0 ? totals.seconds / all : nil
     }
 
-    /// An estimate: the words spoken, at the assumed speaking pace.
-    public var estimatedWords: Int {
-        Int((totals.seconds / 60 * Self.spokenWordsPerMinute).rounded())
+    /// Words a minute while speaking, measured: only from dictations whose words were counted.
+    public var voiceWPM: Double? {
+        totals.counted > 0 && totals.countedSeconds >= 1 ? Double(totals.words) / (totals.countedSeconds / 60) : nil
     }
 
-    /// An estimate: how much longer typing those words would have taken at the person's own typing
-    /// speed. Nil without a typing speed to compare with; never below zero.
-    public var estimatedSecondsSaved: Double? {
+    /// The words dictated: those counted, plus the rest reckoned from their speaking time at the
+    /// person's measured speaking pace when there is one, and at the assumed pace otherwise.
+    public var words: Int {
+        let pace = voiceWPM ?? Self.spokenWordsPerMinute
+        let uncounted = max(0, totals.seconds - totals.countedSeconds)
+        return totals.words + Int((uncounted / 60 * pace).rounded())
+    }
+
+    /// Kept under its old name for the places that show an estimate.
+    public var estimatedWords: Int { words }
+
+    /// Corrections for each 100 words dictated; nil with no words.
+    public var fixesPer100Words: Double? {
+        words > 0 ? Double(totals.fixes) / Double(words) * 100 : nil
+    }
+
+    /// The time those corrections took, reckoned as one key to delete and one to retype, each at
+    /// the person's own typing pace. Zero without a typing speed.
+    public var fixSeconds: Double {
+        guard let typingWPM, typingWPM > 0 else { return 0 }
+        return Double(totals.fixes) * 2 * 60 / (typingWPM * 5)
+    }
+
+    /// How much longer typing those words would have taken at the person's own typing speed, after
+    /// taking off the time spent speaking and correcting. Nil without a typing speed; never below zero.
+    public var secondsSaved: Double? {
         guard let typingWPM, typingWPM > 0, totals.seconds > 0 else { return nil }
-        return max(0, Double(estimatedWords) / typingWPM * 60 - totals.seconds)
+        return max(0, Double(words) / typingWPM * 60 - totals.seconds - fixSeconds)
     }
 
-    /// An estimate: how many times faster speaking is than this person's typing.
+    public var estimatedSecondsSaved: Double? { secondsSaved }
+
+    /// How many times faster voice is than this person's typing, corrections included:
+    /// "2.4×" is words a minute by voice, after fixes, over words a minute typing.
     public var speedUp: Double? {
-        guard let typingWPM, typingWPM > 0 else { return nil }
-        return Self.spokenWordsPerMinute / typingWPM
+        guard let typingWPM, typingWPM > 0, totals.seconds > 0 else { return nil }
+        return Double(words) / ((totals.seconds + fixSeconds) / 60) / typingWPM
+    }
+
+    /// Words in a piece of dictated text. The text is looked at for this and nothing else.
+    public static func wordCount(_ text: String) -> Int {
+        text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
     }
 
     /// Days in a row with a dictation, counting back from `today` (or from yesterday, when today has none yet).

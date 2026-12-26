@@ -10,6 +10,7 @@ public enum BoardScreen {
         case "accuracy": return String(format: "%.1f%%", number * 100)
         case "consistency": return "\(Int(number)) day\(Int(number) == 1 ? "" : "s")"
         case "voice": return String(format: "%.1f min", number)
+        case "voice_saved": return String(format: "≈ %.1f min saved", number)
         default: return String(format: "%.1f wpm", number)
         }
     }
@@ -37,7 +38,7 @@ public enum BoardScreen {
             }
             guard let view = board.view(week: cache.week, mode: "all", metric: metric) else { continue }
             lines.append("")
-            lines.append(Style.margin + style.bold(board.name) + "  " + style.dim("\(period) · \(metric)"))
+            lines.append(Style.margin + style.bold(board.name) + "  " + style.dim("\(period) · \(metric == Boards.voiceMetric ? "voice, by time saved" : metric)"))
             lines.append("")
             // Beside the figure: active typing time, or on the voice board how many dictations.
             func beside(_ row: BoardsCache.Row) -> String {
@@ -81,7 +82,7 @@ public enum BoardScreen {
                 waiting = []
                 if !view.you.ranked, !view.you.hidden {
                     lines.append("")
-                    lines.append(Style.margin + style.dim("No dictations from you this week yet. When a dictation app types for you, it counts."))
+                    lines.append(Style.margin + style.dim("You are not on it yet this week: " + (view.you.reason ?? "no dictations sent") + "."))
                 }
             } else if !view.you.ranked, !view.you.hidden, !waiting.contains(where: { $0.handle == cache.handle }) {
                 waiting.append((cache.handle, view.you.activeMinutes))

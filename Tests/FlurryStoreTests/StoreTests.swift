@@ -411,7 +411,7 @@ final class StoreTests: XCTestCase {
     /// already existed never got it. The table list and the number are pinned together here: adding
     /// a table fails this test until the number is raised with it.
     func testADatabaseFromTheVersionBeforeGainsEveryTable() throws {
-        XCTAssertEqual(Store.schemaVersion, 9, "a new schema version: add its tables below")
+        XCTAssertEqual(Store.schemaVersion, 10, "a new schema version: add its tables below")
         let tables = ["hourly", "key_stats", "bigram_stats", "bursts", "blind", "editor_stats", "keyboard_stats", "practice", "voice", "synced_hourly"]
         XCTAssertEqual(try makeStore().inventory().map(\.table), tables, "a table was added or removed: raise Store.schemaVersion and update both lines here")
         // A database as 0.2.20 left it: version 7, no `voice`.
@@ -425,7 +425,7 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(try reopened.voiceTotals(in: DayRange(from: "2026-12-26", to: "2026-12-26")).dictations, 1)
         XCTAssertEqual(try reopened.inventory().map(\.table), tables)
         // And one left by 0.2.21 itself: version 7 with nothing dropped is the same case.
-        XCTAssertEqual(try Database(path: url.path).query("PRAGMA user_version") { $0.int(0) }.first, 9)
+        XCTAssertEqual(try Database(path: url.path).query("PRAGMA user_version") { $0.int(0) }.first, 10)
     }
 
     /// 0.2.22 and 0.2.23 made `voice` without the column for the longest dictation.
@@ -450,6 +450,39 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(try reopened.voiceDays(), ["2026-12-26"])
     }
 
+    /// 0.2.24 and 0.2.25 made `voice` without word counts and corrections.
+    func testADatabaseFromVersion9GainsWordsAndFixes() throws {
+        let url = directory.appendingPathComponent("from-9.sqlite")
+        _ = try Store(url: url)
+        let raw = try Database(path: url.path)
+        try raw.execute("""
+        DROP TABLE voice;
+        CREATE TABLE voice(day TEXT NOT NULL, hour INTEGER NOT NULL, dictations INTEGER NOT NULL DEFAULT 0,
+            seconds REAL NOT NULL DEFAULT 0, longest REAL NOT NULL DEFAULT 0, PRIMARY KEY(day, hour)) WITHOUT ROWID;
+        INSERT INTO voice(day, hour, dictations, seconds, longest) VALUES('2026-12-26', 22, 1, 14.8, 14.8);
+        PRAGMA user_version = 9;
+        """)
+        let reopened = try Store(url: url)
+        let day = DayRange(from: "2026-12-26", to: "2026-12-26")
+        XCTAssertEqual(try reopened.voiceTotals(in: day), VoiceTotals(dictations: 1, seconds: 14.8, longest: 14.8))
+        // One dictation with its words counted, one without, and three corrections.
+        try reopened.addDictation(day: "2026-12-26", hour: 22, seconds: 20, words: 48)
+        try reopened.addDictation(day: "2026-12-26", hour: 23, seconds: 10)
+        try reopened.addVoiceFixes(day: "2026-12-26", hour: 22, count: 3)
+        try reopened.addVoiceFixes(day: "2026-12-26", hour: 23, count: 0)
+        let now = try reopened.voiceTotals(in: day)
+        XCTAssertEqual(now.dictations, 3)
+        XCTAssertEqual(now.words, 48)
+        XCTAssertEqual(now.counted, 1)
+        XCTAssertEqual(now.countedSeconds, 20)
+        XCTAssertEqual(now.fixes, 3)
+        // Corrections alone make a row but never a dictation.
+        try reopened.addVoiceFixes(day: "2026-12-27", hour: 9, count: 2)
+        XCTAssertEqual(try reopened.voiceTotals(in: DayRange(from: "2026-12-27", to: "2026-12-27")).dictations, 0)
+        XCTAssertEqual(try reopened.voiceDays(), ["2026-12-26"])
+        XCTAssertNil(try reopened.voiceByDay(in: DayRange(from: "2026-12-27", to: "2026-12-27"))["2026-12-27"])
+    }
+
     func testDictationsAddUpByHourAndAreDeletedWithTheRest() throws {
         let store = try makeStore()
         XCTAssertEqual(try store.voiceTotals(in: DayRange(from: "2026-12-26", to: "2026-12-26")), VoiceTotals())
@@ -462,7 +495,7 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(day.seconds, 9.9, accuracy: 0.0001)
         // A negative length is stored as none.
         XCTAssertEqual(try store.voiceTotals(in: DayRange(from: "2026-12-27", to: "2026-12-27")), VoiceTotals(dictations: 1, seconds: 0))
-        XCTAssertEqual(try store.sample(table: "voice").columns, ["day", "hour", "dictations", "seconds", "longest"])
+        XCTAssertEqual(try store.sample(table: "voice").columns, ["day", "hour", "dictations", "seconds", "longest", "words", "counted", "counted_s", "fixes"])
         XCTAssertEqual(try store.inventory().first { $0.table == "voice" }?.rows, 3)
         try store.deleteAllData()
         XCTAssertEqual(try store.voiceTotals(in: DayRange(from: "2026-12-01", to: "2026-12-31")), VoiceTotals())

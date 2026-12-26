@@ -171,8 +171,10 @@ func simulate(databasePath: String, days: Int) throws {
         guard dayOffset % 4 != 3 else { continue }
         for (hour, most) in [(9, 2), (11, 4), (14, 7), (15, 5), (17, 3)] where day.addingTimeInterval(Double(hour + 1) * 3600) <= Date() {
             for _ in 0..<Int.random(in: 1...most, using: &random) {
-                try store.addDictation(day: clock.day(day), hour: hour, seconds: Double.random(in: 3...32, using: &random))
+                let seconds = Double.random(in: 3...32, using: &random)
+                try store.addDictation(day: clock.day(day), hour: hour, seconds: seconds, words: Int(seconds / 60 * Double.random(in: 120...165, using: &random)))
             }
+            try store.addVoiceFixes(day: clock.day(day), hour: hour, count: Int.random(in: 0...4, using: &random))
         }
     }
     // Practice on two of the costliest pairs, first done some days back, so the carry-over table

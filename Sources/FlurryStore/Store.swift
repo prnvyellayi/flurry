@@ -121,8 +121,8 @@ public final class Store {
     /// Raise it whenever a table or a column is added: `createTables` runs only for a database
     /// below this number, so a new table without a new number never reaches an existing database.
     /// (Version 8 added `voice`, which 0.2.21 shipped without raising it: `flurry today` failed.
-    /// Version 9 added `voice.longest`.)
-    static let schemaVersion = 9
+    /// Version 9 added `voice.longest`; version 10 its word counts and corrections.)
+    static let schemaVersion = 10
 
     private func schemaVersion() throws -> Int {
         try db.query("PRAGMA user_version") { $0.int(0) }.first ?? 0
@@ -156,6 +156,10 @@ public final class Store {
                 ("hourly", "wrong_words", "INTEGER NOT NULL DEFAULT 0"),
                 ("bursts", "wrong_words", "INTEGER NOT NULL DEFAULT 0"),
                 ("voice", "longest", "REAL NOT NULL DEFAULT 0"),
+                ("voice", "words", "INTEGER NOT NULL DEFAULT 0"),
+                ("voice", "counted", "INTEGER NOT NULL DEFAULT 0"),
+                ("voice", "counted_s", "REAL NOT NULL DEFAULT 0"),
+                ("voice", "fixes", "INTEGER NOT NULL DEFAULT 0"),
             ]
             for (table, column, type) in added where try !hasColumn(column, in: table) {
                 try db.execute("ALTER TABLE \(table) ADD COLUMN \(column) \(type)")
@@ -218,7 +222,8 @@ public final class Store {
         CREATE TABLE IF NOT EXISTS voice(
             day TEXT NOT NULL, hour INTEGER NOT NULL,
             dictations INTEGER NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0,
-            longest REAL NOT NULL DEFAULT 0,
+            longest REAL NOT NULL DEFAULT 0, words INTEGER NOT NULL DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0,
+            counted_s REAL NOT NULL DEFAULT 0, fixes INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(day, hour)) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS practice(
@@ -477,21 +482,42 @@ public final class Store {
         """, [.text(day), .int(hour), .text(holder), .double(seconds)])
     }
 
-    /// Adds one dictation to its hour: that it happened, and the seconds spent speaking.
-    public func addDictation(day: String, hour: Int, seconds: Double) throws {
+    /// Adds one dictation to its hour: that it happened, the seconds spent speaking, and, when the
+    /// person has word counting on, how many words it typed.
+    public func addDictation(day: String, hour: Int, seconds: Double, words: Int? = nil) throws {
+        let spoke = max(0, seconds)
+        let counted = words.map { max(0, $0) }
         try db.run("""
-        INSERT INTO voice(day, hour, dictations, seconds, longest) VALUES(?,?,1,?,?)
+        INSERT INTO voice(day, hour, dictations, seconds, longest, words, counted, counted_s) VALUES(?,?,1,?,?,?,?,?)
         ON CONFLICT(day, hour) DO UPDATE SET dictations = dictations + 1, seconds = seconds + excluded.seconds,
-            longest = MAX(longest, excluded.longest)
-        """, [.text(day), .int(hour), .double(max(0, seconds)), .double(max(0, seconds))])
+            longest = MAX(longest, excluded.longest), words = words + excluded.words,
+            counted = counted + excluded.counted, counted_s = counted_s + excluded.counted_s
+        """, [.text(day), .int(hour), .double(spoke), .double(spoke), .int(counted ?? 0), .int(counted == nil ? 0 : 1),
+              .double(counted == nil ? 0 : spoke)])
+    }
+
+    /// Adds corrections made just after a dictation to their hour.
+    public func addVoiceFixes(day: String, hour: Int, count: Int) throws {
+        guard count > 0 else { return }
+        try db.run("""
+        INSERT INTO voice(day, hour, fixes) VALUES(?,?,?)
+        ON CONFLICT(day, hour) DO UPDATE SET fixes = fixes + excluded.fixes
+        """, [.text(day), .int(hour), .int(count)])
+    }
+
+    private static let voiceSums = "COALESCE(SUM(dictations), 0), COALESCE(SUM(seconds), 0), COALESCE(MAX(longest), 0), COALESCE(SUM(words), 0), COALESCE(SUM(counted), 0), COALESCE(SUM(counted_s), 0), COALESCE(SUM(fixes), 0)"
+
+    private static func voiceTotals(_ row: Row, from first: Int32) -> VoiceTotals {
+        VoiceTotals(dictations: row.int(first), seconds: row.double(first + 1), longest: row.double(first + 2), words: row.int(first + 3),
+                    counted: row.int(first + 4), countedSeconds: row.double(first + 5), fixes: row.int(first + 6))
     }
 
     /// Dictations per day, for the days that had any.
     public func voiceByDay(in range: DayRange) throws -> [String: VoiceTotals] {
         var days: [String: VoiceTotals] = [:]
         for row in try db.query(
-            "SELECT day, SUM(dictations), SUM(seconds), MAX(longest) FROM voice WHERE day BETWEEN ? AND ? GROUP BY day",
-            [.text(range.from), .text(range.to)], { (day: $0.text(0), totals: VoiceTotals(dictations: $0.int(1), seconds: $0.double(2), longest: $0.double(3))) }
+            "SELECT day, \(Self.voiceSums) FROM voice WHERE day BETWEEN ? AND ? GROUP BY day",
+            [.text(range.from), .text(range.to)], { (day: $0.text(0), totals: Self.voiceTotals($0, from: 1)) }
         ) where row.totals.dictations > 0 {
             days[row.day] = row.totals
         }
@@ -500,17 +526,17 @@ public final class Store {
 
     public func voiceTotals(in range: DayRange) throws -> VoiceTotals {
         try db.query(
-            "SELECT COALESCE(SUM(dictations), 0), COALESCE(SUM(seconds), 0), COALESCE(MAX(longest), 0) FROM voice WHERE day BETWEEN ? AND ?",
+            "SELECT \(Self.voiceSums) FROM voice WHERE day BETWEEN ? AND ?",
             [.text(range.from), .text(range.to)]
-        ) { VoiceTotals(dictations: $0.int(0), seconds: $0.double(1), longest: $0.double(2)) }.first ?? VoiceTotals()
+        ) { Self.voiceTotals($0, from: 0) }.first ?? VoiceTotals()
     }
 
     /// Dictations by hour of the day, summed over the days in the range.
     public func voiceByHour(in range: DayRange) throws -> [Int: VoiceTotals] {
         var hours: [Int: VoiceTotals] = [:]
         for row in try db.query(
-            "SELECT hour, SUM(dictations), SUM(seconds), MAX(longest) FROM voice WHERE day BETWEEN ? AND ? GROUP BY hour",
-            [.text(range.from), .text(range.to)], { (hour: $0.int(0), totals: VoiceTotals(dictations: $0.int(1), seconds: $0.double(2), longest: $0.double(3))) }
+            "SELECT hour, \(Self.voiceSums) FROM voice WHERE day BETWEEN ? AND ? GROUP BY hour",
+            [.text(range.from), .text(range.to)], { (hour: $0.int(0), totals: Self.voiceTotals($0, from: 1)) }
         ) where row.totals.dictations > 0 {
             hours[row.hour] = row.totals
         }
@@ -597,7 +623,7 @@ public final class Store {
         ("practice", "Practice drills",
          "For each day and letter pair you practised in Flurry's own window: lines finished, characters typed, characters that did not match the line, and seconds. The lines are dictionary words Flurry chose; what you typed is not kept."),
         ("voice", "Dictations",
-         "For each hour: how many times a dictation app typed for you, the seconds its microphone was on for them, and the longest one. Flurry learns this from the app recording and then pasting; it never touches the audio or the text."),
+         "For each hour: how many times a dictation app typed for you, the seconds its microphone was on for them, the longest one, and the delete keys you pressed in the half minute after. With word counting on, also how many words it typed. Flurry learns this from the app recording and then pasting; it never touches the audio or the text."),
         ("synced_hourly", "Hourly totals from your other Macs",
          "Only if you set a sync folder. A copy of the hourly totals each of your other Macs wrote there, with that Mac's random id and the label you gave it. Turning sync off deletes these rows."),
     ]

@@ -212,7 +212,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             let of = view.rows.count > 1 ? " of \(view.rows.count)" : ""
             parts.append(board.code == Boards.globalBoard ? "#\(rank)\(of) worldwide" : "#\(rank)\(of) at \(board.name)")
         }
-        return parts.isEmpty ? nil : parts.joined(separator: ", ") + " on the voice board this week"
+        return parts.isEmpty ? nil : parts.joined(separator: ", ") + " on the voice board this week, by time saved"
     }
 
     /// Reads today's figures from the store. Called when the panel opens and after each save, not on every tick.
