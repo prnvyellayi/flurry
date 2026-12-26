@@ -230,9 +230,12 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             snapshot.blindSeconds = try store.blindSeconds(in: range)
             snapshot.voice = try store.voiceTotals(in: range)
             snapshot.voiceByHour = try store.voiceByHour(in: range)
+            // Today's dictations against the month's typing speed: one day of typing is too little to compare with.
+            let month = try store.totalsByMode(in: .last(VoiceInsights.typingSpeedDays))
+                .map { (mode: capture.settings.rules.mode(id: $0.key) ?? Mode(id: $0.key, name: $0.key.capitalized, wordRule: .dictionary), totals: $0.value) }
             snapshot.voiceInsights = VoiceInsights(
                 totals: snapshot.voice, typingSeconds: snapshot.today.activeSeconds,
-                typingWPM: snapshot.byMode.splitByRule().sentences.netWPM, days: snapshot.voice.dictations > 0 ? 1 : 0
+                typingWPM: month.splitByRule().sentences.netWPM, days: snapshot.voice.dictations > 0 ? 1 : 0
             )
             snapshot.voiceRank = Self.voiceRank(BoardsFiles(databaseURL: store.url).loadCache())
             snapshot.goal = try store.goalStatus(settings: capture.settings)

@@ -110,9 +110,12 @@ public final class DashboardModel: ObservableObject {
             voiceByDay = try store.voiceByDay(in: range)
             // Typing over the whole period and every mode, whatever the mode filter says: dictation has no modes.
             let typed = try store.totalsByMode(in: range).map { (mode: mode(id: $0.key), totals: $0.value) }
+            // The speed to compare with is the month's, so a thin day does not swing the estimate.
+            let monthOfTyping = try store.totalsByMode(in: .last(VoiceInsights.typingSpeedDays, now: now()))
+                .map { (mode: mode(id: $0.key), totals: $0.value) }
             voiceInsights = VoiceInsights(
                 totals: voice, typingSeconds: typed.reduce(0) { $0 + $1.totals.activeSeconds },
-                typingWPM: typed.splitByRule().sentences.netWPM, days: voiceByDay.count,
+                typingWPM: monthOfTyping.splitByRule().sentences.netWPM, days: voiceByDay.count,
                 streak: VoiceInsights.streak(days: try store.voiceDays(), today: now())
             )
             keyboardStats = try store.keyboardStats(in: range)

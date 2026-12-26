@@ -36,7 +36,7 @@ struct VoiceView: View {
                     StatTile(label: "Time speaking", value: Format.duration(v.totals.seconds),
                              note: "The app's microphone was on", prominent: true)
                     StatTile(label: "Time saved", value: v.estimatedSecondsSaved.map { "≈ " + Format.duration($0) } ?? "–",
-                             note: v.typingWPM.map { "Estimate, against your \(Format.wpm($0)) wpm typing" } ?? "Needs your typing speed in this period",
+                             note: v.typingWPM.map { "Estimate, against your \(Format.wpm($0)) wpm typing this month" } ?? "Needs some typing in the last 30 days",
                              prominent: true)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -73,7 +73,7 @@ struct VoiceView: View {
                 }
             }
             boardCard
-            Text("Time saved, words spoken and the speed against typing are estimates: Flurry knows how long you spoke, not what you said, and reckons the words at \(Int(VoiceInsights.spokenWordsPerMinute)) a minute.")
+            Text("Time saved, words spoken and the speed against typing are estimates: Flurry knows how long you spoke, not what you said, and reckons the words at \(Int(VoiceInsights.spokenWordsPerMinute)) a minute. Your typing speed is the last 30 days', whichever period is shown.")
                 .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
         }
     }

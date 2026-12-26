@@ -236,7 +236,9 @@ func panelModel(store: Store, live: Bool) throws -> PanelModel {
     model.snapshot.voiceByHour = try store.voiceByHour(in: range)
     model.snapshot.voiceInsights = VoiceInsights(
         totals: model.snapshot.voice, typingSeconds: model.snapshot.today.activeSeconds,
-        typingWPM: model.snapshot.byMode.splitByRule().sentences.netWPM, days: 1
+        typingWPM: try store.totalsByMode(in: .last(VoiceInsights.typingSpeedDays))
+            .compactMap { entry in rules.mode(id: entry.key).map { (mode: $0, totals: entry.value) } }.splitByRule().sentences.netWPM,
+        days: 1
     )
     model.snapshot.voiceRank = "#2 of 4 worldwide, #2 of 4 at Friday typists on the voice board this week"
     model.snapshot.status = .capturing(mode: .coding, app: "Cursor")

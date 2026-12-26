@@ -52,6 +52,9 @@ VOICE_METRICS = ("voice", "voice_count", "voice_avg", "voice_days", "voice_saved
 METRICS = ("speed", "accuracy", "consistency") + VOICE_METRICS
 # The estimate reckons speech at this many words a minute: nobody's words are ever seen.
 SPOKEN_WPM = 150
+# The typing speed that estimate compares with is taken over this many days ending with the
+# period's last: a day's or a week's typing is too little to judge a person's speed by.
+TYPING_SPEED_DAYS = 30
 # Dictation, as a day reports it: how many times a dictation app typed for the person, and the
 # seconds its microphone was on for them. Ranked by minutes spoken; it has no modes.
 VOICE_KEYS = {"dictations", "seconds"}
@@ -961,7 +964,7 @@ def figure(metric, mode_rows, goal_days):
     return goal_days
 
 
-def standing(days, mode, metric):
+def standing(days, mode, metric, speed_days=None):
     """A member's figure for the period from their days in it, and why they are not ranked if
     they are not."""
     ranked = [d for d in days if not d["unranked"]]
@@ -989,10 +992,11 @@ def standing(days, mode, metric):
         else:
             # An estimate: the words that time holds at a speaking pace, typed at this person's own
             # speed, less the time spent speaking. It needs a typing speed to compare with.
-            all_rows = [m for d in ranked for m in d["modes"].values()]
-            typing = figure("speed", all_rows, 0)
+            # `speed_days` are the days the typing speed is read from; the period's own when none are given.
+            source = ranked if speed_days is None else [d for d in speed_days if not d["unranked"]]
+            typing = figure("speed", [m for d in source for m in d["modes"].values()], 0)
             if not typing:
-                reason = "no typing speed in the period to compare with"
+                reason = "no typing speed in the last %d days to compare with" % TYPING_SPEED_DAYS
             else:
                 value = round(max(0.0, seconds / 60 * SPOKEN_WPM / typing - seconds / 60), 1)
         return {"value": value, "active_minutes": active, "unranked_days": unranked_days,
@@ -1060,10 +1064,18 @@ def board_view(store, caller, board, week, mode, metric, full=False):
         first_day, last_day, earlier_first, earlier_last = period_range(week)
     members = store.members(board["code"])
     days = store.board_days(board["code"], first_day, last_day)
+    # Time saved compares with each person's typing speed over the 30 days up to the period's end.
+    speed_days = None
+    if metric == "voice_saved" and last_day is not None:
+        start = (datetime.date.fromisoformat(last_day) - datetime.timedelta(days=TYPING_SPEED_DAYS - 1)).isoformat()
+        speed_days = store.board_days(board["code"], min(start, first_day), last_day)
+
+    def speed_of(member_id):
+        return None if speed_days is None else speed_days.get(member_id, [])
 
     visible, waiting, own = [], [], None
     for member in members:
-        s = standing(days.get(member["id"], []), mode, metric)
+        s = standing(days.get(member["id"], []), mode, metric, speed_of(member["id"]))
         if caller is not None and member["id"] == caller["id"]:
             own = (member, s)
         if member["hidden"]:

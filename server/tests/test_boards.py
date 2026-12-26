@@ -614,8 +614,21 @@ class Voice(BoardsTestCase):
         self.assertEqual(rows, [("ada", 2.8)])
         self.assertEqual((view["rows"][0]["dictations"], view["rows"][0]["minutes"]), (6, 2.0))
         own = self.ok(bob.call("GET", "/v1/boards/global?week=2026-W10&metric=voice_saved"))["you"]
-        self.assertEqual(own["reason"], "no typing speed in the period to compare with")
+        self.assertEqual(own["reason"], "no typing speed in the last 30 days to compare with")
         self.assertEqual(self.service.handle("GET", "/v1/public/global?metric=voice_words", {}, b"")[0], 400)
+
+    def test_time_saved_compares_with_the_months_typing_not_the_days(self):
+        ada = self.register("ada")
+        self.ok(ada.call("POST", "/v1/boards/global/join"))
+        # Typing three weeks earlier, at 62 wpm; on the day itself only dictation.
+        self.ok(self.day(ada, "2026-03-02"))
+        self.ok(self.day(ada, "2026-03-23", (3, 120), typing=False))
+        _, view = self.service.handle("GET", "/v1/public/global?day=2026-03-23&metric=voice_saved", {}, b"")
+        self.assertEqual([(r["handle"], r["value"]) for r in view["rows"]], [("ada", 2.8)])
+        # Typing from more than 30 days before does not count.
+        self.ok(self.day(ada, "2026-05-10", (3, 120), typing=False))
+        _, view = self.service.handle("GET", "/v1/public/global?day=2026-05-10&metric=voice_saved", {}, b"")
+        self.assertEqual(view["rows"], [])
 
     def test_a_day_sent_again_replaces_its_dictations(self):
         ada = self.register("ada")

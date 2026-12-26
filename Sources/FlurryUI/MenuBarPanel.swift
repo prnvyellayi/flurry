@@ -242,7 +242,7 @@ public struct MenuBarPanelView: View {
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 GridRow {
                     voiceChip(v.estimatedSecondsSaved.map { "≈ " + Format.duration($0) } ?? "–", "saved")
-                        .help("An estimate: how much longer typing those words would have taken at your own typing speed, reckoning speech at \(Int(VoiceInsights.spokenWordsPerMinute)) words a minute.")
+                        .help("An estimate: how much longer typing those words would have taken at your typing speed over the last 30 days, reckoning speech at \(Int(VoiceInsights.spokenWordsPerMinute)) words a minute.")
                     voiceChip(v.share.map { Format.percent($0, digits: 0) } ?? "–", "by voice")
                         .help("The share of today's time speaking or typing that was speaking.")
                     voiceChip(v.totals.longest >= 1 ? Format.duration(v.totals.longest) : "–", "longest")

@@ -118,8 +118,11 @@ public struct VoiceInsights: Equatable, Sendable {
     public var totals: VoiceTotals
     /// Active typing time in the same period, for the share.
     public var typingSeconds: Double
-    /// The person's own typing speed in sentences over the period, when there is one.
+    /// The person's own typing speed in sentences, when there is one. Always taken over the last
+    /// 30 days, whatever period the dictations are for: one day's typing is too little to compare with.
     public var typingWPM: Double?
+    /// The days the typing speed is taken over.
+    public static let typingSpeedDays = 30
     /// Days in the period with at least one dictation.
     public var days: Int
     /// Days in a row with a dictation, ending today or yesterday.
