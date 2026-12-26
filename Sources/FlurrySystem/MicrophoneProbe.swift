@@ -91,8 +91,9 @@ extension MicrophoneProbe {
 ///
 /// Three things make it look, because no one of them is enough. CoreAudio says when a microphone
 /// starts or stops being used at all (every input device is listened to), and when a process's own
-/// recording state changes; while anything records it also looks four times a second; and once a
-/// second it looks regardless, which costs a few property reads. The per-process notice alone was
+/// recording state changes; while anything records it also looks four times a second; and twice a
+/// second it looks regardless, which costs a few property reads (a recording as short as one second
+/// was seen in use; twice a second catches it). The per-process notice alone was
 /// tried first and missed every recording after an app's first. Main thread only.
 public final class MicrophoneWatcher {
     public var onStart: ((String) -> Void)?
@@ -135,8 +136,8 @@ public final class MicrophoneWatcher {
             }
         }
         if slow == nil {
-            let timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.look("slow") }
-            timer.tolerance = 0.2
+            let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.look("slow") }
+            timer.tolerance = 0.1
             slow = timer
         }
         follow()

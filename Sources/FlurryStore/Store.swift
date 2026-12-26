@@ -118,7 +118,10 @@ public final class Store {
 
     /// The schema version this build reads and writes, kept in `PRAGMA user_version`.
     /// Version 0 is the first schema, from before versions were recorded.
-    static let schemaVersion = 7
+    /// Raise it whenever a table or a column is added: `createTables` runs only for a database
+    /// below this number, so a new table without a new number never reaches an existing database.
+    /// (Version 8 added `voice`, which 0.2.21 shipped without raising it: `flurry today` failed.)
+    static let schemaVersion = 8
 
     private func schemaVersion() throws -> Int {
         try db.query("PRAGMA user_version") { $0.int(0) }.first ?? 0

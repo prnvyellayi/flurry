@@ -38,12 +38,12 @@ final class DictationTests: XCTestCase {
         // Characters sent one by one, or a second paste, are the same dictation.
         XCTAssertNil(detector.textInserted(by: paster, at: 4.4))
         XCTAssertNil(detector.textInserted(by: paster, at: 5.9))
-        // Later, with no new recording: nothing.
-        XCTAssertNil(detector.textInserted(by: paster, at: 30))
-        // A recording that ended long before the paste is not what the paste holds.
-        detector.microphoneOn(app: helper, at: 100)
-        detector.microphoneOff(app: helper, at: 103)
-        XCTAssertNil(detector.textInserted(by: paster, at: 103 + DictationDetector.window + 0.5))
+        // Later, with no recording seen: this app is known to dictate by now, so its paste is one
+        // more dictation, with no speaking time. A recording of a second can be missed; the paste is not.
+        XCTAssertEqual(detector.textInserted(by: paster, at: 30), DictationDetector.Dictation(seconds: 0))
+        // An app never seen to record stays uncounted, however often it pastes.
+        XCTAssertNil(detector.textInserted(by: "com.raycast.macos", at: 31))
+        XCTAssertNil(detector.textInserted(by: "com.raycast.macos", at: 40))
     }
 
     func testAnAppThatKeepsTheMicrophoneOpenIsCountedWithoutSpeakingTime() {
@@ -61,6 +61,30 @@ final class DictationTests: XCTestCase {
         detector.microphoneOff(app: helper, at: 3)
         detector.microphoneOff(app: "com.electron.wispr-flow.helper.renderer", at: 5)
         XCTAssertEqual(detector.textInserted(by: paster, at: 5.2)?.seconds, 5)
+    }
+
+    func testARecordingLongBeforeThePasteIsNotWhatAnUnknownAppPasted() {
+        var detector = DictationDetector()
+        detector.microphoneOn(app: helper, at: 100)
+        detector.microphoneOff(app: helper, at: 103)
+        XCTAssertNil(detector.textInserted(by: paster, at: 103 + DictationDetector.window + 0.5))
+    }
+
+    /// The five dictations of the second check, as a slower look at the microphone might have seen
+    /// them: the one-second recording missed altogether.
+    func testAMissedShortRecordingStillCounts() {
+        var detector = DictationDetector()
+        var found: [Double] = []
+        for (on, off, paste) in [(917.67, 928.08, 928.53), (930.18, 935.27, 935.51), (nil, nil, 937.94), (940.08, 941.88, 943.23), (945.28, 948.08, 948.40)] as [(Double?, Double?, Double)] {
+            if let on, let off {
+                detector.microphoneOn(app: helper, at: on)
+                detector.microphoneOff(app: helper, at: off)
+            }
+            if let dictation = detector.textInserted(by: paster, at: paste) { found.append(dictation.seconds) }
+        }
+        XCTAssertEqual(found.count, 5)
+        XCTAssertEqual(found[2], 0)
+        XCTAssertEqual(found[0], 10.41, accuracy: 0.001)
     }
 
     func testFamilies() {

@@ -28,6 +28,10 @@ public struct DictationDetector {
     /// The last finished recording of each family, until a paste uses it.
     private var finished: [String: (start: TimeInterval, end: TimeInterval)] = [:]
     private var lastInsert: [String: TimeInterval] = [:]
+    /// App families seen to record and then put text in: dictation apps, as far as this run has
+    /// learned. A one-second recording can fall between two looks at the microphone; a paste from
+    /// one of these still counts, without a speaking time, rather than being lost.
+    private var known: Set<String> = []
 
     public init() {}
 
@@ -68,6 +72,7 @@ public struct DictationDetector {
         if let last = lastInsert[family], time >= last, time - last < Self.burstGap { return nil }
         if let done = finished[family], time >= done.end, time - done.end <= Self.window {
             finished[family] = nil
+            known.insert(family)
             let seconds = done.end - done.start
             return Dictation(seconds: seconds <= Self.longestSession ? max(0, seconds) : 0)
         }
@@ -75,8 +80,10 @@ public struct DictationDetector {
             // Still recording: an app that pastes as you speak, or one that never lets the microphone go.
             let seconds = time - now.since
             recording[family] = (time, now.count)
+            known.insert(family)
             return Dictation(seconds: seconds <= Self.longestSession ? max(0, seconds) : 0)
         }
+        if known.contains(family) { return Dictation(seconds: 0) }
         return nil
     }
 

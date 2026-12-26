@@ -407,6 +407,27 @@ final class StoreTests: XCTestCase {
 
     // MARK: - Blind time
 
+    /// What 0.2.21 got wrong: a table added with the schema number left alone, so a database that
+    /// already existed never got it. The table list and the number are pinned together here: adding
+    /// a table fails this test until the number is raised with it.
+    func testADatabaseFromTheVersionBeforeGainsEveryTable() throws {
+        XCTAssertEqual(Store.schemaVersion, 8, "a new schema version: add its tables below")
+        let tables = ["hourly", "key_stats", "bigram_stats", "bursts", "blind", "editor_stats", "keyboard_stats", "practice", "voice", "synced_hourly"]
+        XCTAssertEqual(try makeStore().inventory().map(\.table), tables, "a table was added or removed: raise Store.schemaVersion and update both lines here")
+        // A database as 0.2.20 left it: version 7, no `voice`.
+        let url = directory.appendingPathComponent("from-7.sqlite")
+        _ = try Store(url: url)
+        let raw = try Database(path: url.path)
+        try raw.execute("DROP TABLE voice; PRAGMA user_version = 7;")
+        let reopened = try Store(url: url)
+        XCTAssertEqual(try reopened.voiceTotals(in: DayRange(from: "2026-12-26", to: "2026-12-26")), VoiceTotals())
+        try reopened.addDictation(day: "2026-12-26", hour: 21, seconds: 5)
+        XCTAssertEqual(try reopened.voiceTotals(in: DayRange(from: "2026-12-26", to: "2026-12-26")).dictations, 1)
+        XCTAssertEqual(try reopened.inventory().map(\.table), tables)
+        // And one left by 0.2.21 itself: version 7 with nothing dropped is the same case.
+        XCTAssertEqual(try Database(path: url.path).query("PRAGMA user_version") { $0.int(0) }.first, 8)
+    }
+
     func testDictationsAddUpByHourAndAreDeletedWithTheRest() throws {
         let store = try makeStore()
         XCTAssertEqual(try store.voiceTotals(in: DayRange(from: "2026-12-26", to: "2026-12-26")), VoiceTotals())
