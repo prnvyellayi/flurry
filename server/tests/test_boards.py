@@ -592,6 +592,31 @@ class Voice(BoardsTestCase):
         self.assertTrue(all("dictations" not in r and "voice_days" not in r for r in speed["rows"]))
         self.assertEqual(speed["rows"][0]["days"][:2], [True, True] if speed["rows"][0]["handle"] == "ada" else [False, True])
 
+    def test_the_voice_board_has_measures_of_its_own(self):
+        ada, bob = self.register("ada"), self.register("bob")
+        for person in (ada, bob):
+            self.ok(person.call("POST", "/v1/boards/global/join"))
+        self.ok(self.day(ada, "2026-03-02", (4, 90)))
+        self.ok(self.day(ada, "2026-03-03", (2, 30)))
+        self.ok(self.day(bob, "2026-03-03", (1, 300), typing=False))
+
+        def board(metric):
+            _, view = self.service.handle("GET", f"/v1/public/global?week=2026-W10&metric={metric}", {}, b"")
+            return [(r["handle"], r["value"]) for r in view["rows"]], view
+
+        self.assertEqual(board("voice")[0], [("bob", 5.0), ("ada", 2.0)])
+        self.assertEqual(board("voice_count")[0], [("ada", 6), ("bob", 1)])
+        self.assertEqual(board("voice_avg")[0], [("bob", 300.0), ("ada", 20.0)])
+        self.assertEqual(board("voice_days")[0], [("ada", 2), ("bob", 1)])
+        # Time saved needs a typing speed: Ada types at 62 wpm, so 2 minutes of speech is 300 words,
+        # 4.8 minutes of typing, 2.8 saved. Bob never typed, and is left off this one.
+        rows, view = board("voice_saved")
+        self.assertEqual(rows, [("ada", 2.8)])
+        self.assertEqual((view["rows"][0]["dictations"], view["rows"][0]["minutes"]), (6, 2.0))
+        own = self.ok(bob.call("GET", "/v1/boards/global?week=2026-W10&metric=voice_saved"))["you"]
+        self.assertEqual(own["reason"], "no typing speed in the period to compare with")
+        self.assertEqual(self.service.handle("GET", "/v1/public/global?metric=voice_words", {}, b"")[0], 400)
+
     def test_a_day_sent_again_replaces_its_dictations(self):
         ada = self.register("ada")
         self.ok(ada.call("POST", "/v1/boards/global/join"))

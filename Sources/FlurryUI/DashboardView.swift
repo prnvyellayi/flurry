@@ -7,6 +7,7 @@ import SwiftUI
 public enum DashboardSection: String, CaseIterable, Identifiable {
     case overview = "Overview"
     case improve = "Improve"
+    case voice = "Voice"
     case keyboard = "Keyboard"
     case bigrams = "Letter pairs"
     case practice = "Practice"
@@ -19,6 +20,7 @@ public enum DashboardSection: String, CaseIterable, Identifiable {
         switch self {
         case .overview: return "gauge.with.dots.needle.50percent"
         case .improve: return "lightbulb"
+        case .voice: return "waveform"
         case .keyboard: return "keyboard"
         case .bigrams: return "character.textbox"
         case .practice: return "figure.strengthtraining.traditional"
@@ -107,6 +109,7 @@ public struct DashboardView: View {
         switch section {
         case .overview: OverviewView(model: model, open: { section = $0 })
         case .improve: ImproveView(model: model, open: { section = $0 })
+        case .voice: VoiceView(model: model, cache: boards.handle == nil ? nil : boards.cache)
         case .keyboard: KeyboardView(model: model)
         case .bigrams: BigramsView(model: model)
         case .practice: PracticeView(model: model, session: practice)
@@ -324,10 +327,6 @@ struct OverviewView: View {
                              note: "Lower is steadier")
                     StatTile(label: "Working session", value: t.sessionSeconds > 0 ? Format.duration(t.sessionSeconds) : "–",
                              note: "Keyboard use with no gap over 5 minutes")
-                    StatTile(label: "Dictations", value: model.voice.dictations > 0 ? String(model.voice.dictations) : "–",
-                             note: model.voice.dictations > 0
-                                ? (model.voice.seconds >= 1 ? "\(Format.duration(model.voice.seconds)) spent speaking" : "By a dictation app")
-                                : "None in this period")
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 if let blindNote {

@@ -46,7 +46,12 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 NOTICE = "Boards are for fun, not prizes."
 MODES = ("prose", "coding", "terminal", "chat", "prompting", "browser", "other")
-METRICS = ("speed", "accuracy", "consistency", "voice")
+# The voice board's own measures: minutes spoken, how many dictations, the seconds an average one
+# lasted, the days with one, and an estimate of the minutes saved against the person's own typing.
+VOICE_METRICS = ("voice", "voice_count", "voice_avg", "voice_days", "voice_saved")
+METRICS = ("speed", "accuracy", "consistency") + VOICE_METRICS
+# The estimate reckons speech at this many words a minute: nobody's words are ever seen.
+SPOKEN_WPM = 150
 # Dictation, as a day reports it: how many times a dictation app typed for the person, and the
 # seconds its microphone was on for them. Ranked by minutes spoken; it has no modes.
 VOICE_KEYS = {"dictations", "seconds"}
@@ -963,14 +968,35 @@ def standing(days, mode, metric):
     unranked_days = len(days) - len(ranked)
     mode_rows = [m for d in ranked for name, m in d["modes"].items() if mode == "all" or name == mode]
     active = round(sum(r["active_minutes"] for r in mode_rows), 1)
-    if metric == "voice":
-        # Minutes spent dictating, over every day sent: it does not depend on how the typing looked,
-        # and someone who only dictates has no active typing minutes at all.
-        dictations = sum(d.get("voice", {}).get("dictations", 0) for d in days)
-        minutes = round(sum(d.get("voice", {}).get("seconds", 0) for d in days) / 60, 1)
-        reason = None if dictations > 0 else "no dictations in the period"
-        return {"value": minutes if dictations > 0 else None, "active_minutes": active, "unranked_days": unranked_days,
-                "reason": reason, "dictations": dictations}
+    if metric in VOICE_METRICS:
+        # Dictation, over every day sent: it does not depend on how the typing looked, and someone
+        # who only dictates has no active typing minutes at all.
+        spoke = [d.get("voice") or {} for d in days]
+        dictations = sum(v.get("dictations", 0) for v in spoke)
+        seconds = sum(v.get("seconds", 0) for v in spoke)
+        minutes = round(seconds / 60, 1)
+        value, reason = None, None
+        if dictations <= 0:
+            reason = "no dictations in the period"
+        elif metric == "voice":
+            value = minutes
+        elif metric == "voice_count":
+            value = dictations
+        elif metric == "voice_avg":
+            value = round(seconds / dictations, 1)
+        elif metric == "voice_days":
+            value = sum(1 for v in spoke if v.get("dictations", 0) > 0)
+        else:
+            # An estimate: the words that time holds at a speaking pace, typed at this person's own
+            # speed, less the time spent speaking. It needs a typing speed to compare with.
+            all_rows = [m for d in ranked for m in d["modes"].values()]
+            typing = figure("speed", all_rows, 0)
+            if not typing:
+                reason = "no typing speed in the period to compare with"
+            else:
+                value = round(max(0.0, seconds / 60 * SPOKEN_WPM / typing - seconds / 60), 1)
+        return {"value": value, "active_minutes": active, "unranked_days": unranked_days,
+                "reason": reason, "dictations": dictations, "minutes": minutes}
     goal_days = sum(1 for d in ranked if d["goal_met"])
     value = figure(metric, mode_rows, goal_days)
 
@@ -1044,8 +1070,8 @@ def board_view(store, caller, board, week, mode, metric, full=False):
             continue
         if s["reason"] is None:
             visible.append({"handle": member["handle"], "value": s["value"], "active_minutes": s["active_minutes"],
-                            "dictations": s.get("dictations")})
-        elif metric != "voice":
+                            "dictations": s.get("dictations"), "minutes": s.get("minutes")})
+        elif metric not in VOICE_METRICS:
             # On the board, not ranked yet: too little typing in the period, or no figure for this metric.
             # The voice board lists only those who dictated; everyone else is simply not on it.
             waiting.append({"handle": member["handle"], "active_minutes": s["active_minutes"]})
@@ -1056,8 +1082,9 @@ def board_view(store, caller, board, week, mode, metric, full=False):
         # Equal values share a rank; the next rank skips, as 1, 1, 3.
         rank = rows[-1]["rank"] if rows and rows[-1]["value"] == row["value"] else index + 1
         rows.append({"rank": rank, "handle": row["handle"], "value": row["value"], "active_minutes": row["active_minutes"]})
-        if metric == "voice":
+        if metric in VOICE_METRICS:
             rows[-1]["dictations"] = row["dictations"]
+            rows[-1]["minutes"] = row["minutes"]
 
     view = {
         "board": {"code": board["code"], "name": board["name"]},
@@ -1082,7 +1109,7 @@ def board_view(store, caller, board, week, mode, metric, full=False):
                 # The voice board marks the days someone dictated; the other boards the days they typed.
                 # Which days someone dictated is said nowhere but on the voice board.
                 spoke = detail.pop("voice_days")
-                if metric == "voice":
+                if metric in VOICE_METRICS:
                     detail["days"] = spoke
                 row.update(detail)
                 row["previous_rank"] = previous.get(row["handle"])

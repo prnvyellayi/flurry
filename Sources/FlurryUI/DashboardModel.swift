@@ -55,6 +55,10 @@ public final class DashboardModel: ObservableObject {
     @Published public private(set) var blindByHolder: [(holder: String, seconds: Double)] = []
     /// Dictations in the period: how many, and the seconds spent speaking.
     @Published public private(set) var voice = VoiceTotals()
+    @Published public private(set) var voiceByHour: [Int: VoiceTotals] = [:]
+    @Published public private(set) var voiceByDay: [String: VoiceTotals] = [:]
+    /// The figures of the Voice page for the period, with the person's own typing to compare against.
+    @Published public private(set) var voiceInsights = VoiceInsights(totals: VoiceTotals(), typingSeconds: 0, typingWPM: nil)
     /// Typing per keyboard and layout in the period, whatever the mode filter.
     @Published public private(set) var keyboardStats: [KeyboardStatRow] = []
     @Published public private(set) var inventory: [TableInventory] = []
@@ -102,6 +106,15 @@ public final class DashboardModel: ObservableObject {
             bigrams = try store.bigrams(in: range)
             blindByHolder = try store.blindByHolder(in: range)
             voice = try store.voiceTotals(in: range)
+            voiceByHour = try store.voiceByHour(in: range)
+            voiceByDay = try store.voiceByDay(in: range)
+            // Typing over the whole period and every mode, whatever the mode filter says: dictation has no modes.
+            let typed = try store.totalsByMode(in: range).map { (mode: mode(id: $0.key), totals: $0.value) }
+            voiceInsights = VoiceInsights(
+                totals: voice, typingSeconds: typed.reduce(0) { $0 + $1.totals.activeSeconds },
+                typingWPM: typed.splitByRule().sentences.netWPM, days: voiceByDay.count,
+                streak: VoiceInsights.streak(days: try store.voiceDays(), today: now())
+            )
             keyboardStats = try store.keyboardStats(in: range)
             medianBurstWPM = filteredRule == .token
                 ? nil

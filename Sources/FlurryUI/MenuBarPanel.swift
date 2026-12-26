@@ -23,6 +23,11 @@ public struct PanelSnapshot {
     public var blindSeconds: Double = 0
     /// Today's dictations: how many times a dictation app typed for the person, and the seconds spent speaking.
     public var voice = VoiceTotals()
+    /// Today's dictations by hour, and the figures worked out from them for the Voice tab.
+    public var voiceByHour: [Int: VoiceTotals] = [:]
+    public var voiceInsights = VoiceInsights(totals: VoiceTotals(), typingSeconds: 0, typingWPM: nil)
+    /// The person's place on this week's voice board, in words, when they have one.
+    public var voiceRank: String?
     /// The daily goal with today's progress and the streak. Nil when no goal is set.
     public var goal: GoalStatus?
     /// Warnings worth a line: a composing input method, the last error.
@@ -65,6 +70,8 @@ public struct MenuBarPanelView: View {
     let actions: PanelActions
 
     public static let width: CGFloat = 340
+    /// Which half is showing, "typing" or "voice". Kept, so the panel opens where it was left.
+    @AppStorage("panelTab") private var tab = "typing"
 
     public init(model: PanelModel, actions: PanelActions) {
         self.model = model
@@ -85,6 +92,11 @@ public struct MenuBarPanelView: View {
                 .buttonStyle(InverseButtonStyle())
             }
 
+            if Self.setupPrompt(s.status) == nil { tabs }
+
+            if tab == "voice", Self.setupPrompt(s.status) == nil {
+                voicePane(s)
+            } else {
             if !s.today.isEmpty {
             HStack(alignment: .bottom, spacing: 12) {
                 hero(s)
@@ -118,13 +130,9 @@ public struct MenuBarPanelView: View {
                 }
             }
 
-            if s.voice.dictations > 0 {
-                Label(Self.voiceLine(s.voice), systemImage: "mic")
-                    .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
-            }
-
             if let goal = s.goal, Self.setupPrompt(s.status) == nil {
                 goalLine(goal)
+            }
             }
 
             if s.blindSeconds > 0 {
@@ -180,10 +188,85 @@ public struct MenuBarPanelView: View {
     }
 
     /// What to say when there are no numbers for today yet.
-    /// Today's dictations in a line: "3 dictations today · 41s speaking".
-    static func voiceLine(_ voice: VoiceTotals) -> String {
-        let count = "\(voice.dictations) dictation\(voice.dictations == 1 ? "" : "s") today"
-        return voice.seconds >= 1 ? "\(count) · \(Format.duration(voice.seconds)) speaking" : count
+    /// The two halves of the panel: what you typed, and what you dictated.
+    private var tabs: some View {
+        HStack(spacing: 4) {
+            ForEach([("typing", "Typing", "keyboard"), ("voice", "Voice", "waveform")], id: \.0) { id, title, symbol in
+                Button {
+                    tab = id
+                } label: {
+                    Label(title, systemImage: symbol)
+                        .font(.callout.weight(tab == id ? .semibold : .regular))
+                        .frame(maxWidth: .infinity).padding(.vertical, 6)
+                        .foregroundStyle(tab == id ? Brand.onInverse : Brand.muted)
+                        .background(tab == id ? Brand.inverse : Color.clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(tab == id ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Brand.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    /// Today's dictation: the count as the one number to read, then the figures around it.
+    @ViewBuilder private func voicePane(_ s: PanelSnapshot) -> some View {
+        let v = s.voiceInsights
+        if v.isEmpty {
+            Text("No dictations yet today. When Wispr Flow, Willow or a similar app types for you, it shows here. Flurry never hears the audio or sees the words.")
+                .font(.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+        } else {
+            HStack(alignment: .bottom, spacing: 12) {
+                HStack(alignment: .lastTextBaseline, spacing: 8) {
+                    Text(String(v.totals.dictations))
+                        .font(Brand.display(72)).kerning(-2.5).lineLimit(1).minimumScaleFactor(0.6)
+                        .contentTransition(.numericText())
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(v.totals.dictations == 1 ? "dictation" : "dictations")
+                        Text("today").foregroundStyle(Brand.muted)
+                    }
+                    .font(.callout).foregroundStyle(Brand.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help("How many times a dictation app typed for you today.")
+                VStack(alignment: .trailing, spacing: 5) {
+                    sideStat(Format.duration(v.totals.seconds), label: "speaking")
+                        .help("How long the dictation app's microphone was on for those dictations.")
+                    if let average = v.averageSeconds {
+                        sideStat(Format.duration(average), label: "each")
+                            .help("Speaking time of an average dictation today.")
+                    }
+                }
+            }
+            Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                GridRow {
+                    voiceChip(v.estimatedSecondsSaved.map { "≈ " + Format.duration($0) } ?? "–", "saved")
+                        .help("An estimate: how much longer typing those words would have taken at your own typing speed, reckoning speech at \(Int(VoiceInsights.spokenWordsPerMinute)) words a minute.")
+                    voiceChip(v.share.map { Format.percent($0, digits: 0) } ?? "–", "by voice")
+                        .help("The share of today's time speaking or typing that was speaking.")
+                    voiceChip(v.totals.longest >= 1 ? Format.duration(v.totals.longest) : "–", "longest")
+                        .help("Your longest single dictation today.")
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                sectionLabel("Dictations by hour")
+                VoiceHourChart(byHour: s.voiceByHour, small: true).frame(height: 74)
+            }
+            if let rank = s.voiceRank {
+                Label(rank, systemImage: "trophy").font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func voiceChip(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(Brand.figures(15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.caption).foregroundStyle(Brand.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(Brand.chip, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     static func emptyMessage(_ status: PanelSnapshot.Status) -> String {

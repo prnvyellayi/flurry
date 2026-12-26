@@ -167,6 +167,13 @@ func simulate(databasePath: String, days: Int) throws {
             try store.addBlindTime(day: clock.day(day), hour: entry.hour, holder: entry.holder,
                                    seconds: Double.random(in: entry.seconds, using: &random))
         }
+        // Dictations on most days: a few an hour, more after lunch, each a few seconds to half a minute.
+        guard dayOffset % 4 != 3 else { continue }
+        for (hour, most) in [(9, 2), (11, 4), (14, 7), (15, 5), (17, 3)] where day.addingTimeInterval(Double(hour + 1) * 3600) <= Date() {
+            for _ in 0..<Int.random(in: 1...most, using: &random) {
+                try store.addDictation(day: clock.day(day), hour: hour, seconds: Double.random(in: 3...32, using: &random))
+            }
+        }
     }
     // Practice on two of the costliest pairs, first done some days back, so the carry-over table
     // has a pair with real work on both sides and one first practised today.
@@ -225,6 +232,13 @@ func panelModel(store: Store, live: Bool) throws -> PanelModel {
     model.snapshot.byHour = try store.totalsByHour(in: range)
     model.snapshot.blindSeconds = try store.blindSeconds(in: range)
     model.snapshot.goal = try store.goalStatus(settings: try store.loadSettings())
+    model.snapshot.voice = try store.voiceTotals(in: range)
+    model.snapshot.voiceByHour = try store.voiceByHour(in: range)
+    model.snapshot.voiceInsights = VoiceInsights(
+        totals: model.snapshot.voice, typingSeconds: model.snapshot.today.activeSeconds,
+        typingWPM: model.snapshot.byMode.splitByRule().sentences.netWPM, days: 1
+    )
+    model.snapshot.voiceRank = "#2 of 4 worldwide, #2 of 4 at Friday typists on the voice board this week"
     model.snapshot.status = .capturing(mode: .coding, app: "Cursor")
     if live { model.snapshot.live = LiveBurst(duration: 12, chars: 70, words: 12, cleanWords: 11, cleanChars: 58) }
     return model
@@ -262,6 +276,16 @@ func writeDemoBoards(beside databaseURL: URL, hidden: Bool = false) throws {
         return BoardsCache.View(week: period, mode: mode, metric: metric, rows: rows, you: you)
     }
     var views: [BoardsCache.View] = []
+    // A voice ranking too: minutes spoken, with how many dictations they came from.
+    for (period, scale) in [(week, 1.0), ("all", 6.0)] {
+        let spoken: [(String, Double, Int)] = [("mara-types", 41.5, 96), ("demo_you", 18.2, 47), ("o11y", 9.6, 31), ("lena", 2.4, 6)]
+        let rows = spoken.filter { !(hidden && $0.0 == "demo_you") }.enumerated().map { index, entry in
+            BoardsCache.Row(rank: index + 1, handle: entry.0, value: entry.1 * scale, activeMinutes: 0, dictations: Int(Double(entry.2) * scale))
+        }
+        let you = BoardsCache.You(handle: "demo_you", value: 18.2 * scale, activeMinutes: 0, hidden: hidden, ranked: !hidden, rank: 2,
+                                  reason: hidden ? "your rank is hidden" : nil)
+        views.append(BoardsCache.View(week: period, mode: "all", metric: Boards.voiceMetric, rows: rows, you: you))
+    }
     for (period, scale) in [(week, 1.0), ("all", 6.0)] {
         for mode in ["all"] + Boards.modes {
             for metric in Boards.metrics { views.append(view(period, mode, metric, scale: scale)) }
@@ -288,7 +312,7 @@ func renderAll(databasePath: String, outputDirectory: String) throws {
         $0.weeklyReportNotification = true
     }
     try writeDemoBoards(beside: store.url)
-    let heights: [DashboardSection: CGFloat] = [.overview: 2060, .keyboard: 1100, .bigrams: 700, .apps: 860, .boards: 900, .store: 1800]
+    let heights: [DashboardSection: CGFloat] = [.voice: 1500, .overview: 2060, .keyboard: 1100, .bigrams: 700, .apps: 860, .boards: 900, .store: 1800]
     for section in DashboardSection.allCases where section != .practice && section != .improve {
         let model = DashboardModel(store: store)
         model.period = section == .overview ? .week : .month
@@ -330,6 +354,18 @@ func renderAll(databasePath: String, outputDirectory: String) throws {
     let today = DashboardModel(store: store)
     try render(DashboardView(model: today, section: .overview), size: NSSize(width: 980, height: 1540), dark: true,
                to: output.appendingPathComponent("overview-today-dark.png"))
+    // The panel's other half. The tab is a saved choice, so it is set for these two and put back.
+    UserDefaults.standard.set("voice", forKey: "panelTab")
+    for (name, dark) in [("panel-voice", false), ("panel-voice-dark", true)] {
+        try render(MenuBarPanelView(model: panelModel(store: store, live: false), actions: PanelActions()),
+                   size: NSSize(width: MenuBarPanelView.width, height: 470), dark: dark,
+                   to: output.appendingPathComponent("\(name).png"))
+    }
+    let quiet = try panelModel(store: store, live: false)
+    quiet.snapshot.voiceInsights = VoiceInsights(totals: VoiceTotals(), typingSeconds: 0, typingWPM: nil)
+    try render(MenuBarPanelView(model: quiet, actions: PanelActions()), size: NSSize(width: MenuBarPanelView.width, height: 300),
+               to: output.appendingPathComponent("panel-voice-empty.png"))
+    UserDefaults.standard.set("typing", forKey: "panelTab")
     for (name, dark, live) in [("panel", false, false), ("panel-live-dark", true, true)] {
         try render(MenuBarPanelView(model: panelModel(store: store, live: live), actions: PanelActions()),
                    size: NSSize(width: MenuBarPanelView.width, height: 470), dark: dark,

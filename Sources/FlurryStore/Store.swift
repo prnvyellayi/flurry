@@ -120,8 +120,9 @@ public final class Store {
     /// Version 0 is the first schema, from before versions were recorded.
     /// Raise it whenever a table or a column is added: `createTables` runs only for a database
     /// below this number, so a new table without a new number never reaches an existing database.
-    /// (Version 8 added `voice`, which 0.2.21 shipped without raising it: `flurry today` failed.)
-    static let schemaVersion = 8
+    /// (Version 8 added `voice`, which 0.2.21 shipped without raising it: `flurry today` failed.
+    /// Version 9 added `voice.longest`.)
+    static let schemaVersion = 9
 
     private func schemaVersion() throws -> Int {
         try db.query("PRAGMA user_version") { $0.int(0) }.first ?? 0
@@ -154,6 +155,7 @@ public final class Store {
                 ("bursts", "wrong_chars", "INTEGER NOT NULL DEFAULT 0"),
                 ("hourly", "wrong_words", "INTEGER NOT NULL DEFAULT 0"),
                 ("bursts", "wrong_words", "INTEGER NOT NULL DEFAULT 0"),
+                ("voice", "longest", "REAL NOT NULL DEFAULT 0"),
             ]
             for (table, column, type) in added where try !hasColumn(column, in: table) {
                 try db.execute("ALTER TABLE \(table) ADD COLUMN \(column) \(type)")
@@ -216,6 +218,7 @@ public final class Store {
         CREATE TABLE IF NOT EXISTS voice(
             day TEXT NOT NULL, hour INTEGER NOT NULL,
             dictations INTEGER NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0,
+            longest REAL NOT NULL DEFAULT 0,
             PRIMARY KEY(day, hour)) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS practice(
@@ -477,17 +480,18 @@ public final class Store {
     /// Adds one dictation to its hour: that it happened, and the seconds spent speaking.
     public func addDictation(day: String, hour: Int, seconds: Double) throws {
         try db.run("""
-        INSERT INTO voice(day, hour, dictations, seconds) VALUES(?,?,1,?)
-        ON CONFLICT(day, hour) DO UPDATE SET dictations = dictations + 1, seconds = seconds + excluded.seconds
-        """, [.text(day), .int(hour), .double(max(0, seconds))])
+        INSERT INTO voice(day, hour, dictations, seconds, longest) VALUES(?,?,1,?,?)
+        ON CONFLICT(day, hour) DO UPDATE SET dictations = dictations + 1, seconds = seconds + excluded.seconds,
+            longest = MAX(longest, excluded.longest)
+        """, [.text(day), .int(hour), .double(max(0, seconds)), .double(max(0, seconds))])
     }
 
     /// Dictations per day, for the days that had any.
     public func voiceByDay(in range: DayRange) throws -> [String: VoiceTotals] {
         var days: [String: VoiceTotals] = [:]
         for row in try db.query(
-            "SELECT day, SUM(dictations), SUM(seconds) FROM voice WHERE day BETWEEN ? AND ? GROUP BY day",
-            [.text(range.from), .text(range.to)], { (day: $0.text(0), totals: VoiceTotals(dictations: $0.int(1), seconds: $0.double(2))) }
+            "SELECT day, SUM(dictations), SUM(seconds), MAX(longest) FROM voice WHERE day BETWEEN ? AND ? GROUP BY day",
+            [.text(range.from), .text(range.to)], { (day: $0.text(0), totals: VoiceTotals(dictations: $0.int(1), seconds: $0.double(2), longest: $0.double(3))) }
         ) where row.totals.dictations > 0 {
             days[row.day] = row.totals
         }
@@ -496,9 +500,26 @@ public final class Store {
 
     public func voiceTotals(in range: DayRange) throws -> VoiceTotals {
         try db.query(
-            "SELECT COALESCE(SUM(dictations), 0), COALESCE(SUM(seconds), 0) FROM voice WHERE day BETWEEN ? AND ?",
+            "SELECT COALESCE(SUM(dictations), 0), COALESCE(SUM(seconds), 0), COALESCE(MAX(longest), 0) FROM voice WHERE day BETWEEN ? AND ?",
             [.text(range.from), .text(range.to)]
-        ) { VoiceTotals(dictations: $0.int(0), seconds: $0.double(1)) }.first ?? VoiceTotals()
+        ) { VoiceTotals(dictations: $0.int(0), seconds: $0.double(1), longest: $0.double(2)) }.first ?? VoiceTotals()
+    }
+
+    /// Dictations by hour of the day, summed over the days in the range.
+    public func voiceByHour(in range: DayRange) throws -> [Int: VoiceTotals] {
+        var hours: [Int: VoiceTotals] = [:]
+        for row in try db.query(
+            "SELECT hour, SUM(dictations), SUM(seconds), MAX(longest) FROM voice WHERE day BETWEEN ? AND ? GROUP BY hour",
+            [.text(range.from), .text(range.to)], { (hour: $0.int(0), totals: VoiceTotals(dictations: $0.int(1), seconds: $0.double(2), longest: $0.double(3))) }
+        ) where row.totals.dictations > 0 {
+            hours[row.hour] = row.totals
+        }
+        return hours
+    }
+
+    /// Every day that has a dictation, whenever it was: for the streak.
+    public func voiceDays() throws -> Set<String> {
+        Set(try db.query("SELECT DISTINCT day FROM voice WHERE dictations > 0") { $0.text(0) })
     }
 
     public func blindSeconds(in range: DayRange) throws -> Double {
@@ -576,7 +597,7 @@ public final class Store {
         ("practice", "Practice drills",
          "For each day and letter pair you practised in Flurry's own window: lines finished, characters typed, characters that did not match the line, and seconds. The lines are dictionary words Flurry chose; what you typed is not kept."),
         ("voice", "Dictations",
-         "For each hour: how many times a dictation app typed for you, and the seconds its microphone was on for them. Flurry learns this from the app recording and then pasting; it never touches the audio or the text."),
+         "For each hour: how many times a dictation app typed for you, the seconds its microphone was on for them, and the longest one. Flurry learns this from the app recording and then pasting; it never touches the audio or the text."),
         ("synced_hourly", "Hourly totals from your other Macs",
          "Only if you set a sync folder. A copy of the hourly totals each of your other Macs wrote there, with that Mac's random id and the label you gave it. Turning sync off deletes these rows."),
     ]

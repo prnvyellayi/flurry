@@ -635,6 +635,12 @@ h1 i, h2 i, h3 i, .h1 i, .h2 i { font-weight: 500; }
 /* ---------- the board's results: room kept for them, and the old ones dimmed while new ones load ---------- */
 .acct { margin-top: 32px; min-height: 44px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; }
 .acct + #acctNote + .bar { margin-top: 20px; }
+.kinds { display: inline-flex; padding: 4px; gap: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--cell); }
+.kinds button { min-height: 44px; padding: 0 22px; border: 0; border-radius: 10px; background: transparent; color: var(--mut); font: inherit; font-size: 17px; font-weight: 500; }
+.kinds button:hover { color: var(--fg); }
+.kinds button[aria-pressed="true"] { background: var(--ember); color: var(--on-ember); }
+.acct .chips2.period { margin-right: auto; }
+.pills[hidden] { display: none; }
 .acct .who { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; font-family: var(--mono); font-size: 13px; color: var(--mut); }
 .acct .who b { font-weight: 400; color: var(--fg); }
 .acct .who form { display: inline; }

@@ -94,13 +94,90 @@ public struct DictationDetector {
     }
 }
 
-/// A day's dictations, as stored: how many, and the seconds spent speaking.
+/// Dictations over some stretch of time, as stored: how many, the seconds spent speaking, and the
+/// longest single one.
 public struct VoiceTotals: Equatable, Sendable {
     public var dictations: Int
     public var seconds: Double
+    public var longest: Double
 
-    public init(dictations: Int = 0, seconds: Double = 0) {
+    public init(dictations: Int = 0, seconds: Double = 0, longest: Double = 0) {
         self.dictations = dictations
         self.seconds = seconds
+        self.longest = longest
+    }
+}
+
+/// What the Voice pages show, worked out from the dictation counts and the person's own typing.
+/// Two of the figures are estimates and are named as such wherever they are shown: Flurry never
+/// sees the words, so it reckons them from the time spent speaking at an ordinary speaking pace.
+public struct VoiceInsights: Equatable, Sendable {
+    /// The pace the estimates assume. Conversational English runs at about 150 words a minute.
+    public static let spokenWordsPerMinute = 150.0
+
+    public var totals: VoiceTotals
+    /// Active typing time in the same period, for the share.
+    public var typingSeconds: Double
+    /// The person's own typing speed in sentences over the period, when there is one.
+    public var typingWPM: Double?
+    /// Days in the period with at least one dictation.
+    public var days: Int
+    /// Days in a row with a dictation, ending today or yesterday.
+    public var streak: Int
+
+    public init(totals: VoiceTotals, typingSeconds: Double, typingWPM: Double?, days: Int = 0, streak: Int = 0) {
+        self.totals = totals
+        self.typingSeconds = typingSeconds
+        self.typingWPM = typingWPM
+        self.days = days
+        self.streak = streak
+    }
+
+    public var isEmpty: Bool { totals.dictations == 0 }
+
+    /// Seconds a dictation lasted on average; nil with none, or when no speaking time is known.
+    public var averageSeconds: Double? {
+        totals.dictations > 0 && totals.seconds > 0 ? totals.seconds / Double(totals.dictations) : nil
+    }
+
+    /// The share of the time spent producing text that was spoken, not typed: 0 to 1.
+    public var share: Double? {
+        let all = totals.seconds + typingSeconds
+        return all > 0 ? totals.seconds / all : nil
+    }
+
+    /// An estimate: the words spoken, at the assumed speaking pace.
+    public var estimatedWords: Int {
+        Int((totals.seconds / 60 * Self.spokenWordsPerMinute).rounded())
+    }
+
+    /// An estimate: how much longer typing those words would have taken at the person's own typing
+    /// speed. Nil without a typing speed to compare with; never below zero.
+    public var estimatedSecondsSaved: Double? {
+        guard let typingWPM, typingWPM > 0, totals.seconds > 0 else { return nil }
+        return max(0, Double(estimatedWords) / typingWPM * 60 - totals.seconds)
+    }
+
+    /// An estimate: how many times faster speaking is than this person's typing.
+    public var speedUp: Double? {
+        guard let typingWPM, typingWPM > 0 else { return nil }
+        return Self.spokenWordsPerMinute / typingWPM
+    }
+
+    /// Days in a row with a dictation, counting back from `today` (or from yesterday, when today has none yet).
+    public static func streak(days: Set<String>, today: Date, calendar: Calendar = .current) -> Int {
+        var clock = DayClock(calendar: calendar)
+        var day = today
+        if !days.contains(clock.day(day)) {
+            guard let before = calendar.date(byAdding: .day, value: -1, to: day) else { return 0 }
+            day = before
+        }
+        var count = 0
+        while days.contains(clock.day(day)) {
+            count += 1
+            guard let before = calendar.date(byAdding: .day, value: -1, to: day) else { break }
+            day = before
+        }
+        return count
     }
 }

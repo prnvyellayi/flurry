@@ -203,6 +203,18 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         if popover.isShown { reloadPanelData() }
     }
 
+    /// "#2 of 5 on the voice board this week", from the rankings last fetched; nil when there is no place to name.
+    static func voiceRank(_ cache: BoardsCache?) -> String? {
+        guard let cache, !cache.hidden, cache.week == Boards.week(of: Date()) else { return nil }
+        var parts: [String] = []
+        for board in cache.boards {
+            guard let view = board.view(week: cache.week, mode: "all", metric: Boards.voiceMetric), view.you.ranked, let rank = view.you.rank else { continue }
+            let of = view.rows.count > 1 ? " of \(view.rows.count)" : ""
+            parts.append(board.code == Boards.globalBoard ? "#\(rank)\(of) worldwide" : "#\(rank)\(of) at \(board.name)")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ") + " on the voice board this week"
+    }
+
     /// Reads today's figures from the store. Called when the panel opens and after each save, not on every tick.
     func reloadPanelData() {
         let store = capture.store
@@ -217,6 +229,12 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             snapshot.byHour = try store.totalsByHour(in: range)
             snapshot.blindSeconds = try store.blindSeconds(in: range)
             snapshot.voice = try store.voiceTotals(in: range)
+            snapshot.voiceByHour = try store.voiceByHour(in: range)
+            snapshot.voiceInsights = VoiceInsights(
+                totals: snapshot.voice, typingSeconds: snapshot.today.activeSeconds,
+                typingWPM: snapshot.byMode.splitByRule().sentences.netWPM, days: snapshot.voice.dictations > 0 ? 1 : 0
+            )
+            snapshot.voiceRank = Self.voiceRank(BoardsFiles(databaseURL: store.url).loadCache())
             snapshot.goal = try store.goalStatus(settings: capture.settings)
         } catch {
             snapshot.notes = ["Could not read today's numbers: \(error)"]

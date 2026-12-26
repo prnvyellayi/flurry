@@ -87,6 +87,42 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(found[0], 10.41, accuracy: 0.001)
     }
 
+    func testTheVoiceFiguresComeFromSpeakingTimeAndTheEstimatesSaySo() {
+        // Two minutes of speaking over 6 dictations, beside 8 minutes of typing at 60 wpm.
+        let v = VoiceInsights(totals: VoiceTotals(dictations: 6, seconds: 120, longest: 41), typingSeconds: 480, typingWPM: 60)
+        XCTAssertEqual(v.averageSeconds, 20)
+        XCTAssertEqual(v.share ?? 0, 0.2, accuracy: 0.0001)
+        // 150 words a minute for 2 minutes is 300 words; at 60 wpm that is 5 minutes of typing, 3 saved.
+        XCTAssertEqual(v.estimatedWords, 300)
+        XCTAssertEqual(v.estimatedSecondsSaved ?? 0, 180, accuracy: 0.0001)
+        XCTAssertEqual(v.speedUp ?? 0, 2.5, accuracy: 0.0001)
+        // No typing speed: no saving and no comparison, and nothing is made up.
+        let alone = VoiceInsights(totals: VoiceTotals(dictations: 1, seconds: 30), typingSeconds: 0, typingWPM: nil)
+        XCTAssertNil(alone.estimatedSecondsSaved)
+        XCTAssertNil(alone.speedUp)
+        XCTAssertEqual(alone.share, 1)
+        // Someone who types faster than speech is reckoned at: nothing saved, never a negative.
+        XCTAssertEqual(VoiceInsights(totals: VoiceTotals(dictations: 1, seconds: 60), typingSeconds: 60, typingWPM: 200).estimatedSecondsSaved, 0)
+        let none = VoiceInsights(totals: VoiceTotals(), typingSeconds: 0, typingWPM: 60)
+        XCTAssertTrue(none.isEmpty)
+        XCTAssertNil(none.averageSeconds)
+        XCTAssertNil(none.share)
+        XCTAssertNil(none.estimatedSecondsSaved)
+        // Dictations counted without a speaking time have no average length.
+        XCTAssertNil(VoiceInsights(totals: VoiceTotals(dictations: 3, seconds: 0), typingSeconds: 10, typingWPM: 60).averageSeconds)
+    }
+
+    func testTheStreakCountsBackFromTodayOrYesterday() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let today = ISO8601DateFormatter().date(from: "2026-12-26T10:00:00Z")!
+        XCTAssertEqual(VoiceInsights.streak(days: ["2026-12-26", "2026-12-25", "2026-12-24", "2026-12-22"], today: today, calendar: calendar), 3)
+        // Nothing yet today: yesterday's run still stands.
+        XCTAssertEqual(VoiceInsights.streak(days: ["2026-12-25", "2026-12-24"], today: today, calendar: calendar), 2)
+        XCTAssertEqual(VoiceInsights.streak(days: ["2026-12-23"], today: today, calendar: calendar), 0)
+        XCTAssertEqual(VoiceInsights.streak(days: [], today: today, calendar: calendar), 0)
+    }
+
     func testFamilies() {
         XCTAssertEqual(DictationDetector.family("com.electron.wispr-flow.accessibility-mac-app"), "com.electron.wispr-flow")
         XCTAssertEqual(DictationDetector.family("Com.Apple.Notes"), "com.apple.notes")

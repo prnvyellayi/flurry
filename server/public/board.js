@@ -31,7 +31,10 @@
   }
   var now = Date.now();
   // The month is the board people land on; the day and the week are a click away.
-  var state = { metric: "speed", mode: "all", period: "month", at: startOf("month", now), board: "global" };
+  // Two boards share the page: typing, and voice. `metric` is the measure on show; each board
+  // remembers its own, so going back to one finds it as it was left.
+  var state = { metric: "speed", mode: "all", period: "month", at: startOf("month", now), board: "global",
+                kind: "typing", typingMetric: "speed", voiceMetric: "voice" };
   function current() { return startOf(state.period, now); }
   var words = {
     day: { noun: "day", here: "today", this_: "Today's board. ", last: "Yesterday's board. ", that: "that day" },
@@ -46,19 +49,31 @@
     var noun = words[state.period].noun;
     if (metric === "speed") return "Speed is the typical words per minute of your typing bursts over the " + noun + ".";
     if (metric === "accuracy") return "Accuracy is the share of keystrokes that did not need correcting, weighted by time typing.";
-    if (metric === "voice") return "Voice is the minutes you spent dictating over the " + noun + ": the time a dictation app's microphone was on before it typed for you. Flurry never hears it.";
+    if (metric === "voice") return "Minutes spoken is the time you spent dictating over the " + noun + ": how long a dictation app's microphone was on before it typed for you. Flurry never hears it.";
+    if (metric === "voice_count") return "Dictations is how many times a dictation app typed for you over the " + noun + ".";
+    if (metric === "voice_avg") return "Average length is the seconds one dictation lasted, over the " + noun + ".";
+    if (metric === "voice_days") return state.period === "day" ? "Days is whether you dictated that day." : "Days is how many days in the " + noun + " you dictated.";
+    if (metric === "voice_saved") return "Time saved is an estimate: the words that speaking time holds at 150 a minute, typed at your own typing speed, less the time you spent speaking. It needs a typing speed, so people who never type are not on it.";
     return state.period === "day" ? "Consistency is whether you met your own daily goal that day."
       : "Consistency is the number of days in the " + noun + " you met your own daily goal.";
   }
-  var units = { speed: "wpm", accuracy: "accurate", consistency: "met the daily goal", voice: "min spoken" };
-  var heads = { speed: "wpm", accuracy: "accuracy", consistency: "goal days", voice: "min spoken" };
+  var units = { speed: "wpm", accuracy: "accurate", consistency: "met the daily goal", voice: "min spoken",
+                voice_count: "dictations", voice_avg: "sec each", voice_days: "days dictated", voice_saved: "min saved, est." };
+  var heads = { speed: "wpm", accuracy: "accuracy", consistency: "goal days", voice: "min spoken",
+                voice_count: "dictations", voice_avg: "sec each", voice_days: "days", voice_saved: "min saved" };
   // The voice board has no kinds of typing, no second figure and no minimum of typing.
-  function isVoice() { return state.metric === "voice"; }
+  function isVoice() { return state.kind === "voice"; }
+  // Beside a voice figure: how many dictations it comes from, or on the dictations measure the minutes.
+  function besideVoice(row) {
+    return state.metric === "voice_count" ? (Number(row.minutes) || 0).toFixed(1) + " min" : dictations(row);
+  }
   function dictations(row) { var n = Number(row.dictations) || 0; return n + (n === 1 ? " dictation" : " dictations"); }
 
   function figure(metric, value) {
     if (metric === "accuracy") return (value * 100).toFixed(1) + "%";
     if (metric === "consistency") return value + (value === 1 ? " day" : " days");
+    if (metric === "voice_count" || metric === "voice_days") return String(value);
+    if (metric === "voice_saved") return "≈ " + value.toFixed(1);
     return value.toFixed(1);
   }
   function two(n) { return n < 10 ? "0" + n : String(n); }
@@ -150,7 +165,7 @@
       val.appendChild(make("span", "", units[state.metric]));
       li.appendChild(val);
       var other = second(row);
-      li.appendChild(make("p", "meta", isVoice() ? dictations(row) : mins(row.active_minutes) + " active min" + (other ? " · " + other.text : "")));
+      li.appendChild(make("p", "meta", isVoice() ? besideVoice(row) : mins(row.active_minutes) + " active min" + (other ? " · " + other.text : "")));
       list.appendChild(li);
     });
     section.appendChild(list);
@@ -191,7 +206,7 @@
     var otherHead = detailed && !isVoice() ? (state.metric === "accuracy" ? "wpm" : "accuracy") : null;
     var columns = [["rank", ""], ["handle name", ""]];
     if (showDays) columns.push([state.period === "week" ? "mon → sun" : "1st → last", ""]);
-    columns.push([isVoice() ? "dictations" : "active", "num"]);
+    columns.push([isVoice() ? (state.metric === "voice_count" ? "min spoken" : "dictations") : "active", "num"]);
     if (otherHead) columns.push([otherHead, "num"]);
     columns.push([heads[state.metric], "num"]);
     if (detailed) columns.push(["vs last", "num"]);
@@ -219,7 +234,7 @@
         if (Array.isArray(row.days)) days.appendChild(daySquares(row.days));
         tr.appendChild(days);
       }
-      tr.appendChild(make("td", "num act" + (top === "act" ? " best" : ""), isVoice() ? String(Number(row.dictations) || 0) : mins(row.active_minutes) + " min"));
+      tr.appendChild(make("td", "num act" + (top === "act" ? " best" : ""), isVoice() ? (state.metric === "voice_count" ? (Number(row.minutes) || 0).toFixed(1) : String(Number(row.dictations) || 0)) : mins(row.active_minutes) + " min"));
       if (otherHead) {
         var other = second(row), cell = make("td", "num act");
         var chip = make("span", "chip" + (top === "other" ? " hi" : ""), other ? other.text.replace(" wpm", "") : "–");
@@ -275,7 +290,8 @@
     if (state.at === current()) node.textContent = w.this_;
     else if (state.at === step(state.period, current(), -1)) node.textContent = w.last;
     else node.textContent = "The board for " + (state.period === "week" ? F.isoWeek(state.at) : shortLabel(state.period, state.at)) + ". ";
-    node.appendChild(make("i", "", "Fun, not prizes."));
+    if (isVoice()) node.textContent = node.textContent.replace("board", "voice board");
+    node.appendChild(make("i", "", isVoice() ? "Spoken, not typed." : "Fun, not prizes."));
   }
 
   function render(body) {
@@ -283,8 +299,9 @@
     el("ranked").textContent = " · " + (body.ranked === undefined ? rows.length : body.ranked) + " ranked";
     var w = words[state.period], isCurrent = state.at === current();
     if (!rows.length && isVoice()) {
-      return show(F.notice(isCurrent ? "Nobody has dictated " + w.here + " yet." : "Nobody dictated " + w.that + ".",
-        "When a dictation app such as Wispr Flow or Willow types for you, Flurry counts it and you appear here."));
+      return show(F.notice(isCurrent ? "Nobody is on this one " + w.here + " yet." : "Nobody was on this one " + w.that + ".",
+        state.metric === "voice_saved" ? "It lists people who both dictated and typed in the " + w.noun + ", so there is a typing speed to compare with."
+          : "When a dictation app such as Wispr Flow or Willow types for you, Flurry counts it and you appear here."));
     }
     if (!rows.length && !waiting.length) {
       var link = make("a", "btn btn-ember", "See how to get on the board");
@@ -333,6 +350,8 @@
     var source = state.board === "global" ? "/v1/public/global" : "/v1/web/boards/" + encodeURIComponent(state.board);
     // Dictation has no kinds of typing: the row of them is put away while Voice is open.
     el("mode").hidden = isVoice();
+    el("metric").hidden = isVoice();
+    el("vmetric").hidden = !isVoice();
     F.getJSON(source + "?" + state.period + "=" + key + "&mode=" + (isVoice() ? "all" : state.mode) + "&metric=" + state.metric).then(function (result) {
       if (mine !== request) return;
       if (!result.ok && state.board !== "global" && (result.status === 401 || result.status === 403)) return lostBoard(result.status);
@@ -349,11 +368,27 @@
     show(F.notice("The board could not be loaded", detail || "", retry));
   }
 
-  el("metric").addEventListener("flurry:tab", function (event) {
+  function pickMetric(event) {
     var key = event.detail.tab.getAttribute("data-v");
     if (key === state.metric) return;
     state.metric = key;
+    if (isVoice()) state.voiceMetric = key; else state.typingMetric = key;
     el("results").setAttribute("aria-labelledby", event.detail.tab.id);
+    load();
+  }
+  el("metric").addEventListener("flurry:tab", pickMetric);
+  el("vmetric").addEventListener("flurry:tab", pickMetric);
+  // Typing or voice: two boards, each with its own measures.
+  function setKind(kind) {
+    state.kind = kind;
+    state.metric = kind === "voice" ? state.voiceMetric : state.typingMetric;
+    Array.prototype.forEach.call(el("kind").children, function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === kind)); });
+    el("results").setAttribute("aria-labelledby", "tab-" + state.metric);
+  }
+  el("kind").addEventListener("click", function (event) {
+    var button = event.target.closest("button");
+    if (!button || button.getAttribute("data-v") === state.kind) return;
+    setKind(button.getAttribute("data-v"));
     load();
   });
   el("mode").addEventListener("click", function (event) {
@@ -537,6 +572,9 @@
       if (waitsForAccount) load();
     });
   }
+
+  // A link can open on the voice board (?board=voice).
+  try { if (new URLSearchParams(location.search).get("board") === "voice") setKind("voice"); } catch (e) { /* stays on typing */ }
 
   // A link can open on the day or the week (`flurry setup` links to today's board with ?period=day).
   var asked = "";
