@@ -105,7 +105,7 @@ public struct Style: Sendable, Equatable {
 
     /// A page of the site: its address without the scheme, in ember and underlined, on a terminal; the
     /// full address when plain.
-    public func link(_ path: String, base: String = Boards.publicAddress) -> String {
+    public func link(_ path: String, base: String = Boards.siteAddress) -> String {
         let full = base + path
         guard styled else { return full }
         let bare = full.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")

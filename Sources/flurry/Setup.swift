@@ -364,7 +364,7 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
 private func setupPlain(store: Store, app: URL, state initial: AgentState?) throws {
     var state = initial
     print(consentSentence)
-    print("The rules in full  \(Boards.publicAddress)/privacy")
+    print("The rules in full  \(Boards.siteAddress)/privacy")
     print("")
     guard confirm("Agree and continue?") else {
         throw CLIError(message: "Setup stopped. Nothing was changed.")
@@ -515,7 +515,7 @@ private func firstRank(store: Store) {
             return BoardsCache.Board(code: line.code, name: line.name, views: [view], org: line.org)
         }
     ).sanitized()
-    Term.printLines(BoardScreen.lines(Term.screenStyle, cache: cache, period: "today", serverLink: Term.style.link("/board?period=day&you=" + (credentials.handle ?? ""), base: credentials.server)))
+    Term.printLines(BoardScreen.lines(Term.screenStyle, cache: cache, period: "today", serverLink: Term.style.link("/board?period=day&you=" + (credentials.handle ?? ""), base: Boards.site(for: credentials.server))))
     let shown = cache.boards.first { $0.code == Boards.globalBoard }?.views.first
     if let you = shown?.you, you.ranked, let rank = you.rank, let value = you.value {
         let ranked = shown?.rows.count ?? 0
@@ -647,7 +647,7 @@ private func askForNotifications(store: Store) {
 func setupSummary() {
     // The board this Mac sends to: the public one, unless `flurry board server` named another.
     let credentials = try? BoardsFiles().loadCredentials()
-    let board = credentials.flatMap { $0.server.isEmpty ? nil : $0.server } ?? Boards.publicAddress
+    let board = Boards.site(for: credentials?.server ?? "")
     let signedInAs = credentials?.isRegistered == true ? credentials?.handle : nil
     if Term.styled {
         print("")
@@ -714,7 +714,7 @@ func requireSignIn() throws -> SignInOutcome {
         print("  " + Term.bold("Sign in to join the board"))
         print("  " + Term.dim("Sends daily totals, never text. Details  ") + Term.link("/privacy"))
     } else {
-        print("\nSends daily totals, never text. Details  \(Boards.publicAddress)/privacy")
+        print("\nSends daily totals, never text. Details  \(Boards.siteAddress)/privacy")
     }
     while true {
         let status = signIn(provider: nil, required: true)

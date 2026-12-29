@@ -83,6 +83,17 @@ public enum Boards {
     public static let globalBoard = "global"
     /// The public Flurry board service. Its front page is the global board, for anyone to read.
     public static let publicAddress = "https://flurry-boards.vercel.app"
+    /// The same site under its own name: what a person is shown and sent to. The app keeps talking
+    /// to `publicAddress`, the host's own name for it, so installed copies still sync and update
+    /// should the nicer name ever lapse.
+    public static let siteAddress = "https://flurry.prnvyellayi.dev"
+
+    /// Where to send a person for the pages of the server this Mac uses: the site's own name for the
+    /// public server, and the server itself for one somebody runs for themselves.
+    public static func site(for server: String) -> String {
+        let trimmed = server.hasSuffix("/") ? String(server.dropLast()) : server
+        return trimmed.isEmpty || trimmed == publicAddress ? siteAddress : trimmed
+    }
     /// The modes the service keeps. Typing in a custom mode is sent as `other`, so a mode's name,
     /// which a person chose, never leaves the Mac.
     public static let modes = Mode.builtIn.map(\.id)

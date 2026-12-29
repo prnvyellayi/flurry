@@ -457,7 +457,7 @@ final class CaptureController {
     /// in `boards.json`; the agent itself still makes no connection.
     private func openBoardPage() {
         guard let credentials = try? BoardsFiles(databaseURL: store.url).loadCredentials(),
-              let server = try? Boards.serverAddress(credentials.server), var parts = URLComponents(string: server + "/board") else {
+              let server = try? Boards.serverAddress(credentials.server), var parts = URLComponents(string: Boards.site(for: server) + "/board") else {
             fail("Could not open the board: this Mac is not signed in to one.")
             return
         }

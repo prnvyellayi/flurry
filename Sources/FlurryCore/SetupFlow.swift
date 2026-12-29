@@ -90,7 +90,7 @@ public enum SetupFlow {
     public static func boardURL(server: String, handle: String?) -> URL? {
         // A server address that is not one is no reason to open a different site: the caller says so.
         guard let address = try? Boards.serverAddress(server.isEmpty ? Boards.publicAddress : server),
-              var parts = URLComponents(string: address + "/board") else { return nil }
+              var parts = URLComponents(string: Boards.site(for: address) + "/board") else { return nil }
         var items = [URLQueryItem(name: "period", value: "day")]
         if let handle, Boards.isValidHandle(handle) { items.append(URLQueryItem(name: "you", value: handle)) }
         parts.queryItems = items

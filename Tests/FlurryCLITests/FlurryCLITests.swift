@@ -256,7 +256,7 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(lines.contains("  Control"))
         XCTAssertTrue(lines.contains { $0.hasPrefix("    pause 1h   stop measuring") })
         XCTAssertTrue(lines.contains { $0.hasPrefix("  Every command   flurry help all") })
-        XCTAssertTrue(lines.contains { $0.hasSuffix("flurry-boards.vercel.app/guide") })
+        XCTAssertTrue(lines.contains { $0.hasSuffix("flurry.prnvyellayi.dev/guide") })
         XCTAssertLessThanOrEqual(lines.map { $0.count }.max() ?? 0, 60)
     }
 
@@ -298,7 +298,7 @@ final class ScreenTests: XCTestCase {
         let lines = HelpScreen.short(.plain, version: "0.1.9").joined(separator: "\n")
         XCTAssertFalse(lines.contains("\u{1B}"))
         XCTAssertFalse(lines.contains("■"))
-        XCTAssertTrue(lines.contains("https://flurry-boards.vercel.app/guide"))
+        XCTAssertTrue(lines.contains("https://flurry.prnvyellayi.dev/guide"))
     }
 
     func testTheArtIs18RowsBy37Columns() {
@@ -428,8 +428,8 @@ final class ScreenTests: XCTestCase {
     }
 
     func testLinksLoseTheirSchemeOnATerminalOnly() {
-        XCTAssertEqual(plain([color.link("/privacy")]), ["flurry-boards.vercel.app/privacy"])
+        XCTAssertEqual(plain([color.link("/privacy")]), ["flurry.prnvyellayi.dev/privacy"])
         XCTAssertTrue(color.link("/privacy").contains("4m"), "underlined")
-        XCTAssertEqual(Style.plain.link("/privacy"), "https://flurry-boards.vercel.app/privacy")
+        XCTAssertEqual(Style.plain.link("/privacy"), "https://flurry.prnvyellayi.dev/privacy")
     }
 }

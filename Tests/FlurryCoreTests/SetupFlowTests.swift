@@ -66,7 +66,7 @@ final class SetupFlowTests: XCTestCase {
     func testTheBoardLinkNamesThePersonAndRefusesAnAddressThatIsNotOne() {
         XCTAssertEqual(SetupFlow.boardURL(server: "https://example.com", handle: "demo_you")?.absoluteString,
                        "https://example.com/board?period=day&you=demo_you")
-        XCTAssertEqual(SetupFlow.boardURL(server: "", handle: nil)?.absoluteString, Boards.publicAddress + "/board?period=day")
+        XCTAssertEqual(SetupFlow.boardURL(server: "", handle: nil)?.absoluteString, Boards.siteAddress + "/board?period=day")
         XCTAssertEqual(SetupFlow.boardURL(server: "https://example.com", handle: "bad handle!")?.absoluteString,
                        "https://example.com/board?period=day")
         XCTAssertNil(SetupFlow.boardURL(server: "ftp://example.com", handle: "demo_you"))

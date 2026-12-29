@@ -39,7 +39,7 @@ scripts/install.sh --from Flurry.zip --sha256 <checksum>
 One command installs the newest release:
 
 ```sh
-curl -fsSL https://flurry-boards.vercel.app/install.sh | sh
+curl -fsSL https://flurry.prnvyellayi.dev/install.sh | sh
 ```
 
 It downloads `Flurry.zip` and `Flurry.zip.sha256` from the release address, refuses anything

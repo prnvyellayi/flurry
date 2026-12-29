@@ -205,7 +205,7 @@ private func updateInstall(_ paths: UpdatePaths, auto: Bool, clicked: Bool = fal
             if !result.agentWasRunning { print(Term.dim("The agent was not running; open Flurry to start it.")) }
         }
         if result.permissionDropped {
-            warnLoud("NOT measuring: the update dropped the Input Monitoring permission. Run `flurry setup`; help: \(Boards.publicAddress)/help/permission")
+            warnLoud("NOT measuring: the update dropped the Input Monitoring permission. Run `flurry setup`; help: \(Boards.siteAddress)/help/permission")
             return 1
         }
         return 0

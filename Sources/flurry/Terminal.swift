@@ -26,7 +26,7 @@ enum Term {
     static func bad(_ text: String) -> String { style.bad(text) }
     static func caution(_ text: String) -> String { style.caution(text) }
     /// A page of the site: bare and underlined in ember on a terminal, the full address when plain.
-    static func link(_ path: String, base: String = Boards.publicAddress) -> String { style.link(path, base: base) }
+    static func link(_ path: String, base: String = Boards.siteAddress) -> String { style.link(path, base: base) }
 
     /// A line that says a step worked.
     static func ok(_ text: String) -> String { styled ? fit("  \(good("✓")) \(text)", hanging: 2) : text }

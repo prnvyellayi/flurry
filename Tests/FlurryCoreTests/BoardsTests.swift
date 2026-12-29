@@ -229,6 +229,15 @@ final class BoardsTests: XCTestCase {
         XCTAssertEqual(BoardsSent.fingerprint(Data("a".utf8)).count, 64)
     }
 
+    func testPeopleAreSentToTheSitesOwnNameAndTheAppKeepsTalkingToTheHosts() {
+        XCTAssertEqual(Boards.site(for: Boards.publicAddress), "https://flurry.prnvyellayi.dev")
+        XCTAssertEqual(Boards.site(for: Boards.publicAddress + "/"), "https://flurry.prnvyellayi.dev")
+        XCTAssertEqual(Boards.site(for: ""), "https://flurry.prnvyellayi.dev")
+        // A server somebody runs for themselves keeps its own pages.
+        XCTAssertEqual(Boards.site(for: "https://boards.example.org"), "https://boards.example.org")
+        XCTAssertEqual(Boards.publicAddress, "https://flurry-boards.vercel.app")
+    }
+
     // MARK: - Signing
 
     func testSignatureMatchesTheServersForAKnownRequest() {
