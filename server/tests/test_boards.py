@@ -499,12 +499,18 @@ class Ranking(BoardsTestCase):
         self.ok(self.put(ada, "2026-12-08", prose=mode(accuracy=1.0, minutes=300)))
         self.assertEqual(self.view(ada, metric="accuracy")["you"]["value"], 0.975)
 
-    def test_consistency_counts_days_the_goal_was_met(self):
-        ada = self.member("ada")
+    def test_consistency_counts_the_days_typed_whatever_the_goal(self):
+        ada, bob = self.member("ada"), self.member("bob")
+        # Nobody here has a daily goal, as hardly anyone does: the days typed are what count.
         self.ok(self.put(ada, "2026-12-07", goal_met=True))
         self.ok(self.put(ada, "2026-12-08", goal_met=False))
-        self.ok(self.put(ada, "2026-12-09", goal_met=True))
-        self.assertEqual(self.view(ada, metric="consistency")["rows"][0]["value"], 2)
+        self.ok(self.put(ada, "2026-12-09", goal_met=False))
+        self.ok(self.put(bob, "2026-12-08", goal_met=False))
+        rows = self.view(ada, metric="consistency")["rows"]
+        self.assertEqual([(r["rank"], r["handle"], r["value"]) for r in rows], [(1, "ada", 3), (2, "bob", 1)])
+        # In one kind of typing: only the days with that kind.
+        self.ok(self.put(bob, "2026-12-10", coding=mode()))
+        self.assertEqual([(r["handle"], r["value"]) for r in self.view(ada, metric="consistency", mode="coding")["rows"]], [("bob", 1)])
 
     def test_ranks_order_and_ties(self):
         people = {"ada": 80, "bob": 70, "cyd": 80, "dee": 60}

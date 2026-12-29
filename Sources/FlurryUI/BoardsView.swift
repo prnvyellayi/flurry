@@ -173,7 +173,7 @@ public struct BoardsView: View {
             }
         } else {
             Card(title: "Leaderboards are opt-in") {
-                Text("A board ranks people on real-work typing, per week and per mode: by speed, by accuracy and by how many days they met their goal. You are on no board, and nothing leaves this Mac, until you register a handle name and join one.")
+                Text("A board ranks people on real-work typing, per week and per mode: by speed, by accuracy and by how many days they typed. You are on no board, and nothing leaves this Mac, until you register a handle name and join one.")
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Nobody on a board has extra powers. Others see the ranked lists and, on the website's Stats page, the week's totals and award winners by handle name. You can hide your rank, which also keeps you out of the stats, and you can delete everything you sent.")
                     .fixedSize(horizontal: false, vertical: true)
@@ -199,7 +199,7 @@ public struct BoardsView: View {
         guard let value else { return "–" }
         switch metric {
         case "accuracy": return String(format: "%.1f%%", value * 100)
-        case "consistency": return "\(Int(value)) day\(Int(value) == 1 ? "" : "s") on goal"
+        case "consistency": return "\(Int(value)) day\(Int(value) == 1 ? "" : "s") typed"
         case "voice_saved": return String(format: "≈ %.1f min saved", value)
         default: return String(format: "%.1f wpm", value)
         }
@@ -208,7 +208,7 @@ public struct BoardsView: View {
     private var metricNote: String {
         switch metric {
         case "accuracy": return "Accuracy across the period, weighted by active minutes."
-        case "consistency": return "Days in the period on which the daily goal was met."
+        case "consistency": return "Days in the period with typing."
         case "voice_saved": return "The voice board: an estimate of the minutes dictation saved against each person's own typing speed over 30 days. Modes do not apply."
         default: return "The median of each day's median burst speed, so one lucky run does not win."
         }

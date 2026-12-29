@@ -58,13 +58,13 @@
     if (metric === "voice_speed") return "Voice speed is words a minute while speaking. It lists only people who turned on word counting, so every figure here is measured.";
     if (metric === "voice_fix") return "Fix rate is the delete keys pressed within 30 seconds of a dictation, for each 100 words dictated. Fewest first.";
     if (metric === "voice_share") return "Voice share is how much of your time speaking or typing over the " + noun + " was speaking.";
-    return state.period === "day" ? "Consistency is whether you met your own daily goal that day."
-      : "Consistency is the number of days in the " + noun + " you met your own daily goal.";
+    return state.period === "day" ? "Consistency is whether you typed that day."
+      : "Consistency is the number of days in the " + noun + " you typed on. The squares show which.";
   }
-  var units = { speed: "wpm", accuracy: "accurate", consistency: "met the daily goal", voice: "min spoken",
+  var units = { speed: "wpm", accuracy: "accurate", consistency: "typed on", voice: "min spoken",
                 voice_count: "dictations", voice_avg: "sec each", voice_days: "days dictated", voice_saved: "min saved",
                 voice_faster: "faster than typing", voice_speed: "wpm by voice", voice_fix: "fixes per 100 words", voice_share: "by voice" };
-  var heads = { speed: "wpm", accuracy: "accuracy", consistency: "goal days", voice: "min spoken",
+  var heads = { speed: "wpm", accuracy: "accuracy", consistency: "days typed", voice: "min spoken",
                 voice_count: "dictations", voice_avg: "sec each", voice_days: "days", voice_saved: "min saved",
                 voice_faster: "× faster", voice_speed: "wpm", voice_fix: "fixes / 100 words", voice_share: "by voice" };
   // Figures built on words carry ≈ unless every word behind them was counted on that person's Mac.

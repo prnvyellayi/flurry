@@ -1053,8 +1053,10 @@ def standing(days, mode, metric, speed_days=None):
         return {"value": value, "active_minutes": active, "unranked_days": unranked_days, "reason": reason,
                 "dictations": v["dictations"], "minutes": v["minutes"], "measured": v["measured"]}
 
-    goal_days = sum(1 for d in ranked if d["goal_met"])
-    value = figure(metric, mode_rows, goal_days)
+    # Consistency is the days with typing in the mode. It used to be the days a person met their
+    # own daily goal; hardly anyone sets one, so everybody stood at nought and shared first place.
+    typed_days = sum(1 for d in ranked if any(m["active_minutes"] > 0 for name, m in d["modes"].items() if mode == "all" or name == mode))
+    value = figure(metric, mode_rows, typed_days)
 
     reason = None
     if active < MIN_ACTIVE_MINUTES:
