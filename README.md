@@ -302,7 +302,7 @@ flurry board server <url>                    # only to use another server; https
 flurry board preview                         # exactly what would be sent; sends nothing
 flurry board register <handle>               # 3 to 24 of A-Z a-z 0-9 _ -; public
 flurry board join global                     # or: flurry board create <name>, join <code>
-flurry board push                            # the last 14 days; the agent also does this hourly
+flurry board push                            # the days that changed; the agent also does this every 15 minutes
 flurry board                                 # rankings, also saved for the dashboard's Boards section
 flurry board hide on|off                     # stay a member, leave every ranked list and the Stats page
 flurry board leave <code>                    # leaving your last board deletes what you sent
@@ -777,7 +777,7 @@ what was tried and what the system said.
   commands run against it with two simulated databases: register, a taken handle refused, join,
   create, push, rankings, the public board's data, unsigned reads of a private board refused, and
   delete. The web page's data address was checked this way; the page itself has not been looked
-  at in a browser. The agent's hourly `flurry-sync push` and `ranks`, the Boards buttons clicked in the
+  at in a browser. The agent's `flurry-sync push` and `ranks`, every 15 minutes, the Boards buttons clicked in the
   real dashboard, and `flurry-sync` inside a bundle built by `scripts/bundle.sh` have not been
   run.
 - Everything above in the running agent. None of it has been run with the app capturing:

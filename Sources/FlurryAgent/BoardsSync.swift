@@ -1,11 +1,12 @@
 import Foundation
 import FlurryStore
 
-/// Keeps the leaderboards current for someone who opted in: once an hour it starts
+/// Keeps the leaderboards current for someone who opted in: every quarter of an hour it starts
 /// `flurry-sync push` and then `flurry-sync ranks` as child processes. This process links no
 /// network code and never connects to anything itself.
 final class BoardsSync {
-    static let interval: TimeInterval = 3600
+    /// A sync is one or two requests since 0.2.30 (it was 116), which is what makes this often affordable.
+    static let interval: TimeInterval = 900
     /// The first run waits a little, so launch is not slowed by it.
     static let firstDelay: TimeInterval = 90
 

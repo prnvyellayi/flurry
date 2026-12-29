@@ -168,7 +168,7 @@ func finishSignIn(_ answer: [String: Any], _ pending: BoardsSignIn) throws {
     }
     try files.save(BoardsCredentials(server: pending.server, handle: handle, installID: installID, secret: secret))
     files.removeSignIn()
-    print("Signed in as \(handle). You are on the global board; your daily totals are sent hourly while Flurry runs.")
+    print("Signed in as \(handle). You are on the global board; your daily totals are sent every 15 minutes while Flurry runs.")
     // The handle is the news; a first send or fetch that fails is tried again within the hour.
     do {
         _ = try push()
@@ -269,7 +269,7 @@ func join(_ text: String) throws {
         print("Asked to join \(name). An admin there has to let you in; until then you rank on the global board only.")
         return
     }
-    print("Joined \(name) (\(code)). Your days are sent by `flurry board push`, and hourly while Flurry runs.")
+    print("Joined \(name) (\(code)). Your days are sent by `flurry board push`, and every 15 minutes while Flurry runs.")
 }
 
 func leave(_ text: String) throws {
@@ -301,7 +301,7 @@ func push() throws -> Int32 {
         return 0
     }
     // Only the days that changed since they were last accepted go, in one request; everything goes
-    // again once a day. An hourly sync is usually today alone, and often nothing at all.
+    // again once a day. A sync is usually today alone, and often nothing at all.
     var bodies: [String: Data] = [:]
     for day in days { bodies[day.day] = try day.body() }
     let identity = (server: client.credentials.server, install: client.credentials.installID ?? "")

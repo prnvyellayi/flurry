@@ -502,7 +502,7 @@ public struct BoardsCache: Codable, Equatable, Sendable {
 }
 
 /// What this Mac last sent to the board, day by day, as a fingerprint of each day's body. With it,
-/// an hourly sync sends only the days that changed (usually today alone, often none) instead of
+/// a sync sends only the days that changed (usually today alone, often none) instead of
 /// the whole fortnight every time. Kept in `boards-sent.json`; it holds no figures, only hashes.
 public struct BoardsSent: Codable, Equatable, Sendable {
     /// Whose days these are: the server and install they were sent as. Another identity starts afresh.

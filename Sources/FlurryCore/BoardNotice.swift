@@ -7,7 +7,7 @@ public enum BoardNotice {
     public static let title = "Flurry board"
     /// Due from this hour, local time, once a day.
     public static let hour = 9
-    /// Rankings older than this are not worth announcing; the agent fetches them hourly.
+    /// Rankings older than this are not worth announcing; the agent fetches them every quarter of an hour.
     public static let freshFor: TimeInterval = 3 * 3600
 
     /// The day (`yyyy-MM-dd`) to notify for now, or nil when none is due: from 09:00 local time until
