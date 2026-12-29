@@ -2095,7 +2095,9 @@ PAGES = {
     "/help/permission": os.path.join(PUBLIC_DIR, "help-permission.html"),
 }
 # Files served as they are, by path. The favicon is the app icon.
-ASSETS = {"/favicon.svg": (os.path.join(PUBLIC_DIR, "favicon.svg"), "image/svg+xml")}
+ASSETS = {"/favicon.svg": (os.path.join(PUBLIC_DIR, "favicon.svg"), "image/svg+xml"),
+          # The picture a link to the site shows in a chat or a post.
+          "/og.png": (os.path.join(PUBLIC_DIR, "og.png"), "image/png")}
 # The site's one stylesheet and its scripts, by exact path and nothing else. They are checked on
 # every load, like the pages, so a change shows at once.
 SITE_FILES = {
