@@ -1599,7 +1599,7 @@ class PageAndCaching(OverHTTP):
                          b"github.com/prnvyellayi/flurry", b'rel="icon"', b'name="description"', b"<title>"):
                 self.assertIn(link, body, (path, link))
             self.assertEqual(body.count(b"<h1"), 1, path)
-            self.assertIn(b'href="/guide#install"' if path != "/guide" and path != "/" else b'href="#install"', body, path)
+            self.assertIn(b'href="/guide#install"' if path != "/guide" else b'href="#install"', body, path)  # every Install button goes to the guide
 
     def test_the_pages_load_nothing_from_another_host_and_have_nothing_inline(self):
         for path in self.PAGE_FILES + ("/site.css", "/site.js", "/theme.js", "/intro.js", "/home.js", "/board.js", "/stats.js"):

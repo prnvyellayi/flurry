@@ -95,7 +95,8 @@ h1 i, h2 i, h3 i, .h1 i, .h2 i { font-weight: 500; }
 .paste { max-width: 560px; font-family: var(--mono); font-size: 14px; }
 .paste .eyebrow, .paste > p { margin-bottom: 12px; color: var(--com); }
 .cmdbox { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 18px; background: var(--cell); border: 1px solid var(--line); border-radius: 12px; }
-.cmdbox code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-family: inherit; font-size: inherit; padding: 0; border: 0; background: none; border-radius: 0; }
+/* The command wraps where it must: all of it is on show at any width, never cut off or scrolled. */
+.cmdbox code { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; font-family: inherit; font-size: inherit; padding: 0; border: 0; background: none; border-radius: 0; }
 .cmdbox code:focus-visible { outline-offset: 2px; }
 .pr { color: var(--ember-t); user-select: none; -webkit-user-select: none; }
 .copy { flex: none; min-height: 36px; min-width: 64px; padding: 0 12px; border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 8px; font-family: var(--mono); font-size: 13px; }
