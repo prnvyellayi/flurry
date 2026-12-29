@@ -50,17 +50,22 @@ public enum BoardNotice {
         return standing(on: board, cache: cache, now: now, timeZone: timeZone)
     }
 
-    /// The same for the organisation the person chose, with its name; nil when they are in none.
+    /// The same for an organisation the person is in, with its name; nil when they are in none.
+    /// Someone in several hears about the one with the most people ranked: the hardest to place in.
     public static func organisation(cache: BoardsCache?, now: Date, timeZone: TimeZone = .current) -> Organisation? {
-        guard let cache, let board = cache.boards.first(where: { $0.org == true && $0.role != "pending" && $0.code != Boards.globalBoard }),
-              let standing = standing(on: board, cache: cache, now: now, timeZone: timeZone) else { return nil }
-        let name = BoardsCache.printable(board.name, limit: 24).trimmingCharacters(in: .whitespaces)
-        return name.isEmpty ? nil : Organisation(name: name, standing: standing)
+        guard let cache else { return nil }
+        var best: Organisation?
+        for board in cache.boards where board.org == true && board.role != "pending" && board.code != Boards.globalBoard {
+            let name = BoardsCache.printable(board.name, limit: 24).trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty, let standing = standing(on: board, cache: cache, now: now, timeZone: timeZone) else { continue }
+            if best == nil || standing.ranked > best!.standing.ranked { best = Organisation(name: name, standing: standing) }
+        }
+        return best
     }
 
     /// For an admin with people waiting to be let in: a sentence to add to the morning's notification.
     public static func waitingNote(cache: BoardsCache?) -> String? {
-        guard let board = cache?.boards.first(where: { $0.org == true && $0.role == "admin" }), let waiting = board.waiting, waiting > 0 else { return nil }
+        guard let board = cache?.boards.first(where: { $0.org == true && $0.role == "admin" && ($0.waiting ?? 0) > 0 }), let waiting = board.waiting else { return nil }
         let name = BoardsCache.printable(board.name, limit: 24).trimmingCharacters(in: .whitespaces)
         return waiting == 1 ? "1 person is waiting to join \(name)." : "\(waiting) people are waiting to join \(name)."
     }

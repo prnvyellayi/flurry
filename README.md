@@ -132,7 +132,9 @@ Set `FLURRY_DB` to point every binary at a different file.
   asks macOS once for permission to notify.
 - **Organisations.** A board with a public, unique name (`POST /v1/orgs`), listed to anyone signed
   in (`GET /v1/orgs`, with member counts). `flurry setup` asks which one to join, or to start one,
-  after sign-in; `flurry board org` asks again. A person is in one at a time. Whoever starts one is
+  after sign-in; `flurry board org` asks again. A person can be in up to five, those they
+  are waiting to be let into included; an admin of several names the one a command is about with
+  `--org <name or code>`, and the notifications quote the one with the most people ranked. Whoever starts one is
   its admin; joining is a request (`role: pending`, not ranked, cannot read the ranking) until an
   admin lets the person in: `flurry board org members | allow <handle name>... | allow --all |
   remove | admin | unadmin`. When the last admin leaves, the member whose handle name sorts first

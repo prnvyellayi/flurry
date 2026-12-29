@@ -81,6 +81,19 @@ final class BoardNoticeTests: XCTestCase {
         let found = BoardNotice.organisation(cache: both, now: now, timeZone: utc)
         XCTAssertEqual(found?.name, "Flam Labs")
         XCTAssertEqual(found?.standing.rank, 3)
+        // In several, the one with the most people ranked is quoted; one still waiting never is.
+        var big = team
+        big.code = "bcde2345"
+        big.name = "Big Co"
+        big.views = big.views.map { var view = $0; view.rows += view.rows; return view }
+        var asked = big
+        asked.code = "cdef2345"
+        asked.name = "Not yet"
+        asked.role = "pending"
+        asked.views = asked.views.map { var view = $0; view.rows += view.rows; return view }
+        var several = both
+        several.boards += [big, asked]
+        XCTAssertEqual(BoardNotice.organisation(cache: several, now: now, timeZone: utc)?.name, "Big Co")
         // A cache from before organisations, and one that has been through cleaning, still read.
         XCTAssertEqual(BoardNotice.organisation(cache: both.sanitized(), now: now, timeZone: utc)?.name, "Flam Labs")
         let old = try? JSONDecoder().decode(BoardsCache.Board.self, from: Data(#"{"code":"abcd2345","name":"x","views":[]}"#.utf8))

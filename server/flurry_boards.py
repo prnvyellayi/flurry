@@ -107,6 +107,8 @@ CODE_LENGTH = 8
 # An organisation's name is shown to everyone who signs in, so it is kept to plain characters.
 ORG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 &.'-]{1,31}")
 MAX_ORGS = 200
+# How many organisations one person can be in, counting those they have asked to join.
+MAX_OWN_ORGS = 5
 ORG_ACTIONS = ("allow", "remove", "admin", "unadmin", "add")
 MAX_ORG_HANDLES = 500
 # A sign-in has this long from the app asking for it to the person finishing it in the browser.
@@ -1972,13 +1974,14 @@ class Service:
         store.add_member(code, caller["id"])
         return 201, {"code": code}
 
-    def leave_orgs(self, store, caller, keep=None):
-        """A person is in one organisation at a time: joining one leaves the other."""
-        for board in store.boards_of(caller["id"]):
-            if board["org"] and board["code"] != keep:
-                store.remove_member(board["code"], caller["id"])
-                self.drop_if_empty(store, board["code"])
-                self.ensure_admin(store, board["code"])
+    def has_room_for_org(self, store, member, code=None):
+        """A person can be in MAX_OWN_ORGS organisations, those they are waiting to be let into
+        included. The one named by `code` does not count: they may already be in it."""
+        return sum(1 for b in store.boards_of(member["id"]) if b["org"] and b["code"] != code) < MAX_OWN_ORGS
+
+    def need_room_for_org(self, store, caller, code=None):
+        if not self.has_room_for_org(store, caller, code):
+            raise ApiError(409, "you are in %d organisations, the most one person can be in: leave one first" % MAX_OWN_ORGS)
 
     def ensure_admin(self, store, code):
         """An organisation always has an admin while anyone is in it. When the last one goes, the
@@ -2059,7 +2062,7 @@ class Service:
 
     def org_add(self, store, caller, board, roster, handles):
         """Puts people into the organisation who have not asked: for those who run the server only.
-        `"handles": "all"` is everyone signed in. Whoever is added leaves the organisation they were in."""
+        `"handles": "all"` is everyone signed in. Someone already in as many as a person can be is skipped."""
         if caller["handle"].lower() not in self.owners:
             raise ApiError(403, "only the people who run this server may add someone who has not asked to join")
         if handles == "all":
@@ -2075,8 +2078,9 @@ class Service:
                 skipped.append({"handle": handle, "why": "is not signed in to this server"})
             elif roles.get(handle) in ("member", "admin"):
                 skipped.append({"handle": member["handle"], "why": "is already in"})
+            elif not self.has_room_for_org(store, member, board["code"]):
+                skipped.append({"handle": member["handle"], "why": "is in %d organisations already, the most one person can be in" % MAX_OWN_ORGS})
             else:
-                self.leave_orgs(store, member, keep=board["code"])
                 store.add_member(board["code"], member["id"])
                 store.set_role(board["code"], member["id"], None)
                 changed.append(member["handle"])
@@ -2090,11 +2094,11 @@ class Service:
         if not ORG_NAME.fullmatch(name):
             raise ApiError(400, "an organisation name is 2 to 32 letters, digits, spaces or & . - ', starting with a letter or digit")
         key = name.casefold()
+        self.need_room_for_org(store, caller)
         while True:
             code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
             if store.add_board(code, name, org_key=key):
                 break
-        self.leave_orgs(store, caller, keep=code)
         # Whoever starts an organisation is its first admin.
         store.add_member(code, caller["id"], "admin")
         return 201, {"code": code, "name": name}
@@ -2102,7 +2106,7 @@ class Service:
     def join(self, store, caller, code):
         board = self.board(store, code)
         if board["org"]:
-            self.leave_orgs(store, caller, keep=board["code"])
+            self.need_room_for_org(store, caller, board["code"])
             # Asking is all a person can do themselves: an admin lets them in.
             store.add_member(board["code"], caller["id"], "pending")
             self.ensure_admin(store, board["code"])

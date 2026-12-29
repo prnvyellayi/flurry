@@ -301,8 +301,8 @@ class Organisations(BoardsTestCase):
         self.assertEqual([s["handle"] for s in answer["skipped"]], ["ada"])
         roster = {m["handle"]: m["role"] for m in self.ok(ada.call("GET", f"/v1/orgs/{code}/members"))["members"]}
         self.assertEqual(roster, {"ada": "admin", "bob": "member", "cyd": "member"})
-        # Cyd came out of the organisation she was in, which is gone with nobody left in it.
-        self.assertEqual([o["name"] for o in self.ok(ada.call("GET", "/v1/orgs"))["orgs"]], ["Flam"])
+        # Cyd stays in the organisation she was in as well.
+        self.assertEqual([o["name"] for o in self.ok(ada.call("GET", "/v1/orgs"))["orgs"]], ["Flam", "Other"])
         answer = self.ok(ada.call("POST", f"/v1/orgs/{code}/members", {"action": "add", "handles": ["nobody", "bob"]}))
         self.assertEqual((answer["changed"], len(answer["skipped"])), ([], 2))
 
@@ -339,20 +339,38 @@ class Organisations(BoardsTestCase):
             self.assertEqual(status, 400, bad)
         self.ok(ada.call("POST", "/v1/orgs", {"name": "O'Neil & Sons Ltd."}), 201)
 
-    def test_one_organisation_at_a_time(self):
+    def test_a_person_is_in_up_to_five_organisations(self):
         ada, bob = self.register("ada"), self.register("bob")
-        first = self.ok(ada.call("POST", "/v1/orgs", {"name": "First"}), 201)["code"]
-        self.ok(bob.call("POST", f"/v1/boards/{first}/join"))
-        self.ok(ada.call("POST", f"/v1/orgs/{first}/members", {"action": "allow", "handles": "all"}))
+        codes = [self.ok(ada.call("POST", "/v1/orgs", {"name": f"Org {n}"}), 201)["code"] for n in range(1, 6)]
         friends = self.ok(ada.call("POST", "/v1/boards", {"name": "Friends"}), 201)["code"]
-        second = self.ok(ada.call("POST", "/v1/orgs", {"name": "Second"}), 201)["code"]
-        codes = {b["code"] for b in self.ok(ada.call("GET", "/v1/me"))["boards"]}
-        # Out of the first organisation; still on the private board.
-        self.assertEqual(codes, {friends, second})
-        self.ok(bob.call("POST", f"/v1/boards/{second}/join"))
-        # Bob was left as the first's admin when Ada went; once he asks to join the second, nobody
-        # is left in the first and it is gone from the list.
-        self.assertEqual([o["name"] for o in self.ok(bob.call("GET", "/v1/orgs"))["orgs"]], ["Second"])
+        # In all five at once, an admin of each; the private board is beside them and not counted.
+        mine = {b["code"]: b["role"] for b in self.ok(ada.call("GET", "/v1/me"))["boards"]}
+        self.assertEqual(mine, dict({code: "admin" for code in codes}, **{friends: "member"}))
+        status, answer = ada.call("POST", "/v1/orgs", {"name": "Org 6"})
+        self.assertEqual(status, 409)
+        self.assertIn("leave one first", answer["error"])
+        self.assertEqual(len(self.ok(ada.call("GET", "/v1/orgs"))["orgs"]), 5)
+        # Asking to join counts: five asked for is five, and the sixth is refused.
+        sixth = self.ok(bob.call("POST", "/v1/orgs", {"name": "Bobs"}), 201)["code"]
+        for code in codes[:4]:
+            self.assertEqual(self.ok(bob.call("POST", f"/v1/boards/{code}/join"))["role"], "pending")
+        status, answer = bob.call("POST", f"/v1/boards/{codes[4]}/join")
+        self.assertEqual(status, 409)
+        self.assertIn("5 organisations", answer["error"])
+        self.refused(ada.call("POST", f"/v1/boards/{sixth}/join"), 409)
+        # Asking again for one already asked for is not a sixth, and a private board is always open.
+        self.ok(bob.call("POST", f"/v1/boards/{codes[0]}/join"))
+        self.ok(bob.call("POST", f"/v1/boards/{friends}/join"))
+        # Leaving one makes room.
+        self.ok(bob.call("DELETE", f"/v1/boards/{codes[0]}/membership"))
+        self.ok(bob.call("POST", f"/v1/boards/{codes[4]}/join"))
+        # Those who run the server cannot push anyone past five either.
+        self.service.owners = {"ada"}
+        self.ok(bob.call("DELETE", f"/v1/boards/{codes[4]}/membership"))
+        self.ok(bob.call("POST", "/v1/orgs", {"name": "Bobs too"}), 201)
+        added = self.ok(ada.call("POST", f"/v1/orgs/{codes[4]}/members", {"action": "add", "handles": ["bob"]}))
+        self.assertEqual(added["changed"], [])
+        self.assertIn("5 organisations already", added["skipped"][0]["why"])
 
     def test_a_private_board_is_not_listed(self):
         ada = self.register("ada")

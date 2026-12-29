@@ -648,7 +648,7 @@ public struct SetupView: View {
                 .disabled(!state.signedIn)
                 .opacity(state.signedIn ? 1 : 0.4)
         case .organisation:
-            let inOne: Bool = { if case .loaded(let listing) = state.organisations { return listing.mine != nil }; return false }()
+            let inOne: Bool = { if case .loaded(let listing) = state.organisations { return !listing.yours.isEmpty }; return false }()
             Button(inOne ? "Continue" : "Skip for now") { model.advance() }
                 .buttonStyle(InverseButtonStyle())
                 .disabled(state.organisationBusy != nil)
@@ -849,8 +849,14 @@ private struct OrganisationStep: View {
                 Problem("The list of organisations could NOT be fetched: \(why)")
                 Button("Try again") { model.loadOrganisations() }.buttonStyle(QuietButtonStyle())
             case .loaded(let listing):
-                if let sentence = listing.membershipSentence {
-                    StatusLine(good: listing.role != "pending", text: sentence)
+                if !listing.yours.isEmpty {
+                    ForEach(Array(listing.membershipSentences.enumerated()), id: \.offset) { _, line in
+                        StatusLine(good: line.good, text: line.text)
+                    }
+                    if !listing.isFull {
+                        Text("You can be in up to \(OrgListing.ownLimit). In Terminal, flurry board org joins another.")
+                            .font(Brand.caption).foregroundStyle(Brand.muted)
+                    }
                 } else {
                     chooser(listing)
                 }

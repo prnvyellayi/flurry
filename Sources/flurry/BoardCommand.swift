@@ -90,17 +90,16 @@ struct OrgEntry: Equatable {
     var members: Int
 }
 
-/// The organisations anyone signed in can join, biggest first, and the code of this person's own.
-/// Nil with the reason printed when the list could not be fetched.
-private func loadOrgs() -> (orgs: [OrgEntry], mine: String?, name: String?, role: String?, waiting: Int)? {
+/// The organisations anyone signed in can join and this person's own. Nil with the reason printed
+/// when the list could not be fetched.
+private func loadOrgs() -> OrgListing? {
     let result = SyncTool.run(["orgs"], databaseURL: Store.defaultURL, capture: true)
     guard result.status == 0, let listing = OrgListing.parse(result.output) else {
         warnLoud("The list of organisations could NOT be fetched.")
         for message in syncMessages(result.output) where !message.hasPrefix("{") { warnLoud(message) }
         return nil
     }
-    let orgs = listing.orgs.map { OrgEntry(code: $0.code, name: $0.name, members: $0.members) }
-    return (orgs, listing.mine, listing.name, listing.role, listing.waiting)
+    return listing
 }
 
 private func people(_ count: Int) -> String { "\(count) \(count == 1 ? "person" : "people")" }
@@ -128,38 +127,50 @@ private func createOrganisation() -> Bool {
     }
 }
 
-/// How many organisations the question lists; the rest are in `flurry board org list`.
-private let orgChoices = 7
-
 /// The question setup asks after signing in, and `flurry board org` asks again: which organisation
-/// to rank in beside the global board. Skipping is allowed; nothing changes then. In setup, someone
-/// already in an organisation is told which and not asked.
+/// to rank in beside the global board. Skipping is allowed; nothing changes then. A person can be in
+/// up to five: theirs are shown first, and outside setup the question offers one more. In setup,
+/// someone already in an organisation is told which and not asked.
 func chooseOrganisation(inSetup: Bool) {
     guard isatty(0) != 0, let loaded = loadOrgs() else { return }
-    if let mine = loaded.mine {
-        let current = loaded.orgs.first { $0.code == mine }
-        var detail = current.map { Term.dim(people($0.members)) } ?? ""
-        if loaded.role == "pending" { detail = Term.caution("waiting for an admin to let you in") }
-        if loaded.role == "admin" {
+    for (index, own) in loaded.yours.enumerated() {
+        var detail = loaded.orgs.first { $0.code == own.code }.map { Term.dim(people($0.members)) } ?? ""
+        if own.role == "pending" { detail = Term.caution("waiting for an admin to let you in") }
+        if own.role == "admin" {
             detail += Term.dim(" · you are an admin")
-            if loaded.waiting > 0 { detail += "  " + Term.ember("\(loaded.waiting) waiting to join") + Term.dim(": flurry board org allow --all") }
+            if own.waiting > 0 {
+                let which = loaded.yours.filter { $0.role == "admin" }.count > 1 ? " --org \(own.code)" : ""
+                detail += "  " + Term.ember("\(own.waiting) waiting to join") + Term.dim(": flurry board org allow --all\(which)")
+            }
         }
-        print(Term.row("Organisation", "\(current?.name ?? loaded.name ?? mine)  \(detail)", width: 14))
+        print(Term.row(index == 0 ? (loaded.yours.count == 1 ? "Organisation" : "Organisations") : "", "\(own.name)  \(detail)", width: 14))
+    }
+    if !loaded.yours.isEmpty {
         if inSetup {
             print("")
             return
         }
+        if loaded.isFull {
+            print("  " + Term.dim("That is \(OrgListing.ownLimit), the most one person can be in. `flurry board org leave <name>` makes room."))
+            print("")
+            return
+        }
+        print("")
     }
     let skip = "flurry board org"
+    let none = loaded.yours.isEmpty
+    let unchosen = "  " + Term.dim(none ? "No organisation chosen. `\(skip)` asks again." : "Nothing changed. `\(skip)` asks again.")
     if loaded.orgs.isEmpty {
         print("  " + Term.bold("No organisation exists yet.") + " Start yours: your team ranks among itself, beside the global board.")
-        if !createOrganisation() { print("  " + Term.dim("No organisation chosen. `\(skip)` asks again.")) }
+        if !createOrganisation() { print(unchosen) }
         print("")
         return
     }
-    let listed = Array(loaded.orgs.filter { $0.code != loaded.mine }.prefix(orgChoices))
+    let listed = Array(loaded.choices.prefix(OrgListing.choiceLimit))
     let options = listed.map { "\($0.name) · \(people($0.members))" } + ["Create a new organisation", "Skip for now"]
-    print("  " + Term.bold("Which organisation do you type for?") + Term.dim("  You rank in it and on the global board."))
+    print("  " + (none
+        ? Term.bold("Which organisation do you type for?") + Term.dim("  You rank in it and on the global board.")
+        : Term.bold("Join another?") + Term.dim("  You can be in up to \(OrgListing.ownLimit) and rank in each.")))
     var choice: Int?
     if Term.styled {
         choice = pickOption(options)
@@ -174,17 +185,27 @@ func chooseOrganisation(inSetup: Bool) {
     } else if choice == listed.count {
         chosen = createOrganisation()
     }
-    if !chosen { print("  " + Term.dim("No organisation chosen. `\(skip)` asks again.")) }
-    if loaded.orgs.count > listed.count + (loaded.mine == nil ? 0 : 1) {
+    if !chosen { print(unchosen) }
+    if loaded.hasMore {
         print("  " + Term.dim("More exist: `flurry board org list` shows them all with their codes."))
     }
     print("")
 }
 
-/// `flurry board org [list|join <code>|create <name>|leave]`: with no argument, the question again.
+/// `--org <name or code>` taken out of the words, wherever it stands; nil when it is not there.
+/// Throws nothing: a `--org` with nothing after it is left in, and the caller's check refuses it.
+private func takeOrg(_ words: inout [String]) -> [String] {
+    guard let at = words.firstIndex(of: "--org"), at + 1 < words.count else { return [] }
+    let chosen = ["--org", words[at + 1]]
+    words.removeSubrange(at...(at + 1))
+    return chosen
+}
+
+/// `flurry board org [list|join <code>|create <name>|leave [<name or code>]]`: with no argument, the question again.
 private func boardOrgCommand() -> Int32 {
-    let usage = "Usage: flurry board org [list | join <code> | create <name> | leave]\n"
-        + "Admins:  flurry board org members | allow <handle name>... | allow --all | remove <handle name>... | admin <handle name>... | unadmin <handle name>..."
+    let usage = "Usage: flurry board org [list | join <code> | create <name> | leave [<name or code>]]\n"
+        + "Admins:  flurry board org members | allow <handle name>... | allow --all | remove <handle name>... | admin <handle name>... | unadmin <handle name>...\n"
+        + "         You can be in up to \(OrgListing.ownLimit). An admin of more than one adds --org <name or code>."
     guard (try? BoardsFiles().loadCredentials())?.isRegistered == true else {
         warnLoud("You are NOT signed in to the board: flurry board signin")
         return 1
@@ -193,13 +214,15 @@ private func boardOrgCommand() -> Int32 {
     if action == "list" || (action == nil && (json || isatty(0) == 0)) {
         guard let loaded = loadOrgs() else { return 1 }
         if json {
-            let rows = loaded.orgs.map { ["code": $0.code, "name": $0.name, "members": $0.members, "yours": $0.code == loaded.mine] as [String: Any] }
+            let rows = loaded.orgs.map { ["code": $0.code, "name": $0.name, "members": $0.members, "yours": loaded.isYours($0.code)] as [String: Any] }
             do { try emit(["orgs": rows] as [String: Any]) } catch { return 1 }
             return 0
         }
         if loaded.orgs.isEmpty { print("No organisation exists yet. `flurry board org create <name>` starts one.") }
         for org in loaded.orgs {
-            print("\(org.code)  \(org.name)  \(people(org.members))\(org.code == loaded.mine ? "  <- yours" : "")")
+            let own = loaded.yours.first { $0.code == org.code }
+            let mark = own.map { $0.role == "pending" ? "  <- asked to join" : ($0.role == "admin" ? "  <- yours, admin" : "  <- yours") } ?? ""
+            print("\(org.code)  \(org.name)  \(people(org.members))\(mark)")
         }
         return 0
     }
@@ -221,26 +244,46 @@ private func boardOrgCommand() -> Int32 {
         }
         return runOrg(["org-create"] + arguments.dropFirst()) ? 0 : 1
     case "members"?:
-        return orgMembersCommand()
+        var rest = Array(arguments.dropFirst())
+        let which = takeOrg(&rest)
+        guard rest.isEmpty else {
+            warnLoud(usage)
+            return 2
+        }
+        return orgMembersCommand(which)
     case "allow"?, "remove"?, "admin"?, "unadmin"?:
         var handles = Array(arguments.dropFirst())
+        let which = takeOrg(&handles)
         if action == "allow", handles == ["--all"] { handles = ["all"] }
         guard !handles.isEmpty, !handles.contains(where: { $0.hasPrefix("-") }) else {
             warnLoud(usage)
             return 2
         }
-        if action == "remove", !confirm("Remove \(handles.joined(separator: ", ")) from your organisation?") {
+        if action == "remove", !confirm("Remove \(handles.joined(separator: ", ")) from \(which.last ?? "your organisation")?") {
             print(Term.dim("Nobody was removed."))
             return 0
         }
-        return runOrg(["org-change", action ?? ""] + handles) ? 0 : 1
+        return runOrg(["org-change", action ?? ""] + which + handles) ? 0 : 1
     case "leave"?:
         guard let loaded = loadOrgs() else { return 1 }
-        guard let mine = loaded.mine else {
+        guard !loaded.yours.isEmpty else {
             print("You are in no organisation.")
             return 0
         }
-        return runOrg(["leave", mine]) ? 0 : 1
+        let named = arguments.dropFirst().joined(separator: " ").lowercased()
+        let yours = loaded.yours.map { "\($0.name) (\($0.code))" }.joined(separator: ", ")
+        if named.isEmpty {
+            guard loaded.yours.count == 1 else {
+                warnLoud("You are in \(loaded.yours.count) organisations. Say which to leave: flurry board org leave <name or code>\nYours: \(yours)")
+                return 2
+            }
+            return runOrg(["leave", loaded.yours[0].code]) ? 0 : 1
+        }
+        guard let own = loaded.yours.first(where: { $0.code == named || $0.name.lowercased() == named }) else {
+            warnLoud("You are in no organisation called \(BoardsCache.printable(named, limit: 40)). Yours: \(yours)")
+            return 1
+        }
+        return runOrg(["leave", own.code]) ? 0 : 1
     default:
         warnLoud(usage)
         return 2
@@ -248,8 +291,8 @@ private func boardOrgCommand() -> Int32 {
 }
 
 /// `flurry board org members`: for an admin, who is waiting, who the admins are, and everyone else.
-private func orgMembersCommand() -> Int32 {
-    let result = SyncTool.run(["org-members"], databaseURL: Store.defaultURL, capture: true)
+private func orgMembersCommand(_ which: [String]) -> Int32 {
+    let result = SyncTool.run(["org-members"] + which, databaseURL: Store.defaultURL, capture: true)
     let line = result.output.split(separator: "\n").last { $0.hasPrefix("{") }
     guard result.status == 0, let line, let answer = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else {
         for message in syncMessages(result.output) where !message.hasPrefix("{") { warnLoud(message) }

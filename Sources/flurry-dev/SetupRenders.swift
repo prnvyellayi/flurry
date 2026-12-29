@@ -49,9 +49,7 @@ func renderSetup(output: URL) throws {
     ])
     try draw("3-organisation", model(.organisation, signedIn: true) { $0.organisations = .loaded(orgs) })
     var pending = orgs
-    pending.mine = "a1b2c3"
-    pending.name = "Night owls"
-    pending.role = "pending"
+    pending.yours = [.init(code: "a1b2c3", name: "Night owls", role: "pending")]
     try draw("3-organisation-pending", model(.organisation, signedIn: true) {
         $0.organisations = .loaded(pending)
         $0.organisationNotice = pending.pendingSentence

@@ -265,7 +265,7 @@ final class SetupModelTests: XCTestCase {
             switch arguments.first {
             case "join": return (0, "Joined.\n")
             default:
-                return (0, #"{"orgs":[{"code":"aa1","name":"Night owls","members":41}],"mine":"aa1","name":"Night owls","role":"pending","pending":0}"#)
+                return (0, #"{"orgs":[{"code":"aa1","name":"Night owls","members":41}],"yours":[{"code":"aa1","name":"Night owls","role":"pending","pending":0}]}"#)
             }
         }
         let model = SetupModel(databaseURL: databaseURL, consented: true, permissionGranted: true, savedStep: SetupStep.organisation.rawValue,
@@ -284,7 +284,7 @@ final class SetupModelTests: XCTestCase {
         try signIn()
         var actions = SetupActions()
         actions.runSync = { arguments in
-            arguments.first == "join" ? (1, "flurry-sync: that organisation is full\n") : (0, #"{"orgs":[],"mine":null,"name":null,"role":null,"pending":0}"#)
+            arguments.first == "join" ? (1, "flurry-sync: that organisation is full\n") : (0, #"{"orgs":[],"yours":[]}"#)
         }
         let model = SetupModel(databaseURL: databaseURL, consented: true, permissionGranted: true, savedStep: SetupStep.organisation.rawValue,
                                editors: [], extensionBundled: false, actions: actions)

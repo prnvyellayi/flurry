@@ -115,25 +115,36 @@ public struct OrgListing: Equatable, Sendable {
         }
     }
 
-    public var orgs: [Org]
-    /// The code of the organisation this person is in or has asked to join.
-    public var mine: String?
-    public var name: String?
-    /// `member`, `admin` or `pending`.
-    public var role: String?
-    /// For an admin: people waiting to be let in.
-    public var waiting: Int
+    /// An organisation this person is in or has asked to join.
+    public struct Own: Equatable, Sendable {
+        public var code: String
+        public var name: String
+        /// `member`, `admin` or `pending`.
+        public var role: String
+        /// For an admin: people waiting to be let in.
+        public var waiting: Int
 
-    public init(orgs: [Org], mine: String? = nil, name: String? = nil, role: String? = nil, waiting: Int = 0) {
+        public init(code: String, name: String, role: String = "member", waiting: Int = 0) {
+            self.code = code
+            self.name = name
+            self.role = role
+            self.waiting = waiting
+        }
+    }
+
+    public var orgs: [Org]
+    public var yours: [Own]
+
+    public init(orgs: [Org], yours: [Own] = []) {
         self.orgs = orgs
-        self.mine = mine
-        self.name = name
-        self.role = role
-        self.waiting = waiting
+        self.yours = yours
     }
 
     /// How many organisations the choice lists; the rest are in `flurry board org list`.
     public static let choiceLimit = 7
+    /// How many organisations one person can be in, those they are waiting to be let into included.
+    /// The server holds the rule; this is for saying so before asking.
+    public static let ownLimit = 5
 
     /// The one JSON line of the command's output, or nil when there is none or it is not an answer.
     public static func parse(_ output: String) -> OrgListing? {
@@ -144,44 +155,55 @@ public struct OrgListing: Equatable, Sendable {
             let name = BoardsCache.printable(entry["name"] as? String ?? "", limit: 40).trimmingCharacters(in: .whitespaces)
             return name.isEmpty ? nil : Org(code: code, name: name, members: max(0, entry["members"] as? Int ?? 0))
         }
-        let mine = (answer["mine"] as? String).flatMap { Boards.isValidCode($0) ? $0 : nil }
-        let name = (answer["name"] as? String).map { BoardsCache.printable($0, limit: 40) }
-        let role = (answer["role"] as? String).flatMap { ["member", "admin", "pending"].contains($0) ? $0 : nil }
-        return OrgListing(orgs: orgs, mine: mine, name: mine == nil ? nil : name, role: role, waiting: max(0, answer["pending"] as? Int ?? 0))
+        let yours: [Own] = (answer["yours"] as? [[String: Any]] ?? []).compactMap { entry in
+            guard let code = entry["code"] as? String, Boards.isValidCode(code) else { return nil }
+            let name = BoardsCache.printable(entry["name"] as? String ?? "", limit: 40).trimmingCharacters(in: .whitespaces)
+            let role = (entry["role"] as? String).flatMap { ["member", "admin", "pending"].contains($0) ? $0 : nil } ?? "member"
+            return Own(code: code, name: name.isEmpty ? code : name, role: role, waiting: max(0, entry["pending"] as? Int ?? 0))
+        }
+        return OrgListing(orgs: orgs, yours: yours)
     }
 
-    /// The organisation this person belongs to, if the list has it.
-    public var current: Org? { mine.flatMap { code in orgs.first { $0.code == code } } }
+    /// True when this person is in one of the list's organisations, or has asked to be.
+    public func isYours(_ code: String) -> Bool { yours.contains { $0.code == code } }
+
+    /// True when they are in as many as a person can be.
+    public var isFull: Bool { yours.count >= Self.ownLimit }
 
     /// What the person can pick: biggest first, without their own, at most `choiceLimit`.
     public var choices: [Org] {
-        let others = orgs.filter { $0.code != mine }
+        let others = orgs.filter { !isYours($0.code) }
         let sorted = others.enumerated().sorted { ($0.element.members, $1.offset) > ($1.element.members, $0.offset) }.map(\.element)
         return Array(sorted.prefix(Self.choiceLimit))
     }
 
     /// True when more organisations exist than the choice lists.
-    public var hasMore: Bool { orgs.filter { $0.code != mine }.count > Self.choiceLimit }
+    public var hasMore: Bool { orgs.filter { !isYours($0.code) }.count > Self.choiceLimit }
 
-    public var displayName: String? { mine == nil ? nil : (current?.name ?? name ?? mine) }
-
-    /// "Asked to join X. An admin has to let you in." while an admin has not let this person in.
+    /// "Asked to join X. An admin has to let you in." for the first one an admin has not let this person into.
     public var pendingSentence: String? {
-        guard role == "pending", let displayName else { return nil }
-        return "Asked to join \(displayName). An admin has to let you in."
+        yours.first { $0.role == "pending" }.map(Self.pendingSentence)
     }
 
-    /// One line about the organisation this person is in, for the screen that shows it and goes on.
-    public var membershipSentence: String? {
-        guard let displayName else { return nil }
-        if let pendingSentence { return pendingSentence }
-        var text = "You are in \(displayName)"
-        if let members = current?.members { text += " · \(members) \(members == 1 ? "person" : "people")" }
-        if role == "admin" {
-            text += " · you are an admin"
-            if waiting > 0 { text += " · \(waiting) waiting to join" }
+    static func pendingSentence(_ own: Own) -> String { "Asked to join \(own.name). An admin has to let you in." }
+
+    /// One line about each organisation this person is in, for the screen that shows them and goes on.
+    public var membershipSentences: [(good: Bool, text: String)] {
+        yours.map { own in
+            if own.role == "pending" { return (false, Self.pendingSentence(own)) }
+            var text = "You are in \(own.name)"
+            if let members = orgs.first(where: { $0.code == own.code })?.members { text += " · \(members) \(members == 1 ? "person" : "people")" }
+            if own.role == "admin" {
+                text += " · you are an admin"
+                if own.waiting > 0 { text += " · \(own.waiting) waiting to join" }
+            }
+            return (true, text)
         }
-        return text
+    }
+
+    /// The same as one piece of text; nil when they are in none.
+    public var membershipSentence: String? {
+        yours.isEmpty ? nil : membershipSentences.map(\.text).joined(separator: "\n")
     }
 
     /// Whether a name for a new organisation is worth sending: public, 2 to 32 letters, digits or spaces.

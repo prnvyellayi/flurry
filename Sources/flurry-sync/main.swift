@@ -23,11 +23,12 @@ flurry-sync: opt-in leaderboards. Sends daily aggregates only; never what you ty
   flurry-sync push               Send the last \(Boards.pushDays) days
   flurry-sync ranks              Fetch rankings, print them, and save them for the dashboard
   flurry-sync today              Print today's rankings, global and your organisation's, one JSON line each; saves nothing
-  flurry-sync orgs               Print the organisations anyone can join, and yours, as one line of JSON
-  flurry-sync org-create <name>  Create an organisation as its first admin, leaving the one you were in
-  flurry-sync org-members        Print who is in your organisation and who is waiting, as JSON (admins)
-  flurry-sync org-change allow|remove|admin|unadmin <handle>...   Let people in (`all` for everyone waiting), take them out, or change who is an admin
-  flurry-sync org-change add <handle>...|all   For those who run the server: add people who have not asked
+  flurry-sync orgs               Print the organisations anyone can join, and yours (up to 5), as one line of JSON
+  flurry-sync org-create <name>  Create an organisation as its first admin
+  flurry-sync org-members [--org <name or code>]   Print who is in your organisation and who is waiting, as JSON (admins)
+  flurry-sync org-change allow|remove|admin|unadmin [--org <name or code>] <handle>...   Let people in (`all` for everyone waiting), take them out, or change who is an admin
+  flurry-sync org-change add [--org <name or code>] <handle>...|all   For those who run the server: add people who have not asked
+                                 `--org` says which organisation, for an admin of more than one
   flurry-sync hide on|off        Hide your rank on every board, or show it again
   flurry-sync picture on|off     Show your GitHub or Google profile picture on the board, or not
   flurry-sync delete-me          Delete everything you sent, and your handle name
@@ -388,7 +389,7 @@ func today() throws {
     let parts = Calendar.current.dateComponents([.year, .month, .day], from: Date())
     let day = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     let query = "day=\(day)&mode=all&metric=speed"
-    // The global board first, then the organisation, when the person is in one.
+    // The global board first, then each organisation the person is in.
     let mine = (try client.send("GET", "/v1/me"))["boards"] as? [[String: Any]] ?? []
     var boards: [(code: String, name: String, org: Bool)] = [(Boards.globalBoard, "Global", false)]
     for entry in mine where entry["org"] as? Bool == true && entry["role"] as? String != "pending" {
@@ -413,16 +414,16 @@ func today() throws {
     }
 }
 
-/// The organisations anyone signed in can join, biggest first, and the one this person is in.
+/// The organisations anyone signed in can join, biggest first, and those this person is in.
 func orgs() throws {
     let client = try registeredClient()
     let list = try client.send("GET", "/v1/orgs")
     let mine = (try client.send("GET", "/v1/me"))["boards"] as? [[String: Any]] ?? []
-    let own = mine.first { $0["org"] as? Bool == true }
-    let answer: [String: Any] = [
-        "orgs": list["orgs"] as? [[String: Any]] ?? [], "mine": own?["code"] as? String ?? NSNull(),
-        "name": own?["name"] as? String ?? NSNull(), "role": own?["role"] as? String ?? NSNull(), "pending": own?["pending"] as? Int ?? 0,
-    ]
+    let yours: [[String: Any]] = mine.filter { $0["org"] as? Bool == true }.map { own in
+        ["code": own["code"] as? String ?? "", "name": own["name"] as? String ?? "",
+         "role": own["role"] as? String ?? "member", "pending": own["pending"] as? Int ?? 0]
+    }
+    let answer: [String: Any] = ["orgs": list["orgs"] as? [[String: Any]] ?? [], "yours": yours]
     print(String(decoding: try JSONSerialization.data(withJSONObject: answer, options: [.sortedKeys]), as: UTF8.self))
 }
 
@@ -438,22 +439,47 @@ func createOrg(_ name: String) throws {
     print("Created \(made). You are its admin: people who ask to join wait for you to let them in.")
 }
 
-/// The organisation this person is in, from the server.
-func ownOrg(_ client: Client) throws -> (code: String, name: String) {
+/// The organisation an admin's command is about, from the server: the one named, by its name or
+/// code, or the only one this person is an admin of. With several and none named, the error lists them.
+func ownOrg(_ client: Client, named: String?) throws -> (code: String, name: String) {
     let mine = (try client.send("GET", "/v1/me"))["boards"] as? [[String: Any]] ?? []
-    guard let own = mine.first(where: { $0["org"] as? Bool == true }), let code = own["code"] as? String, Boards.isValidCode(code) else {
-        throw SyncError(message: "You are in no organisation. `flurry board org` picks one.")
+    let all: [(code: String, name: String, admin: Bool)] = mine.compactMap { own in
+        guard own["org"] as? Bool == true, let code = own["code"] as? String, Boards.isValidCode(code) else { return nil }
+        return (code, BoardsCache.printable(own["name"] as? String ?? code, limit: 40), own["role"] as? String == "admin")
     }
-    return (code, BoardsCache.printable(own["name"] as? String ?? code, limit: 40))
+    guard !all.isEmpty else { throw SyncError(message: "You are in no organisation. `flurry board org` picks one.") }
+    if let named {
+        let wanted = named.lowercased()
+        guard let found = all.first(where: { $0.code == wanted || $0.name.lowercased() == wanted }) else {
+            throw SyncError(message: "You are in no organisation called \(BoardsCache.printable(named, limit: 40)). Yours: \(all.map { "\($0.name) (\($0.code))" }.joined(separator: ", ")).")
+        }
+        return (found.code, found.name)
+    }
+    if all.count == 1 { return (all[0].code, all[0].name) }
+    let admin = all.filter(\.admin)
+    if admin.count == 1 { return (admin[0].code, admin[0].name) }
+    let choices = (admin.isEmpty ? all : admin).map { "\($0.name) (\($0.code))" }.joined(separator: ", ")
+    throw SyncError(message: admin.isEmpty
+        ? "You are an admin of none of your organisations: \(choices)."
+        : "You are an admin of \(admin.count) organisations. Say which with `--org <name or code>`: \(choices).")
 }
 
-func orgMembers() throws {
+/// Takes `--org <name or code>` out of the arguments, wherever it stands.
+func takeOrg(_ words: inout [String]) throws -> String? {
+    guard let at = words.firstIndex(of: "--org") else { return nil }
+    guard at + 1 < words.count, !words[at + 1].isEmpty else { throw SyncError(message: "`--org` needs a name or a code.") }
+    let name = words[at + 1]
+    words.removeSubrange(at...(at + 1))
+    return name
+}
+
+func orgMembers(org named: String?) throws {
     let client = try registeredClient()
-    let answer = try client.send("GET", "/v1/orgs/\(try ownOrg(client).code)/members")
+    let answer = try client.send("GET", "/v1/orgs/\(try ownOrg(client, named: named).code)/members")
     print(String(decoding: try JSONSerialization.data(withJSONObject: answer, options: [.sortedKeys]), as: UTF8.self))
 }
 
-func orgChange(_ action: String, _ handles: [String]) throws {
+func orgChange(_ action: String, _ handles: [String], org named: String?) throws {
     let words = ["allow": "Let in", "remove": "Removed", "admin": "Now an admin", "unadmin": "No longer an admin", "add": "Added"]
     guard let done = words[action], !handles.isEmpty else {
         throw SyncError(message: "Use `org-change allow|remove|admin|unadmin <handle>...`; `allow all` lets in everyone waiting.")
@@ -463,14 +489,14 @@ func orgChange(_ action: String, _ handles: [String]) throws {
         guard Boards.isValidHandle(handle) else { throw SyncError(message: "Not a handle name: \(handle).") }
     }
     let client = try registeredClient()
-    let org = try ownOrg(client)
+    let org = try ownOrg(client, named: named)
     let body: [String: Any] = ["action": action, "handles": everyone ? "all" : handles]
     let answer = try client.send("POST", "/v1/orgs/\(org.code)/members", body: try jsonBody(body))
     let changed = (answer["changed"] as? [String] ?? []).filter(Boards.isValidHandle)
     if changed.isEmpty {
         print(everyone && action == "allow" ? "Nobody is waiting to join \(org.name)." : "Nothing changed in \(org.name).")
     } else {
-        print("\(done): \(changed.joined(separator: ", "))")
+        print("\(done), \(org.name): \(changed.joined(separator: ", "))")
     }
     var skipped = 0
     for entry in answer["skipped"] as? [[String: Any]] ?? [] {
@@ -652,10 +678,14 @@ do {
     case "ranks": try ranks()
     case "today": try today()
     case "orgs": try orgs()
-    case "org-members": try orgMembers()
+    case "org-members":
+        let named = try takeOrg(&arguments)
+        guard arguments.isEmpty else { throw SyncError(message: "`org-members` takes only `--org <name or code>`.") }
+        try orgMembers(org: named)
     case "org-change":
+        let named = try takeOrg(&arguments)
         guard let action = arguments.first else { throw SyncError(message: "`org-change` needs allow, remove, admin or unadmin.") }
-        try orgChange(action, Array(arguments.dropFirst()))
+        try orgChange(action, Array(arguments.dropFirst()), org: named)
     case "org-create":
         guard !arguments.isEmpty else { throw SyncError(message: "`org-create` needs a name.") }
         try createOrg(arguments.joined(separator: " "))

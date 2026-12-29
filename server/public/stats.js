@@ -312,8 +312,10 @@
       if (waitsForAccount) load();
       return;
     }
-    var mine = (me.boards || []).filter(function (b) { return b.code !== "global"; }).slice(0, 4);
+    var mine = (me.boards || []).filter(function (b) { return b.code !== "global"; });
     mine.sort(function (a, b) { return (b.org ? 1 : 0) - (a.org ? 1 : 0); });
+    // Up to five organisations, then private boards while there is room.
+    mine = mine.slice(0, 6);
     mine.forEach(function (b) { chip(b.name, b.role === "pending" ? "?pending:" + b.name : b.code, b.role === "pending"); });
     if (!mine.some(function (b) { return b.org; })) chip("your organisation", "?none", true);
     el("who").appendChild(document.createTextNode("signed in as "));

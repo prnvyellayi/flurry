@@ -81,7 +81,7 @@ final class SetupFlowTests: XCTestCase {
         entries.append(#"{"code":"BAD CODE","name":"Nope","members":50}"#)
         entries.append("{\"code\":\"ctl1\",\"name\":\"Evil\\u001b[31m name\",\"members\":2}")
         entries.append(#"{"code":"empty","name":"   ","members":9}"#)
-        let output = "flurry-sync: noise\n{\"orgs\":[\(entries.joined(separator: ","))],\"mine\":null,\"name\":null,\"role\":null,\"pending\":0}\n"
+        let output = "flurry-sync: noise\n{\"orgs\":[\(entries.joined(separator: ","))],\"yours\":[]}\n"
         let parsed = try XCTUnwrap(listing(output))
         XCTAssertEqual(parsed.orgs.count, 10, "a bad code and an empty name are dropped")
         XCTAssertFalse(parsed.orgs.contains { $0.name.unicodeScalars.contains { $0.value < 0x20 } })
@@ -94,7 +94,7 @@ final class SetupFlowTests: XCTestCase {
     }
 
     func testAnOrganisationThePersonIsInIsShownNotOffered() throws {
-        let json = #"{"orgs":[{"code":"aa1","name":"Night owls","members":41},{"code":"bb2","name":"Ops","members":3}],"mine":"aa1","name":"Night owls","role":"admin","pending":2}"#
+        let json = #"{"orgs":[{"code":"aa1","name":"Night owls","members":41},{"code":"bb2","name":"Ops","members":3}],"yours":[{"code":"aa1","name":"Night owls","role":"admin","pending":2}]}"#
         let parsed = try XCTUnwrap(listing(json))
         XCTAssertEqual(parsed.choices.map(\.code), ["bb2"], "their own is not offered")
         XCTAssertEqual(parsed.membershipSentence, "You are in Night owls · 41 people · you are an admin · 2 waiting to join")
@@ -102,10 +102,21 @@ final class SetupFlowTests: XCTestCase {
     }
 
     func testAPendingRequestSaysAnAdminHasToLetThemIn() throws {
-        let json = #"{"orgs":[{"code":"aa1","name":"Night owls","members":41}],"mine":"aa1","name":"Night owls","role":"pending","pending":0}"#
+        let json = #"{"orgs":[{"code":"aa1","name":"Night owls","members":41}],"yours":[{"code":"aa1","name":"Night owls","role":"pending","pending":0}]}"#
         let parsed = try XCTUnwrap(listing(json))
         XCTAssertEqual(parsed.pendingSentence, "Asked to join Night owls. An admin has to let you in.")
         XCTAssertEqual(parsed.membershipSentence, parsed.pendingSentence)
+    }
+
+    func testSeveralOrganisationsEachGetALineAndFiveIsFull() throws {
+        let orgs = (1...6).map { #"{"code":"o\#($0)","name":"Org \#($0)","members":\#($0)}"# }.joined(separator: ",")
+        let own = { (count: Int) in (1...count).map { #"{"code":"o\#($0)","name":"Org \#($0)","role":"\#($0 == 2 ? "pending" : "member")","pending":0}"# }.joined(separator: ",") }
+        let two = try XCTUnwrap(listing("{\"orgs\":[\(orgs)],\"yours\":[\(own(2))]}"))
+        XCTAssertEqual(two.membershipSentences.map(\.text), ["You are in Org 1 · 1 person", "Asked to join Org 2. An admin has to let you in."])
+        XCTAssertEqual(two.membershipSentences.map(\.good), [true, false])
+        XCTAssertEqual(two.choices.map(\.code), ["o6", "o5", "o4", "o3"], "none of their own is offered")
+        XCTAssertFalse(two.isFull)
+        XCTAssertTrue(try XCTUnwrap(listing("{\"orgs\":[\(orgs)],\"yours\":[\(own(5))]}")).isFull)
     }
 
     func testNoAnswerIsNoListing() {
