@@ -1328,6 +1328,26 @@ class OnTheWebsite(SigningIn):
         self.assertEqual(self.web("GET", "/v1/me", jar)[0], 401)
         self.assertEqual(self.web("POST", f"/v1/boards/{code}/join", jar)[0], 401)
 
+    def test_a_member_reads_their_organisations_stats_and_nobody_else_does(self):
+        ada, bob, cyd = self.sign_in("ada", "7"), self.sign_in("bob", "8"), self.sign_in("cyd", "9")
+        code = self.ok(ada.call("POST", "/v1/orgs", {"name": "Flam"}), 201)["code"]
+        self.ok(bob.call("POST", f"/v1/boards/{code}/join"))
+        self.ok(ada.call("POST", f"/v1/orgs/{code}/members", {"action": "allow", "handles": ["bob"]}))
+        self.ok(cyd.call("POST", f"/v1/boards/{code}/join"))
+        for person in (ada, bob, cyd):
+            self.ok(person.call("PUT", "/v1/days/2026-12-07", {"modes": {"prose": mode()}, "goal_met": False}))
+        _, jar = self.web_sign_in("7")
+        org = self.ok(self.web("GET", f"/v1/web/stats/{code}?week=2026-W50", jar))
+        world = self.ok(self.web("GET", "/v1/public/stats?week=2026-W50"))
+        # Two people in the organisation, three in the world; the same shape of answer.
+        self.assertEqual((org["typists"], world["typists"]), (2, 3))
+        self.assertEqual(set(org), set(world))
+        # Still waiting to be let in, not signed in, or a board that does not exist: nothing.
+        _, waiting = self.web_sign_in("9")
+        self.assertEqual(self.web("GET", f"/v1/web/stats/{code}", waiting)[0], 403)
+        self.assertEqual(self.web("GET", f"/v1/web/stats/{code}")[0], 401)
+        self.assertEqual(self.web("GET", "/v1/web/stats/zzzzzzzz", jar)[0], 404)
+
     def test_an_account_flurry_has_never_seen_is_sent_to_install_and_nothing_is_made(self):
         before = self.rows("installs")
         back, jar = self.web_sign_in("99")

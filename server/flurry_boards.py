@@ -1738,6 +1738,18 @@ class Service:
             if caller is None:
                 raise ApiError(401, "sign in to see this board")
             return self.read_board(store, caller, segments[1], query, full=True)
+        if len(segments) == 2 and segments[0] == "stats" and method == "GET":
+            # The Stats page for a board the person is on: the same totals and awards as the global
+            # page, over that board's people alone. Members only, like its ranking.
+            if caller is None:
+                raise ApiError(401, "sign in to see these stats")
+            board = self.board(store, segments[1])
+            role = store.role(board["code"], caller["id"])
+            if role is None:
+                raise ApiError(403, "only members may read a board's stats")
+            if role == "pending":
+                raise ApiError(403, "an admin of " + board["name"] + " has not let you in yet")
+            return 200, stats_view(store, board, query.get("week", [current_week()])[0])
         raise ApiError(404, "no such endpoint")
 
     def callback(self, store, name, query, headers=None):

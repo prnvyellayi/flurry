@@ -19,7 +19,13 @@
     polyglot: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'
   };
 
-  var state = { all: false, monday: F.mondayOf(new Date()) };
+  var state = { all: false, monday: F.mondayOf(new Date()), board: "global" };
+  // "on the global board", or "at Flam" when a board of one's own is open.
+  function where() {
+    var name = "";
+    ((me && me.boards) || []).forEach(function (b) { if (b.code === state.board && b.code !== "global") name = b.name; });
+    return name ? "at " + name : "on the global board";
+  }
   var thisMonday = state.monday;
 
   function label(monday) {
@@ -73,8 +79,8 @@
     link.href = "/#join";
     var current = !state.all && state.monday === thisMonday;
     show(F.notice(state.all ? "No stats yet" : current ? "No stats for this week yet" : "No stats for that week",
-      current ? "Nobody on the global board has sent a day this week. Once someone has, the totals, awards and the week's rhythm appear here. Be the first."
-              : "Nobody on the global board sent a day in this period.", link), false);
+      current ? "Nobody " + where() + " has sent a day this week. Once someone has, the totals, awards and the week's rhythm appear here. Be the first."
+              : "Nobody " + where() + " sent a day in this period.", link), false);
   }
   function failed(detail) {
     var retry = make("button", "btn btn-line", "Try again");
@@ -214,8 +220,14 @@
       box.appendChild(F.loader("Loading the stats…"));
     }
     el("join-card").hidden = true;
-    F.getJSON("/v1/public/stats?week=" + (state.all ? "all" : F.isoWeek(state.monday))).then(function (result) {
+    var source = state.board === "global" ? "/v1/public/stats" : "/v1/web/stats/" + encodeURIComponent(state.board);
+    F.getJSON(source + "?week=" + (state.all ? "all" : F.isoWeek(state.monday))).then(function (result) {
       if (mine !== request) return;
+      if (!result.ok && state.board !== "global" && (result.status === 401 || result.status === 403)) {
+        // Signed out elsewhere, or no longer on that board: back to everyone's stats, and say so.
+        pick("global");
+        return note(result.status === 401 ? "You were signed out" : "Those stats are closed to you now", "Here are the global stats.");
+      }
       if (!result.ok) return failed(result.body && result.body.error);
       render(result.body);
     }).catch(function () {
@@ -233,5 +245,90 @@
   });
   el("prev").addEventListener("click", function () { if (!state.all) { state.monday -= 7 * MS_DAY; load(); } });
   el("next").addEventListener("click", function () { if (!state.all && state.monday < thisMonday) { state.monday += 7 * MS_DAY; load(); } });
-  load();
+
+  // -- whose stats: everyone's, or those of a board you are on. Signing in is on the Board page; this
+  // page asks who is looking and offers the same switch. The choice is shared with the Board page.
+  var me = null;
+  function remembered() { try { return localStorage.getItem("flurry-board") || ""; } catch (e) { return ""; } }
+  function note(title, detail, actions) {
+    var box = el("acctNote");
+    box.textContent = "";
+    if (!title) return;
+    var card = make("div", "note-card");
+    card.appendChild(make("h2", "", title));
+    if (detail) card.appendChild(make("p", "", detail));
+    if (actions && actions.length) {
+      var row = make("div", "acts");
+      actions.forEach(function (a) { row.appendChild(a); });
+      card.appendChild(row);
+    }
+    var x = make("button", "x", "×");
+    x.type = "button";
+    x.setAttribute("aria-label", "Dismiss");
+    x.addEventListener("click", function () { box.textContent = ""; });
+    card.appendChild(x);
+    box.appendChild(card);
+  }
+  function pick(code) {
+    state.board = code;
+    try { localStorage.setItem("flurry-board", code); } catch (e) { /* private window */ }
+    var name = "";
+    ((me && me.boards) || []).forEach(function (b) { if (b.code === code && code !== "global") name = b.name; });
+    el("statsName").textContent = name ? name + " stats." : "Stats.";
+    Array.prototype.forEach.call(el("boards").children, function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === code)); });
+    load();
+  }
+  function chip(label, value, locked) {
+    var b = make("button", locked ? "locked" : "", label);
+    b.type = "button";
+    b.setAttribute("data-v", value);
+    b.setAttribute("aria-pressed", "false");
+    el("boards").appendChild(b);
+  }
+  el("boards").addEventListener("click", function (event) {
+    var button = event.target.closest("button");
+    if (!button) return;
+    var value = button.getAttribute("data-v");
+    if (value === "?signin") {
+      var titles = { github: "Continue with GitHub", google: "Continue with Google" };
+      return note("Sign in to see your organisation's stats", "Use the account you chose in Flurry's setup. You come back by way of the Board page.",
+        ((me && me.providers) || []).map(function (name, index) {
+          var a = make("a", "btn " + (index === 0 ? "btn-ember" : "btn-line"), titles[name]);
+          a.href = "/v1/auth/web/" + name;
+          return a;
+        }));
+    }
+    if (value === "?none") return note("You're not in an organisation yet", "Pick one, or start yours, with flurry board org in Terminal.");
+    if (value.indexOf("?pending:") === 0) return note("Waiting to be let in", "An admin of " + value.slice(9) + " has not let you in yet.");
+    if (value === state.board) return;
+    note("");
+    pick(value);
+  });
+  var waitsForAccount = remembered() !== "" && remembered() !== "global";
+  fetch("/v1/web/me", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (body) {
+    me = body && typeof body === "object" ? body : null;
+    if (!me || !me.signed_in) {
+      chip("your organisation", "?signin", true);
+      if (waitsForAccount) load();
+      return;
+    }
+    var mine = (me.boards || []).filter(function (b) { return b.code !== "global"; }).slice(0, 4);
+    mine.sort(function (a, b) { return (b.org ? 1 : 0) - (a.org ? 1 : 0); });
+    mine.forEach(function (b) { chip(b.name, b.role === "pending" ? "?pending:" + b.name : b.code, b.role === "pending"); });
+    if (!mine.some(function (b) { return b.org; })) chip("your organisation", "?none", true);
+    el("who").appendChild(document.createTextNode("signed in as "));
+    el("who").appendChild(make("b", "", me.handle));
+    var last = remembered();
+    var open = mine.filter(function (b) { return b.role !== "pending" && b.code === last; })[0];
+    if (open) pick(open.code); else if (waitsForAccount) load();
+  }).catch(function (error) {
+    if (window.console) console.error("Flurry: could not read who is signed in", error);
+    if (waitsForAccount) load();
+  });
+  if (waitsForAccount) {
+    el("results").textContent = "";
+    el("results").appendChild(F.loader("Loading the stats…"));
+  } else {
+    load();
+  }
 })();

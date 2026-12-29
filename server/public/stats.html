@@ -45,7 +45,7 @@
 <div class="row">
 <div>
 <p class="kicker"><span id="weekLabel" aria-live="polite"></span></p>
-<h1 id="title">Stats. <i>Anonymous totals.</i></h1>
+<h1 id="title"><span id="statsName">Stats.</span> <i>Anonymous totals.</i></h1>
 </div>
 <div class="tools">
 <div class="pills" id="span" role="group" aria-label="Period">
@@ -55,6 +55,11 @@
 <div class="stepper" role="group" aria-label="Week"><button type="button" id="prev" aria-label="Earlier week">‹</button><button type="button" id="next" aria-label="Later week" disabled>›</button></div>
 </div>
 </div>
+<div class="acct" id="acct">
+<div class="chips2 period" role="group" aria-label="Whose stats" id="boards"><button type="button" data-v="global" aria-pressed="true">global</button></div>
+<div class="who" id="who"></div>
+</div>
+<div id="acctNote" aria-live="polite"></div>
 <div id="results" class="stats-body" aria-live="polite" aria-busy="true"></div>
 <noscript><p class="none">// the stats need JavaScript to load</p></noscript>
 <div class="notes">
