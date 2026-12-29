@@ -55,6 +55,11 @@ LOWER_IS_BETTER = ("voice_fix",)
 METRICS = ("speed", "accuracy", "consistency") + VOICE_METRICS
 # The estimate reckons speech at this many words a minute: nobody's words are ever seen.
 SPOKEN_WPM = 150
+# What the website counts about its own use: the pages, the shape of an event's name, and how many
+# different ones a day may hold.
+HIT_PAGES = ("/", "/board", "/stats", "/guide", "/privacy", "/help/permission")
+HIT_EVENT = re.compile(r"view|visit|click:[a-z0-9_.:/#-]{1,60}")
+MAX_HIT_KINDS_PER_DAY = 600
 # How long a board's worked-out rankings are kept in memory, how many boards' worth, and how many
 # days one request may carry.
 SNAPSHOT_SECONDS, MAX_SNAPSHOTS, MAX_DAYS_PER_REQUEST = 120, 64, 31
@@ -127,6 +132,8 @@ CREATE TABLE IF NOT EXISTS sessions(
     status TEXT NOT NULL, account TEXT, confirm TEXT, created REAL NOT NULL, picture TEXT);
 CREATE TABLE IF NOT EXISTS boards(code TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS web_sessions(id TEXT PRIMARY KEY, install TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS hits(day TEXT NOT NULL, page TEXT NOT NULL, event TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(day, page, event)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS memberships(
     board TEXT NOT NULL, install TEXT NOT NULL, PRIMARY KEY(board, install)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS days(
@@ -270,6 +277,22 @@ class SqliteStore:
 
     def purge_sessions(self, before):
         self.db.execute("DELETE FROM sessions WHERE created < ?", (before,))
+
+    # -- what is pressed on the website: a count for each day, page and thing. Nothing about who.
+
+    def add_hit(self, day, page, event, most):
+        """One more for that day, page and event. A day takes `most` different ones and then only
+        counts those it already has, so nobody can fill the table with made-up names."""
+        if not self.one("SELECT 1 FROM hits WHERE day = ? AND page = ? AND event = ?", (day, page, event)):
+            if self.one("SELECT COUNT(*) FROM hits WHERE day = ?", (day,))[0] >= most:
+                return
+        self.db.execute(
+            "INSERT INTO hits(day, page, event, n) VALUES(?,?,?,1) ON CONFLICT(day, page, event) DO UPDATE SET n = n + 1",
+            (day, page, event))
+
+    def hits(self, since_day):
+        rows = self.db.execute("SELECT day, page, event, n FROM hits WHERE day >= ? ORDER BY day, page, event", (since_day,))
+        return [{"day": r["day"], "page": r["page"], "event": r["event"], "n": r["n"]} for r in rows]
 
     # -- people signed in on the website. `key` is the hash of the cookie, never the cookie itself.
 
@@ -444,6 +467,8 @@ class MongoStore:
         self.memberships, self.days = db["memberships"], db["days"]
         self.sessions = db["sessions"]
         self.web_sessions = db["web_sessions"]
+        self.hit_counts = db["hits"]
+        self.hit_counts.create_index("day")
         self.installs.create_index("handle_key", unique=True)
         self.installs.create_index("account", unique=True, partialFilterExpression={"account": {"$type": "string"}})
         self.memberships.create_index([("board", 1), ("install", 1)], unique=True)
@@ -511,6 +536,17 @@ class MongoStore:
 
     def purge_sessions(self, before):
         self.sessions.delete_many({"created": {"$lt": before}})
+
+    def add_hit(self, day, page, event, most):
+        key = f"{day} {page} {event}"
+        if self.hit_counts.find_one({"_id": key}, {"_id": 1}) is None and self.hit_counts.count_documents({"day": day}) >= most:
+            return
+        self.hit_counts.update_one({"_id": key}, {"$inc": {"n": 1}, "$setOnInsert": {"day": day, "page": page, "event": event}}, upsert=True)
+
+    def hits(self, since_day):
+        found = self.hit_counts.find({"day": {"$gte": since_day}})
+        return sorted(({"day": d["day"], "page": d["page"], "event": d["event"], "n": d["n"]} for d in found),
+                      key=lambda r: (r["day"], r["page"], r["event"]))
 
     def add_web_session(self, key, install_id, created):
         self.web_sessions.insert_one({"_id": key, "install": install_id, "created": created})
@@ -1508,6 +1544,8 @@ class Service:
         # visitor's browser talks to this site alone and the address does not give the account away.
         if len(segments) == 3 and segments[:2] == ["public", "avatar"] and method == "GET":
             return self.avatar(store, segments[2])
+        if segments == ["public", "hit"] and method == "POST":
+            return self.hit(store, parse_json(body))
         if segments == ["public", "stats"] and method == "GET":
             return 200, stats_view(store, self.board(store, GLOBAL_BOARD), query.get("week", [current_week()])[0])
 
@@ -1722,8 +1760,36 @@ class Service:
             return None
         return store.install(found["install"])
 
+    def hit(self, store, body):
+        """Counts one page view, visit or click on the website. What is kept is a number for the
+        day, the page and the thing pressed: no address, no cookie, nothing about who."""
+        if not isinstance(body, dict) or set(body) != {"page", "event"}:
+            raise ApiError(400, "body must be {\"page\": ..., \"event\": ...}")
+        page, event = body["page"], body["event"]
+        if page not in HIT_PAGES or not isinstance(event, str) or not HIT_EVENT.fullmatch(event):
+            raise ApiError(400, "not a page or an event of this site")
+        day = datetime.datetime.fromtimestamp(self.clock(), datetime.timezone.utc).date().isoformat()
+        store.add_hit(day, page, event, MAX_HIT_KINDS_PER_DAY)
+        return 200, {}
+
+    def analytics(self, store, caller, query):
+        """The counts, for the people who run the site and nobody else."""
+        if caller is None:
+            raise ApiError(401, "sign in on the Board page first")
+        if caller["handle"].lower() not in self.owners:
+            raise ApiError(403, "this page is for the people who run the site")
+        try:
+            days = min(max(int(query.get("days", ["14"])[0]), 1), 90)
+        except ValueError:
+            raise ApiError(400, "days must be a number")
+        today = datetime.datetime.fromtimestamp(self.clock(), datetime.timezone.utc).date()
+        since = (today - datetime.timedelta(days=days - 1)).isoformat()
+        return 200, {"since": since, "until": today.isoformat(), "hits": store.hits(since)}
+
     def web(self, store, method, segments, query, headers):
         caller = self.web_caller(store, headers)
+        if segments == ["analytics"] and method == "GET":
+            return self.analytics(store, caller, query)
         if segments == ["me"] and method == "GET":
             providers = [name for name in ("github", "google") if name in self.providers and self.public_url]
             if caller is None:
@@ -2168,6 +2234,7 @@ PAGES = {
     "/privacy": os.path.join(PUBLIC_DIR, "privacy.html"),
     "/guide": os.path.join(PUBLIC_DIR, "guide.html"),
     "/help/permission": os.path.join(PUBLIC_DIR, "help-permission.html"),
+    "/analytics": os.path.join(PUBLIC_DIR, "analytics.html"),
 }
 # Files served as they are, by path. The favicon is the app icon.
 ASSETS = {"/favicon.svg": (os.path.join(PUBLIC_DIR, "favicon.svg"), "image/svg+xml"),
@@ -2182,7 +2249,7 @@ SITE_FILES = {
         ("site.js", "text/javascript; charset=utf-8"), ("theme.js", "text/javascript; charset=utf-8"),
         ("intro.js", "text/javascript; charset=utf-8"),
         ("home.js", "text/javascript; charset=utf-8"), ("board.js", "text/javascript; charset=utf-8"),
-        ("stats.js", "text/javascript; charset=utf-8"),
+        ("stats.js", "text/javascript; charset=utf-8"), ("analytics.js", "text/javascript; charset=utf-8"),
     )
 }
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "fonts")

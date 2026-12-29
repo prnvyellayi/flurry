@@ -22,6 +22,10 @@
       "destination": "/stats.html"
     },
     {
+      "source": "/analytics",
+      "destination": "/analytics.html"
+    },
+    {
       "source": "/v1/:path*",
       "destination": "/api/index?flurry_path=:path*"
     }

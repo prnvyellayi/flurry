@@ -160,7 +160,58 @@
     });
   };
 
+  // ---- what gets used. The site counts page views, visits and what is pressed, to see which parts
+  // earn their place. A count goes to this site alone, with the page and a name for the thing: no
+  // cookie, nothing about who. A browser that says "do not track" is left out altogether.
+  function initCounting() {
+    var pages = { "/": 1, "/board": 1, "/stats": 1, "/guide": 1, "/privacy": 1, "/help/permission": 1 };
+    var page = location.pathname.replace(/\/+$/, "") || "/";
+    if (!pages[page] || navigator.doNotTrack === "1" || navigator.globalPrivacyControl) return;
+    function send(event) {
+      try {
+        var body = JSON.stringify({ page: page, event: event });
+        if (navigator.sendBeacon) navigator.sendBeacon("/v1/public/hit", body);
+        else fetch("/v1/public/hit", { method: "POST", body: body, keepalive: true });
+      } catch (e) { /* counting never gets in the way of the page */ }
+    }
+    function clean(text) {
+      return String(text).toLowerCase().replace(/[^a-z0-9_.:/#-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+    }
+    // A name for what was pressed, from what the page already says about it. Never a handle name,
+    // a board's code or anything typed: only fixed parts of the page.
+    function nameOf(node) {
+      if (node.id) return node.id;
+      var group = node.parentNode && node.parentNode.id;
+      var value = node.getAttribute("data-v");
+      if (group && value) {
+        if (group === "boards") return "boards:" + (value === "global" ? "global" : value.charAt(0) === "?" ? "locked" : "own");
+        return group + ":" + value;
+      }
+      if (node.tagName === "A") {
+        var href = node.getAttribute("href") || "";
+        if (/^https?:/i.test(href)) { try { return "out:" + new URL(href).hostname; } catch (e) { return "out"; } }
+        return "to:" + href.split("?")[0];
+      }
+      if (node.className && typeof node.className === "string") return node.className.split(" ")[0] + ":" + node.textContent;
+      return node.textContent;
+    }
+    try {
+      if (!sessionStorage.getItem("flurry-visit")) {
+        sessionStorage.setItem("flurry-visit", "1");
+        send("visit");
+      }
+    } catch (e) { /* private window: views are still counted */ }
+    send("view");
+    document.addEventListener("click", function (event) {
+      var node = event.target.closest && event.target.closest("a, button");
+      if (!node) return;
+      var name = clean(nameOf(node));
+      if (name) send("click:" + name);
+    }, true);
+  }
+
   initTheme();
   initCopy();
   initTabs();
+  initCounting();
 })();

@@ -1348,6 +1348,45 @@ class OnTheWebsite(SigningIn):
         self.assertEqual(self.web("GET", f"/v1/web/stats/{code}")[0], 401)
         self.assertEqual(self.web("GET", "/v1/web/stats/zzzzzzzz", jar)[0], 404)
 
+    def test_the_site_counts_what_is_used_and_only_an_owner_reads_the_counts(self):
+        def hit(page, event):
+            return self.service.handle("POST", "/v1/public/hit", {}, json.dumps({"page": page, "event": event}).encode())
+
+        for page, event in [("/", "view"), ("/", "view"), ("/", "visit"), ("/board", "view"), ("/board", "click:tab-voice_saved"),
+                            ("/board", "click:tab-voice_saved"), ("/", "click:to:/guide#install")]:
+            self.assertEqual(hit(page, event), (200, {}))
+        # Nothing but this site's pages and plain event names: no free text gets stored.
+        for page, event in [("/secret", "view"), ("/", "click:" + "a" * 61), ("/", "click:Hello World"), ("/", "typed:password"),
+                            ("/", ""), ("/", 7), ("https://evil.example", "view")]:
+            self.assertEqual(hit(page, event)[0], 400, (page, event))
+        self.assertEqual(self.service.handle("POST", "/v1/public/hit", {}, b'{"page":"/","event":"view","who":"me"}')[0], 400)
+        # The counts are for the people who run the site.
+        self.sign_in("ada", "7")
+        self.sign_in("bob", "8")
+        self.service.owners = {"ada"}
+        self.assertEqual(self.web("GET", "/v1/web/analytics")[0], 401)
+        _, bob = self.web_sign_in("8")
+        self.assertEqual(self.web("GET", "/v1/web/analytics", bob)[0], 403)
+        _, ada = self.web_sign_in("7")
+        answer = self.ok(self.web("GET", "/v1/web/analytics?days=7", ada))
+        counts = {(h["page"], h["event"]): h["n"] for h in answer["hits"]}
+        self.assertEqual(counts, {("/", "view"): 2, ("/", "visit"): 1, ("/board", "view"): 1, ("/board", "click:tab-voice_saved"): 2,
+                                  ("/", "click:to:/guide#install"): 1})
+        self.assertEqual(set(answer["hits"][0]), {"day", "page", "event", "n"})
+        # A day holds a fixed number of different names; past that, only known ones are counted.
+        store = self.service.open()
+        try:
+            store.begin()
+            for i in range(700):
+                store.add_hit("2026-12-08", "/", f"click:made-up-{i}", 600)
+            store.add_hit("2026-12-08", "/", "click:made-up-0", 600)
+            store.commit()
+            kept = [h for h in store.hits("2026-12-08") if h["day"] == "2026-12-08"]
+        finally:
+            store.close()
+        self.assertEqual(len(kept), 600)
+        self.assertEqual(next(h["n"] for h in kept if h["event"] == "click:made-up-0"), 2)
+
     def test_an_account_flurry_has_never_seen_is_sent_to_install_and_nothing_is_made(self):
         before = self.rows("installs")
         back, jar = self.web_sign_in("99")

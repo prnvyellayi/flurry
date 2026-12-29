@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flurry · Analytics</title>
+<meta name="description" content="What gets used on the site.">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/site.css">
+<script src="/site.js" defer></script>
+<script src="/analytics.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="/"><svg class="mark" width="26" height="26" viewBox="0 0 30 30" aria-hidden="true"><rect class="a" x="3" y="5" width="11" height="11" rx="3"/><rect class="b" x="3" y="3" width="11" height="11" rx="3"/><rect class="d" x="16" y="5" width="11" height="11" rx="3"/><rect class="e" x="16" y="3" width="11" height="11" rx="3"/><rect class="a" x="3" y="18" width="11" height="11" rx="3"/><rect class="b" x="3" y="16" width="11" height="11" rx="3"/><rect class="a" x="16" y="18" width="11" height="11" rx="3"/><rect class="b" x="16" y="16" width="11" height="11" rx="3"/></svg><span>flurry</span></a>
+<nav class="nav" aria-label="Site">
+<a href="/board">Board</a>
+<a href="/stats">Stats</a>
+<a href="/#how">How it works</a>
+<a href="/guide">Guide</a>
+<a href="/help/permission">Help</a>
+<a href="/privacy">Privacy</a>
+<span class="theme"><span aria-hidden="true">// theme</span><button type="button" class="switch" role="switch" aria-checked="false" aria-label="Light theme" data-theme-switch><span></span></button></span>
+<a class="btn btn-ember" href="/guide#install">Install Flurry</a>
+</nav>
+</div>
+</header>
+<main id="main">
+<section class="wrap board-top" aria-labelledby="title">
+<div class="row">
+<div>
+<p class="kicker"><span id="range" aria-live="polite"></span></p>
+<h1 id="title">Analytics. <i>What gets used.</i></h1>
+</div>
+<div class="tools">
+<div class="pills" id="days" role="group" aria-label="Period">
+<button type="button" class="pill" data-v="7" aria-pressed="false">7 days</button>
+<button type="button" class="pill" data-v="14" aria-pressed="true">14 days</button>
+<button type="button" class="pill" data-v="30" aria-pressed="false">30 days</button>
+</div>
+</div>
+</div>
+<div id="results" class="stats-body" aria-live="polite" aria-busy="true"></div>
+<noscript><p class="none">// this page needs JavaScript to load</p></noscript>
+<div class="notes">
+<p><strong>What is counted.</strong> A view each time a page loads, a visit once for each browser tab, and a click for each link or button pressed. Counts only: no cookie, no address, nothing about who. Browsers that ask not to be tracked are left out.</p>
+</div>
+</section>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<span>// counts and timings only; never what you type</span>
+<nav aria-label="Footer"><a href="https://github.com/prnvyellayi/flurry">source on github</a><a href="/privacy">the privacy rules</a><a href="/guide">command guide</a><a href="/stats">weekly stats</a></nav>
+<p class="made">Hand-typed <svg class="zap" width="11" height="14" viewBox="0 0 11 14" aria-hidden="true"><path d="M6.6 0 0 8.2h4.3L3.4 14 11 5.6H6.5z"/></svg> by <a href="https://github.com/prnvyellayi">prnvyellayi</a></p>
+</div>
+</footer>
+</body>
+</html>
