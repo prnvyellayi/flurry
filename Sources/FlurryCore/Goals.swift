@@ -17,6 +17,10 @@ public struct DailyGoal: Codable, Equatable, Sendable {
         self.target = target
     }
 
+    /// What setup offers, in minutes of typing a day. The first is the default: small enough to
+    /// meet on an ordinary day, so a streak can start.
+    public static let setupMinutes = [10, 30, 60]
+
     /// Targets a person can set: up to a full day of minutes, or 100,000 words.
     public static func targetRange(_ kind: Kind) -> ClosedRange<Int> {
         switch kind {

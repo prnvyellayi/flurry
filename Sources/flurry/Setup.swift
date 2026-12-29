@@ -171,6 +171,7 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
     if signedIn.asked { print("") }
     // Then the organisation to rank in beside the global board. It can be skipped.
     chooseOrganisation(inSetup: true)
+    chooseGoal(store: store)
     // Set up before on this Mac: an older copy may have left its permission entry behind.
     let setUpBefore = ((try? store.loadSettings()) ?? UserSettings()).consentedAt != nil
     try store.updateSettings { if $0.consentedAt == nil { $0.consentedAt = Date() } }
@@ -372,6 +373,7 @@ private func setupPlain(store: Store, app: URL, state initial: AgentState?) thro
     // Signing in comes before anything is switched on: a setup that stops here has changed nothing.
     _ = try requireSignIn()
     chooseOrganisation(inSetup: true)
+    chooseGoal(store: store)
 
     // Set up before on this Mac: an older copy may have left its permission entry behind.
     let setUpBefore = ((try? store.loadSettings()) ?? UserSettings()).consentedAt != nil
@@ -526,6 +528,71 @@ private func firstRank(store: Store) {
     } else {
         print("  " + Term.caution("You are NOT ranked yet today: " + (shown?.you.reason ?? "the board did not say why") + "."))
         print("  " + Term.dim("The rank follows your own typing; `flurry board` shows it."))
+    }
+}
+
+/// Setup's question about a daily goal. The easiest one is first, so Return takes it; any number of
+/// minutes can be given instead, or none. Someone who already has a goal keeps it and is not asked.
+/// With nobody at the terminal to ask, the easiest is set.
+func chooseGoal(store: Store) {
+    let existing = ((try? store.loadSettings()) ?? UserSettings()).dailyGoal
+    func line(_ goal: DailyGoal) -> String {
+        goal.kind == .activeMinutes ? "\(goal.target) minutes of typing a day" : "\(goal.target) words a day"
+    }
+    if let existing {
+        print(Term.row("Daily goal", line(existing), width: 14))
+        print("")
+        return
+    }
+    let minutes = DailyGoal.setupMinutes
+    func set(_ target: Int?) {
+        do {
+            try store.updateSettings { $0.dailyGoal = target.map { DailyGoal(kind: .activeMinutes, target: $0) } }
+            Store.notifySettingsChanged()
+        } catch {
+            warnLoud("The daily goal could NOT be saved: \(error). Set it later with `flurry goal minutes \(target ?? minutes[0])`.")
+            return
+        }
+        if let target {
+            print("  " + Term.ok("Daily goal: \(target) minutes a day.").trimmingCharacters(in: .whitespaces))
+        } else {
+            print("  " + Term.dim("No daily goal. `flurry goal minutes \(minutes[0])` sets one."))
+        }
+        print("")
+    }
+    guard isatty(0) != 0 else {
+        set(minutes[0])
+        return
+    }
+    let options = ["\(minutes[0]) minutes a day · easy"] + minutes.dropFirst().map { "\($0) minutes a day" }
+        + ["My own number", "No goal"]
+    print("  " + Term.bold("Pick a daily goal") + Term.dim("  Hit it to build a streak."))
+    var choice: Int?
+    if Term.styled {
+        choice = pickOption(options)
+    } else {
+        for (index, option) in options.enumerated() { print("  \(index + 1)) \(option)") }
+        print(Term.step("Number (Return for 1): "), terminator: "")
+        let typed = readLine()?.trimmingCharacters(in: .whitespaces) ?? ""
+        choice = typed.isEmpty ? 0 : Int(typed).flatMap { options.indices.contains($0 - 1) ? $0 - 1 : nil }
+    }
+    switch choice {
+    case let index? where index < minutes.count:
+        set(minutes[index])
+    case minutes.count?:
+        let allowed = DailyGoal.targetRange(.activeMinutes)
+        while true {
+            print("  " + Term.bold("Minutes a day") + Term.dim(" (\(allowed.lowerBound) to \(allowed.upperBound); Return for \(minutes[0]))") + ": ", terminator: "")
+            guard let typed = readLine()?.trimmingCharacters(in: .whitespaces) else { return set(minutes[0]) }
+            if typed.isEmpty { return set(minutes[0]) }
+            if let number = Int(typed), allowed.contains(number) { return set(number) }
+            print("  " + Term.caution("A whole number from \(allowed.lowerBound) to \(allowed.upperBound)."))
+        }
+    case (minutes.count + 1)?:
+        set(nil)
+    default:
+        // Quit out of the list, or an answer that was not one of them: the easy one, said plainly.
+        set(minutes[0])
     }
 }
 

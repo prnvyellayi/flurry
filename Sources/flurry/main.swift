@@ -1281,7 +1281,15 @@ do {
     case "export" where arguments.first == "activitywatch": try exportActivityWatchCommand()
     case "export": try export()
     case "store": try storeCommand()
-    case "setup": if arguments.first == "summary" { setupSummary() } else { try setup() }
+    case "setup":
+        if arguments.first == "summary" {
+            setupSummary()
+        } else if arguments.first == "goal" {
+            // The goal question by itself, as setup asks it.
+            chooseGoal(store: try openStore(mustExist: false))
+        } else {
+            try setup()
+        }
     // Prints the banner alone: a way to see which logo this terminal gets.
     case "logo": Term.banner("typing stats from real work")
     case "uninstall": try uninstall()

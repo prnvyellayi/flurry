@@ -27,6 +27,10 @@ public struct SetupActions {
     public var notificationStatus: () -> String? = { nil }
     /// Switches the login item on or off. Returns what went wrong in plain words, or nil.
     public var applyLogin: (Bool) -> String? = { _ in nil }
+    /// The daily goal already set, in minutes of typing, when there is one of that kind.
+    public var currentGoalMinutes: () -> Int? = { nil }
+    /// Sets the daily goal to that many minutes of typing a day, or clears it with nil. Returns what went wrong, or nil.
+    public var applyGoal: (Int?) -> String? = { _ in nil }
     /// Installs the editor extension in every editor found. Runs on a background queue.
     public var installExtension: () -> [(editor: String, installed: Bool, detail: String)] = { [] }
     /// Starts or renews (true) or clears (false) the request that makes the first minute's typing count as prose.
@@ -115,6 +119,8 @@ public struct SetupState {
     public var editors: [String] = []
     public var extensionBundled = false
     public var openAtLogin = true
+    /// The daily goal picked on the same screen, in minutes of typing; nil for none. The easiest is the default.
+    public var goalMinutes: Int? = DailyGoal.setupMinutes[0]
     public var installExtension = true
     public var extrasBusy = false
     public var extrasApplied = false
@@ -167,6 +173,8 @@ public final class SetupModel: ObservableObject {
         state.editors = editors
         state.extensionBundled = extensionBundled
         state.installExtension = !editors.isEmpty && extensionBundled
+        // Someone who set a goal before keeps it as the choice shown.
+        if let existing = actions.currentGoalMinutes() { state.goalMinutes = existing }
         mirrorSignIn()
         let start = SetupFlow.start(saved: savedStep, state.facts)
         state.step = start
@@ -395,6 +403,7 @@ public final class SetupModel: ObservableObject {
         state.extrasBusy = true
         state.extrasProblems = []
         var problems: [String] = []
+        if let problem = actions.applyGoal(state.goalMinutes) { problems.append(problem) }
         if let problem = actions.applyLogin(state.openAtLogin) { problems.append(problem) }
         guard state.canInstallExtension, state.installExtension else {
             finishExtras(problems)
@@ -981,8 +990,28 @@ private struct ExtrasStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            StepHeader("Two small things", "Both are on. Switch off what you do not want, then continue.")
+            StepHeader("Pick a daily goal", "The easy one is picked for you.")
             VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Daily goal").font(Brand.callout.weight(.medium))
+                    Text("Minutes of typing a day. Hit it to build a streak.")
+                        .font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        ForEach(DailyGoal.setupMinutes, id: \.self) { minutes in
+                            goalChip(minutes == DailyGoal.setupMinutes[0] ? "\(minutes) min · easy" : "\(minutes) min", selected: state.goalMinutes == minutes) {
+                                model.state.goalMinutes = minutes
+                            }
+                        }
+                        goalChip("No goal", selected: state.goalMinutes == nil) { model.state.goalMinutes = nil }
+                        Spacer(minLength: 0)
+                        Stepper(value: Binding(get: { model.state.goalMinutes ?? DailyGoal.setupMinutes[0] }, set: { model.state.goalMinutes = $0 }),
+                                in: 1...600, step: 5) {
+                            Text(state.goalMinutes.map { "\($0) min a day" } ?? "none").font(Brand.figures(12)).foregroundStyle(Brand.muted)
+                        }
+                        .help("Any number of minutes")
+                    }
+                }
+                Divider()
                 switchRow("Open Flurry at login", "So it is measuring whenever you are at the keyboard.",
                           Binding(get: { model.state.openAtLogin }, set: { model.state.openAtLogin = $0 }))
                 if state.canInstallExtension {
@@ -1002,6 +1031,18 @@ private struct ExtrasStep: View {
                     .font(Brand.callout).foregroundStyle(Brand.muted)
             }
         }
+    }
+
+    private func goalChip(_ title: String, selected: Bool, _ pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            Text(title).font(Brand.sans(13, weight: selected ? .medium : .regular))
+                .foregroundStyle(selected ? Brand.onEmber : Brand.text)
+                .padding(.horizontal, 12).frame(height: 30)
+                .background(selected ? Brand.ember : Brand.chip, in: Capsule(style: .circular))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func switchRow(_ title: String, _ note: String, _ isOn: Binding<Bool>) -> some View {

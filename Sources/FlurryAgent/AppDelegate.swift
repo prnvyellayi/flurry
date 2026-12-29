@@ -182,6 +182,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         actions.relaunch = { [weak self] in self?.relaunch() ?? "Flurry could not restart itself." }
         actions.askNotifications = { capture.update { $0.notificationAsk = Date() } }
         actions.notificationStatus = { capture.state.breakReminderStatus }
+        actions.currentGoalMinutes = {
+            capture.settings.dailyGoal.flatMap { $0.kind == .activeMinutes ? $0.target : nil }
+        }
+        actions.applyGoal = { minutes in
+            // A goal in words, set earlier from the terminal, is left alone unless the person picked minutes here.
+            if minutes == nil, capture.settings.dailyGoal?.kind == .words { return nil }
+            capture.update { $0.dailyGoal = minutes.map { DailyGoal(kind: .activeMinutes, target: $0) } }
+            return nil
+        }
         actions.applyLogin = { wanted in
             capture.update { $0.launchAtLogin = wanted }
             guard wanted else { return nil }

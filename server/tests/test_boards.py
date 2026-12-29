@@ -1417,7 +1417,7 @@ class PageAndCaching(OverHTTP):
         status, headers, body = self.raw("/board")
         self.assertEqual(status, 200)
         self.assertTrue(headers["Content-Type"].startswith("text/html"))
-        self.assertIn(b"<title>Flurry \xc2\xb7 This month's board</title>", body)
+        self.assertIn(b"<title>Flurry \xc2\xb7 The leaderboard</title>", body)
         self.assertIn(b'href="/stats"', body)     # the stats page is linked from the board
         self.assertIn("/v1/public/global", self.raw("/board.js")[2].decode())
         self.assertEqual(self.raw("/board/")[0], 404)
@@ -1428,7 +1428,7 @@ class PageAndCaching(OverHTTP):
             status, headers, body = self.raw(path)
             self.assertEqual(status, 200, path)
             self.assertTrue(headers["Content-Type"].startswith("text/html"), path)
-            self.assertIn(b"<title>Flurry stats</title>", body)
+            self.assertIn(b"<title>Flurry \xc2\xb7 Stats</title>", body)
         self.assertIn("/v1/public/stats", self.raw("/stats.js")[2].decode())
         self.assertEqual(self.raw("/stats/")[0], 404)
         self.assertEqual(self.raw("/stats.html/x")[0], 404)
