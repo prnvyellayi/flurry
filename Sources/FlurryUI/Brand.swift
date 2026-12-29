@@ -237,8 +237,13 @@ public struct FlurryLockup: View {
 public struct MadeBy: View {
     public init() {}
     public var body: some View {
-        Text("made typing ⚡ by prnvyellayi")
-            .font(Brand.figures(10)).foregroundStyle(Brand.muted)
+        // The bolt is a drawn one, in the brand's one accent colour.
+        HStack(spacing: 4) {
+            Text("Made typing")
+            Image(systemName: "bolt.fill").font(.system(size: 9)).foregroundStyle(Brand.ember)
+            Text("by prnvyellayi")
+        }
+        .font(Brand.figures(10)).foregroundStyle(Brand.muted)
             .frame(maxWidth: .infinity, alignment: .center)
             .accessibilityLabel("Made typing by prnvyellayi")
     }

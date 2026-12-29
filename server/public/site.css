@@ -273,6 +273,8 @@ h1 i, h2 i, h3 i, .h1 i, .h2 i { font-weight: 500; }
 .site-footer nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .site-footer .made { flex-basis: 100%; margin-top: 6px; text-align: center; font-family: var(--mono); font-size: 13px; color: var(--com); }
 .site-footer .made a { color: var(--fg); text-decoration: none; }
+/* The bolt is drawn, in the site's one accent colour. */
+.site-footer .made .zap { fill: var(--ember); vertical-align: -2px; margin: 0 2px; }
 .site-footer .made a:hover { color: var(--ember-t); }
 .site-footer.big .made { margin-top: 28px; }
 .site-footer.big { margin-top: 120px; }
