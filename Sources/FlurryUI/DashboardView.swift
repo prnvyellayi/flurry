@@ -100,6 +100,7 @@ public struct DashboardView: View {
             }
             Spacer()
             CaptureStatusBadge(agent: model.agent)
+            MadeBy().padding(.top, 6)
         }
         .padding(12)
         .frame(width: 200)

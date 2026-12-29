@@ -1539,7 +1539,7 @@ class PageAndCaching(OverHTTP):
     def test_the_pages_load_nothing_from_another_host_and_have_nothing_inline(self):
         for path in self.PAGE_FILES + ("/site.css", "/site.js", "/theme.js", "/intro.js", "/home.js", "/board.js", "/stats.js"):
             text = self.raw(path)[2].decode()
-            self.assertNotRegex(text, r"(?i)(src|href)=[\"']https?://(?!github\.com/prnvyellayi/flurry)", path)
+            self.assertNotRegex(text, r"(?i)(src|href)=[\"']https?://(?!github\.com/prnvyellayi)", path)
             self.assertNotRegex(text, r"(?i)url\(\s*[\"']?(https?:)?//", path)
             self.assertNotIn("@import", text, path)
             if path in self.PAGE_FILES:

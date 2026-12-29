@@ -362,7 +362,7 @@ func renderAll(databasePath: String, outputDirectory: String) throws {
     UserDefaults.standard.set("voice", forKey: "panelTab")
     for (name, dark) in [("panel-voice", false), ("panel-voice-dark", true)] {
         try render(MenuBarPanelView(model: panelModel(store: store, live: false), actions: PanelActions()),
-                   size: NSSize(width: MenuBarPanelView.width, height: 560), dark: dark,
+                   size: NSSize(width: MenuBarPanelView.width, height: 585), dark: dark,
                    to: output.appendingPathComponent("\(name).png"))
     }
     let quiet = try panelModel(store: store, live: false)
@@ -372,7 +372,7 @@ func renderAll(databasePath: String, outputDirectory: String) throws {
     UserDefaults.standard.set("typing", forKey: "panelTab")
     for (name, dark, live) in [("panel", false, false), ("panel-live-dark", true, true)] {
         try render(MenuBarPanelView(model: panelModel(store: store, live: live), actions: PanelActions()),
-                   size: NSSize(width: MenuBarPanelView.width, height: 560), dark: dark,
+                   size: NSSize(width: MenuBarPanelView.width, height: 585), dark: dark,
                    to: output.appendingPathComponent("\(name).png"))
     }
     let states: [(String, PanelSnapshot.Status)] = [

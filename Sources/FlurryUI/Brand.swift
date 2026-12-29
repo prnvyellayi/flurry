@@ -233,6 +233,17 @@ public struct FlurryLockup: View {
     }
 }
 
+/// The maker's line, at the foot of the dashboard's sidebar and of the menu-bar panel, as on the website.
+public struct MadeBy: View {
+    public init() {}
+    public var body: some View {
+        Text("made typing ⚡ by prnvyellayi")
+            .font(Brand.figures(10)).foregroundStyle(Brand.muted)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .accessibilityLabel("Made typing by prnvyellayi")
+    }
+}
+
 /// The filled button of the brand: one per screen, for the thing to do next. An ember pill, as on the website.
 public struct InverseButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled

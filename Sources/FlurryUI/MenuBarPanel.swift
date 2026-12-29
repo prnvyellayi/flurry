@@ -168,6 +168,7 @@ public struct MenuBarPanelView: View {
             }
 
             controls(s.status)
+            MadeBy()
         }
         .padding(18)
         .frame(width: Self.width)

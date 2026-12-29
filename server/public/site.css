@@ -271,6 +271,10 @@ h1 i, h2 i, h3 i, .h1 i, .h2 i { font-weight: 500; }
 .site-footer { margin-top: 96px; border-top: 1px solid var(--line); }
 .site-footer .wrap { padding-block: 28px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; font-family: var(--mono); font-size: 13px; color: var(--mut); }
 .site-footer nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.site-footer .made { flex-basis: 100%; margin-top: 6px; text-align: center; font-family: var(--mono); font-size: 13px; color: var(--com); }
+.site-footer .made a { color: var(--fg); text-decoration: none; }
+.site-footer .made a:hover { color: var(--ember-t); }
+.site-footer.big .made { margin-top: 28px; }
 .site-footer.big { margin-top: 120px; }
 .site-footer.big .wrap { display: block; padding-block: 64px 48px; font-family: var(--sans); }
 .foot-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 32px; }
