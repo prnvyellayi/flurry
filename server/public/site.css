@@ -134,7 +134,8 @@ h1 i, h2 i, h3 i, .h1 i, .h2 i { font-weight: 500; }
 .hero h1 { margin-top: 28px; font-size: clamp(44px, 5.6vw, 80px); }
 .hero .lede { margin-top: 30px; max-width: 540px; font-size: clamp(18px, 1.6vw, 20px); }
 .cta { margin-top: 36px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
-.hero .paste { margin-top: 36px; }
+/* Wide enough for the whole install command, so none of it is cut off. */
+.hero .paste { margin-top: 36px; max-width: 680px; }
 .hero-hint { margin-top: 14px; font-family: var(--sans); font-size: 14px; color: var(--mut); }
 .hero-hint a { text-underline-offset: 3px; }
 .hero-fig { flex: 1 1 560px; min-width: 0; position: relative; height: 600px; overflow: hidden; border: 1px solid var(--line); border-radius: 4px; container-type: inline-size; }
