@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs Flurry on a Mac that has nothing but this script:
 #
-#   curl -fsSL https://flurry-boards.vercel.app/install.sh | sh
+#   curl -fsSL https://flurry.prnvyellayi.dev/install.sh | sh
 #
 # It downloads the released app and its checksum, checks one against the other, checks the app's
 # code signature, copies the app to /Applications, and runs `flurry setup`. Setup asks you to
@@ -17,7 +17,7 @@ set -eu
 # The newest release. Flurry's own site first: on some networks one of GitHub's download addresses
 # does not answer, and a download from there sits for a minute or never arrives. GitHub's copy of
 # the same release is the fallback. FLURRY_RELEASE_BASE names one place and no fallback.
-SITE_BASE="https://flurry-boards.vercel.app/download"
+SITE_BASE="https://flurry.prnvyellayi.dev/download"
 GITHUB_BASE="https://github.com/prnvyellayi/flurry/releases/latest/download"
 RELEASE_BASE="${FLURRY_RELEASE_BASE:-$SITE_BASE}"
 

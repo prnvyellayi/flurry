@@ -1373,6 +1373,71 @@ class OnTheWebsite(SigningIn):
         self.ok(ada.call("DELETE", "/v1/me"))
         self.assertFalse(self.ok(self.web("GET", "/v1/web/me", second))["signed_in"])
 
+    def test_a_sign_in_begun_at_another_address_is_carried_over_and_handed_back(self):
+        """The site answers at a second address. GitHub and Google return people to the main one
+        alone, so the trip is made from there and the sign-in is handed back to where it began."""
+        self.service.also_at = {"https://flurry.example.dev"}
+        other = {"Host": "flurry.example.dev"}
+        ada = self.sign_in("ada", "7")
+
+        def at(method, path, cookies=None, host=None):
+            headers = dict(host or {})
+            if cookies:
+                headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
+            return self.service.handle(method, path, headers, b"")
+
+        # 1. At the other address: a secret stays in that browser, its hash goes to the main address.
+        status, hop = at("GET", "/v1/auth/web/github", host=other)
+        self.assertEqual(status, 302)
+        self.assertTrue(hop.url.startswith("https://boards.example/v1/auth/web/github?back=https%3A%2F%2Fflurry.example.dev&bind="))
+        there = self.jar(hop)
+        self.assertEqual(set(there), {"flurry_handoff"})
+        self.assertNotIn(there["flurry_handoff"], hop.url)
+        # 2. At the main address: off to the provider, with the main address to come back to.
+        status, away = at("GET", hop.url.replace("https://boards.example", ""))
+        self.assertIn("redirect_uri=https://boards.example/v1/auth/callback/github", away.url)
+        here = self.jar(away)
+        state = away.url.split("state=")[1].split("&")[0]
+        # 3. Back at the main address: no cookie is set here; a one-time code goes to the other address.
+        status, back = at("GET", f"/v1/auth/callback/github?code=for-7&state={state}", here)
+        self.assertTrue(back.url.startswith("https://flurry.example.dev/v1/auth/web/finish?code="))
+        self.assertFalse(any(c.startswith("flurry_web=") for c in back.cookies))
+        finish = back.url.replace("https://flurry.example.dev", "")
+        # Someone else's browser with the same link gets nothing, and the code is spent.
+        status, stolen = at("GET", finish, host=other)
+        self.assertEqual(stolen.url, "/board?signin=failed")
+        self.assertFalse(any(c.startswith("flurry_web=") and "Max-Age=0" not in c for c in stolen.cookies))
+        status, again = at("GET", finish, there, host=other)
+        self.assertEqual(again.url, "/board?signin=failed")
+        # The whole trip again, finished by the browser that began it.
+        _, hop = at("GET", "/v1/auth/web/github", host=other)
+        there = self.jar(hop)
+        _, away = at("GET", hop.url.replace("https://boards.example", ""))
+        state = away.url.split("state=")[1].split("&")[0]
+        _, back = at("GET", f"/v1/auth/callback/github?code=for-7&state={state}", self.jar(away))
+        status, done = at("GET", back.url.replace("https://flurry.example.dev", ""), there, host=other)
+        self.assertEqual((status, done.url), (302, "/board?signin=done"))
+        signed = self.jar(done, there)
+        self.assertEqual(set(signed), {"flurry_web"})
+        self.assertEqual(self.ok(at("GET", "/v1/web/me", signed, host=other))["handle"], "ada")
+        # A code runs out in a minute.
+        _, hop = at("GET", "/v1/auth/web/github", host=other)
+        there = self.jar(hop)
+        _, away = at("GET", hop.url.replace("https://boards.example", ""))
+        state = away.url.split("state=")[1].split("&")[0]
+        _, back = at("GET", f"/v1/auth/callback/github?code=for-7&state={state}", self.jar(away))
+        self.now += 61
+        self.assertEqual(at("GET", back.url.replace("https://flurry.example.dev", ""), there, host=other)[1].url, "/board?signin=failed")
+        # An account Flurry has never seen is sent back to the address it began at, to install.
+        _, hop = at("GET", "/v1/auth/web/github", host=other)
+        _, away = at("GET", hop.url.replace("https://boards.example", ""))
+        state = away.url.split("state=")[1].split("&")[0]
+        _, back = at("GET", f"/v1/auth/callback/github?code=for-99&state={state}", self.jar(away))
+        self.assertEqual(back.url, "https://flurry.example.dev/board?signin=new")
+        # Nobody can name an address of their own to be sent back to, nor use the code as an app sign-in.
+        self.assertEqual(at("GET", "/v1/auth/web/github?back=https%3A%2F%2Fevil.example&bind=" + "a" * 64)[0], 400)
+        self.assertEqual(at("GET", "/v1/auth/web/github?back=https%3A%2F%2Fflurry.example.dev&bind=short")[0], 400)
+
     def test_the_cookie_runs_out(self):
         self.sign_in("ada", "7")
         _, jar = self.web_sign_in("7")

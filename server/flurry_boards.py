@@ -110,6 +110,10 @@ SESSION_SECONDS = 600
 # ties the trip to GitHub or Google to the browser that started it; `flurry_web` is the sign-in.
 WEB_SESSION_SECONDS = 30 * 24 * 3600
 WEB_COOKIE, SIGNIN_COOKIE = "flurry_web", "flurry_signin"
+# For a sign-in begun at another of the site's addresses: the secret kept in that browser while the
+# trip to GitHub or Google is made from the main address, and how long the code that carries the
+# sign-in back is good for.
+HANDOFF_COOKIE, HANDOFF_SECONDS = "flurry_handoff", 60
 SIGNIN_CODE_LENGTH = 4
 MODE_KEYS = {"net_wpm", "accuracy", "active_minutes", "clean_words", "median_burst_wpm", "burst_count", "rhythm"}
 
@@ -1414,7 +1418,7 @@ class Service:
     shares one store."""
 
     def __init__(self, address, clock=time.time, providers=None, public_url="", open_registration=True, fetch_image=http_image,
-                 owners=()):
+                 owners=(), also_at=()):
         """`providers` are the ways to sign in, by name. `public_url` is this service's own
         address as browsers reach it (`https://host`), which the providers send people back to.
         `open_registration` lets anyone take a handle without signing in: right for a server of
@@ -1427,6 +1431,10 @@ class Service:
         # Handle names of the people who run this server. As admins of an organisation they may add
         # people who have not asked to join it.
         self.owners = {name.lower() for name in owners}
+        # Other addresses this same site answers at ("https://flurry.example.dev"). GitHub and Google
+        # return people to `public_url` alone, so a website sign-in begun at one of these is carried
+        # over there and handed back: see `start_web`.
+        self.also_at = {address.rstrip("/") for address in also_at if address.startswith("https://") or address.startswith("http://")}
         # Rankings worked out lately, by board and week, so that a thousand Macs asking within the
         # same two minutes are answered from one reading of the board. Kept in this process only.
         self.snapshots = {}
@@ -1548,8 +1556,10 @@ class Service:
     def sign_in(self, store, method, segments, query, headers, body):
         if segments == ["sessions"] and method == "POST":
             return self.start_session(store, parse_json(body))
+        if segments == ["web", "finish"] and method == "GET":
+            return self.finish_web(store, query, headers)
         if len(segments) == 2 and segments[0] == "web" and method == "GET":
-            return self.start_web(store, segments[1])
+            return self.start_web(store, segments[1], query, headers)
         if len(segments) == 2 and segments[0] == "callback" and method == "GET":
             return self.callback(store, segments[1], query, headers)
         if len(segments) >= 2 and segments[0] == "sessions":
@@ -1615,34 +1625,87 @@ class Service:
                 found[name] = value
         return found
 
-    def start_web(self, store, name):
+    def origin_of(self, headers):
+        """The address the browser asked: one of `also_at`, or None for `public_url` and anything else."""
+        host = (headers.get("X-Forwarded-Host") or headers.get("Host") or "").split(",")[0].strip().lower()
+        for address in self.also_at:
+            if urlsplit(address).netloc.lower() == host:
+                return address
+        return None
+
+    def start_web(self, store, name, query=None, headers=None):
         provider = self.provider(name)
+        query, headers = query or {}, headers or {}
         store.purge_sessions(self.clock() - SESSION_SECONDS)
+        here = self.origin_of(headers)
+        if here is not None:
+            # Begun at another of this site's addresses. The providers return people to the main
+            # one, so the trip is made from there. A secret stays behind in this browser, and only
+            # its hash travels: whoever comes back for the sign-in has to hold the secret.
+            secret = secrets.token_hex(32)
+            bind = hashlib.sha256(secret.encode()).hexdigest()
+            return 302, Redirect(f"{self.public_url}/v1/auth/web/{name}?" + urlencode({"back": here, "bind": bind}),
+                                 [self.cookie(HANDOFF_COOKIE, secret, SESSION_SECONDS, "/v1/auth")])
+        back, bind = query.get("back", [""])[0], query.get("bind", [""])[0]
+        carried = ""
+        if back or bind:
+            if back not in self.also_at or not re.fullmatch(r"[0-9a-f]{64}", bind):
+                raise ApiError(400, "that sign-in did not start at one of this site's addresses")
+            carried = back + " " + bind
         session = {
-            "id": secrets.token_urlsafe(24), "token": secrets.token_hex(32), "provider": name, "code": "",
+            "id": secrets.token_urlsafe(24), "token": secrets.token_hex(32), "provider": name, "code": carried,
             "status": "web", "account": None, "confirm": None, "created": self.clock(),
         }
         store.add_session(session)
         return 302, Redirect(provider.authorize_url(session["id"], self.redirect_uri(name)),
                              [self.cookie(SIGNIN_COOKIE, session["token"], SESSION_SECONDS, "/v1/auth")])
 
+    def finish_web(self, store, query, headers):
+        """The last step of a sign-in begun at another address: the browser that began it comes back
+        with the one-time code, and with the secret it kept, and is signed in here."""
+        forget = self.cookie(HANDOFF_COOKIE, "", 0, "/v1/auth")
+        session = store.session(query.get("code", [""])[0])
+        if session is None or session["status"] != "handoff" or self.clock() - session["created"] > HANDOFF_SECONDS:
+            return 302, Redirect("/board?signin=failed", [forget])
+        store.remove_session(session["id"])
+        secret = self.cookies_of(headers or {}).get(HANDOFF_COOKIE, "")
+        if not secret or not hmac.compare_digest(hashlib.sha256(secret.encode()).hexdigest().encode(), (session["confirm"] or "").encode()):
+            return 302, Redirect("/board?signin=failed", [forget])
+        if store.install(session["account"]) is None:
+            return 302, Redirect("/board?signin=failed", [forget])
+        store.purge_web_sessions(before=self.clock() - WEB_SESSION_SECONDS)
+        token = secrets.token_urlsafe(32)
+        store.add_web_session(hashlib.sha256(token.encode()).hexdigest(), session["account"], self.clock())
+        return 302, Redirect("/board?signin=done", [forget, self.cookie(WEB_COOKIE, token, WEB_SESSION_SECONDS)])
+
     def web_callback(self, store, provider, name, session, query, headers):
         forget = self.cookie(SIGNIN_COOKIE, "", 0, "/v1/auth")
         store.remove_session(session["id"])
+        # Where the person began, when that was another of this site's addresses, and the hash they left.
+        back, _, bind = (session.get("code") or "").partition(" ")
+        if back not in self.also_at:
+            back = ""
         # The browser that comes back must be the one that left: a link made by someone else carries no cookie.
         mine = self.cookies_of(headers).get(SIGNIN_COOKIE, "")
         code = query.get("code", [""])[0]
         if not code or not hmac.compare_digest(mine.encode(), session["token"].encode()):
-            return 302, Redirect("/board?signin=failed", [forget])
+            return 302, Redirect(back + "/board?signin=failed", [forget])
         try:
             identity = getattr(provider, "identity", None)
             account = identity(code, self.redirect_uri(name))[0] if identity else provider.account(code, self.redirect_uri(name))
         except SignInError as error:
             print(f"flurry-boards: {name} web sign-in failed: {error}", flush=True)
-            return 302, Redirect("/board?signin=failed", [forget])
+            return 302, Redirect(back + "/board?signin=failed", [forget])
         install = store.install_of_account(account)
         if install is None:
-            return 302, Redirect("/board?signin=new", [forget])
+            return 302, Redirect(back + "/board?signin=new", [forget])
+        if back:
+            # Signed in, but the cookie belongs at the address they began at. A one-time code goes
+            # there, good for a minute, and only the browser holding the secret can use it.
+            handoff = {"id": secrets.token_urlsafe(32), "token": secrets.token_hex(16), "provider": name, "code": "",
+                       "status": "handoff", "account": install["id"], "confirm": bind, "created": self.clock()}
+            store.add_session(handoff)
+            return 302, Redirect(back + "/v1/auth/web/finish?" + urlencode({"code": handoff["id"]}), [forget])
         store.purge_web_sessions(before=self.clock() - WEB_SESSION_SECONDS)
         token = secrets.token_urlsafe(32)
         store.add_web_session(hashlib.sha256(token.encode()).hexdigest(), install["id"], self.clock())
