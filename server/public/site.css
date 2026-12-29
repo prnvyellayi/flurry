@@ -291,6 +291,12 @@ h1 i, h2 i, h3 i, .h1 i, .h2 i { font-weight: 500; }
 .page-head h1 { margin-top: 26px; max-width: 980px; }
 .page-head .lede { margin-top: 30px; }
 .page-head .paste { margin-top: 40px; }
+/* The install command is the one thing this page is for: bigger, edged in the accent, its button filled. */
+.install-box { max-width: 820px; font-size: 17px; }
+.install-box .cmdbox { padding: 18px 18px 18px 24px; border-color: var(--ember); border-radius: 14px; }
+.install-box .copy { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-size: 14px; padding: 10px 18px; }
+.install-box .copy:hover { background: #FF8A65; border-color: #FF8A65; color: var(--on-ember); }
+.install-box .copy[data-state="done"] { color: var(--on-ember); }
 .chip-links { margin-top: 40px; display: flex; flex-wrap: wrap; gap: 10px; font-family: var(--mono); font-size: 13px; }
 .chip-links a { padding: 10px 14px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; color: var(--mut); }
 .chip-links a:hover { border-color: var(--ember-t); color: var(--fg); }
