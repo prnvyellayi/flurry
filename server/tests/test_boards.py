@@ -1595,7 +1595,7 @@ class PageAndCaching(OverHTTP):
     def test_every_page_has_the_same_navigation_and_the_basics(self):
         for path in self.PAGE_FILES:
             body = self.raw(path)[2]
-            for link in (b'href="/board"', b'href="/#how"', b'href="/guide"', b'href="/privacy"', b'role="switch"',
+            for link in (b'href="/board"', b'href="/stats"', b'href="/#how"', b'href="/guide"', b'href="/help/permission"', b'href="/privacy"', b'role="switch"',
                          b"github.com/prnvyellayi/flurry", b'rel="icon"', b'name="description"', b"<title>"):
                 self.assertIn(link, body, (path, link))
             self.assertEqual(body.count(b"<h1"), 1, path)

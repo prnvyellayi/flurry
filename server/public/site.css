@@ -75,7 +75,7 @@ h1 i, h2 i, h3 i, .h1 i, .h2 i { font-weight: 500; }
 .brand:hover { color: inherit; }
 .brand span { font-family: var(--display); font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
 .mark .a { fill: var(--cap-shade); } .mark .b { fill: var(--fg); } .mark .e { fill: var(--ember); } .mark .d { fill: var(--ember-d); }
-.nav { display: flex; align-items: center; gap: 8px 34px; font-size: 16px; flex-wrap: wrap; }
+.nav { display: flex; align-items: center; gap: 8px 26px; font-size: 16px; flex-wrap: wrap; }
 .nav > a:not(.btn) { text-decoration: none; padding: 6px 0; }
 .nav > a[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--ember); }
 .theme { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 13px; color: var(--mut); }
