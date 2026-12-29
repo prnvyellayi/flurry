@@ -14,6 +14,7 @@ public struct BoardsFiles {
     public var credentialsURL: URL { directory.appendingPathComponent("boards.json") }
     public var cacheURL: URL { directory.appendingPathComponent("boards-cache.json") }
     public var signInURL: URL { directory.appendingPathComponent("boards-signin.json") }
+    public var sentURL: URL { directory.appendingPathComponent("boards-sent.json") }
 
     /// The sign-in in progress, or nil when there is none, it has run out of time, or the file
     /// cannot be read.
@@ -67,8 +68,30 @@ public struct BoardsFiles {
         if FileManager.default.fileExists(atPath: cacheURL.path) { try FileManager.default.removeItem(at: cacheURL) }
     }
 
+    /// What was last sent, or nil when nothing is recorded or the file cannot be read; then everything is sent.
+    public func loadSent() -> BoardsSent? {
+        guard let data = try? Data(contentsOf: sentURL) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(BoardsSent.self, from: data)
+    }
+
+    public func save(_ sent: BoardsSent) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        try write(try encoder.encode(sent), to: sentURL)
+    }
+
+    /// Forgets what was sent, so the next push sends every day again. For when the server may have
+    /// dropped them: leaving a last board deletes a person's days there.
+    public func removeSent() {
+        try? FileManager.default.removeItem(at: sentURL)
+    }
+
     /// Removes both files: what `delete-me` leaves behind on this Mac is nothing.
     public func removeAll() throws {
+        removeSent()
         try removeCache()
         removeSignIn()
         if FileManager.default.fileExists(atPath: credentialsURL.path) { try FileManager.default.removeItem(at: credentialsURL) }

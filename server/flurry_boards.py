@@ -55,6 +55,15 @@ LOWER_IS_BETTER = ("voice_fix",)
 METRICS = ("speed", "accuracy", "consistency") + VOICE_METRICS
 # The estimate reckons speech at this many words a minute: nobody's words are ever seen.
 SPOKEN_WPM = 150
+# How long a board's worked-out rankings are kept in memory, how many boards' worth, and how many
+# days one request may carry.
+SNAPSHOT_SECONDS, MAX_SNAPSHOTS, MAX_DAYS_PER_REQUEST = 120, 64, 31
+# Each of the fifty rankings in that answer carries this many rows: the app shows the top of a
+# board and the caller's own place, and a hundred rows fifty times over is 400 KB an hour a Mac.
+RANKS_ROWS = 25
+# A board this small is worked out again as soon as one of its people sends a day; a bigger one
+# waits out its two minutes, or every sync by anyone would throw the work away.
+SMALL_BOARD = 200
 # The typing speed that estimate compares with is taken over this many days ending with the
 # period's last: a day's or a week's typing is too little to judge a person's speed by.
 TYPING_SPEED_DAYS = 30
@@ -68,7 +77,8 @@ MAX_VOICE_DICTATIONS, MAX_VOICE_SECONDS = 5000, 16 * 3600
 MAX_SPOKEN_WPM = 400
 GLOBAL_BOARD = "global"
 
-MAX_BODY_BYTES = 8 * 1024
+# Room for a fortnight of days in one request; a single day is about a kilobyte.
+MAX_BODY_BYTES = 48 * 1024
 MAX_CLOCK_SKEW_SECONDS = 300
 # Active minutes a member needs in the period (a day, a week, a month or all time) to be ranked.
 MIN_ACTIVE_MINUTES = 1
@@ -1133,32 +1143,7 @@ def board_view(store, caller, board, week, mode, metric, full=False):
     def speed_of(member_id):
         return None if speed_days is None else speed_days.get(member_id, [])
 
-    visible, waiting, own = [], [], None
-    for member in members:
-        s = standing(days.get(member["id"], []), mode, metric, speed_of(member["id"]))
-        if caller is not None and member["id"] == caller["id"]:
-            own = (member, s)
-        if member["hidden"]:
-            continue
-        if s["reason"] is None:
-            visible.append({"handle": member["handle"], "value": s["value"], "active_minutes": s["active_minutes"],
-                            "dictations": s.get("dictations"), "minutes": s.get("minutes"), "measured": s.get("measured")})
-        elif metric not in VOICE_METRICS:
-            # On the board, not ranked yet: too little typing in the period, or no figure for this metric.
-            # The voice board lists only those who dictated; everyone else is simply not on it.
-            waiting.append({"handle": member["handle"], "active_minutes": s["active_minutes"]})
-
-    visible.sort(key=order_of(metric))
-    rows = []
-    for index, row in enumerate(visible):
-        # Equal values share a rank; the next rank skips, as 1, 1, 3.
-        rank = rows[-1]["rank"] if rows and rows[-1]["value"] == row["value"] else index + 1
-        rows.append({"rank": rank, "handle": row["handle"], "value": row["value"], "active_minutes": row["active_minutes"]})
-        if metric in VOICE_METRICS:
-            rows[-1]["dictations"] = row["dictations"]
-            rows[-1]["minutes"] = row["minutes"]
-            # False when some of the words behind the figure were reckoned from speaking time.
-            rows[-1]["measured"] = bool(row["measured"])
+    rows, waiting, standings = rank_members(members, days, mode, metric, speed_days)
 
     view = {
         "board": {"code": board["code"], "name": board["name"]},
@@ -1193,22 +1178,102 @@ def board_view(store, caller, board, week, mode, metric, full=False):
             row["picture"] = row["handle"] in pictured
     if caller is None:
         return view
+    member = next(m for m in members if m["id"] == caller["id"])
+    view["you"] = own_place(member, standings[caller["id"]], [r["value"] for r in rows], metric)
+    return view
 
-    member, s = own
+
+def rank_members(members, days, mode, metric, speed_days=None):
+    """One ranking, worked out once for everybody: the visible rows in order with their ranks, those
+    on the board and not ranked yet, and every member's own standing by id."""
+    visible, waiting, standings = [], [], {}
+    for member in members:
+        s = standing(days.get(member["id"], []), mode, metric, None if speed_days is None else speed_days.get(member["id"], []))
+        standings[member["id"]] = s
+        if member["hidden"]:
+            continue
+        if s["reason"] is None:
+            visible.append({"handle": member["handle"], "value": s["value"], "active_minutes": s["active_minutes"],
+                            "dictations": s.get("dictations"), "minutes": s.get("minutes"), "measured": s.get("measured")})
+        elif metric not in VOICE_METRICS:
+            # On the board, not ranked yet: too little typing in the period, or no figure for this metric.
+            # The voice board lists only those who dictated; everyone else is simply not on it.
+            waiting.append({"handle": member["handle"], "active_minutes": s["active_minutes"]})
+
+    visible.sort(key=order_of(metric))
+    rows = []
+    for index, row in enumerate(visible):
+        # Equal values share a rank; the next rank skips, as 1, 1, 3.
+        rank = rows[-1]["rank"] if rows and rows[-1]["value"] == row["value"] else index + 1
+        rows.append({"rank": rank, "handle": row["handle"], "value": row["value"], "active_minutes": row["active_minutes"]})
+        if metric in VOICE_METRICS:
+            rows[-1]["dictations"] = row["dictations"]
+            rows[-1]["minutes"] = row["minutes"]
+            # False when some of the words behind the figure were reckoned from speaking time.
+            rows[-1]["measured"] = bool(row["measured"])
+    return rows, waiting, standings
+
+
+def own_place(member, s, values, metric):
+    """One member's own line of a ranking: their figure, and the place they hold among the visible
+    rows, whose values are `values`, or would hold while hidden."""
     you = {
         "handle": member["handle"], "value": s["value"], "active_minutes": s["active_minutes"],
         "hidden": bool(member["hidden"]), "ranked": False, "rank": None, "reason": s["reason"],
     }
     if s["reason"] is None:
-        # The place the caller holds, or would hold among the visible rows while hidden.
-        better = (lambda r: r["value"] < s["value"]) if metric in LOWER_IS_BETTER else (lambda r: r["value"] > s["value"])
-        you["rank"] = 1 + sum(1 for r in rows if better(r))
+        better = (lambda v: v < s["value"]) if metric in LOWER_IS_BETTER else (lambda v: v > s["value"])
+        you["rank"] = 1 + sum(1 for v in values if better(v))
         if member["hidden"]:
             you["reason"] = "your rank is hidden"
         else:
             you["ranked"] = True
-    view["you"] = you
-    return view
+    return you
+
+
+def board_snapshot(store, board, week):
+    """Every ranking the app shows for one board, worked out from two readings of it: this week and
+    all time, each over all typing and every mode, by each of the three typing measures, and the
+    voice ranking. What depends on who is asking is left out: `snapshot_views` adds that."""
+    first_day, last_day, _, _ = period_range(week)
+    members = store.members(board["code"])
+    periods = {week: store.board_days(board["code"], first_day, last_day), "all": store.board_days(board["code"], None, None)}
+    # Time saved over the week compares with typing over the 30 days up to its end.
+    start = (datetime.date.fromisoformat(last_day) - datetime.timedelta(days=TYPING_SPEED_DAYS - 1)).isoformat()
+    speed_days = {week: store.board_days(board["code"], min(start, first_day), last_day), "all": None}
+    views = []
+    for period, days in periods.items():
+        wanted = [(mode, metric) for mode in ("all",) + MODES for metric in ("speed", "accuracy", "consistency")]
+        wanted.append(("all", "voice_saved"))
+        for mode, metric in wanted:
+            rows, waiting, standings = rank_members(members, days, mode, metric, speed_days[period] if metric == "voice_saved" else None)
+            view = {"week": period, "mode": mode, "metric": metric, "rows": rows[:RANKS_ROWS],
+                    "values": [r["value"] for r in rows], "standings": standings}
+            if board["code"] == GLOBAL_BOARD and period == week and mode == "all" and metric == "speed":
+                # Those not ranked yet, most typing first: `flurry board` lists them under the ranks.
+                waiting.sort(key=lambda r: (-r["active_minutes"], r["handle"].lower()))
+                view["waiting"] = waiting[:RANKS_ROWS]
+            views.append(view)
+    return {"members": {m["id"]: m for m in members}, "views": views}
+
+
+def snapshot_views(snapshot, board, caller):
+    """The snapshot's rankings as one member sees them, each with their own `you`."""
+    member = snapshot["members"].get(caller["id"])
+    if member is None:
+        return []
+    out = []
+    for view in snapshot["views"]:
+        s = view["standings"].get(caller["id"])
+        if s is None:
+            continue
+        mine = {"board": {"code": board["code"], "name": board["name"]}, "week": view["week"], "mode": view["mode"],
+                "metric": view["metric"], "notice": NOTICE, "rows": view["rows"],
+                "you": own_place(member, s, view["values"], view["metric"])}
+        if "waiting" in view:
+            mine["waiting"] = view["waiting"]
+        out.append(mine)
+    return out
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1362,6 +1427,9 @@ class Service:
         # Handle names of the people who run this server. As admins of an organisation they may add
         # people who have not asked to join it.
         self.owners = {name.lower() for name in owners}
+        # Rankings worked out lately, by board and week, so that a thousand Macs asking within the
+        # same two minutes are answered from one reading of the board. Kept in this process only.
+        self.snapshots = {}
         self.fetch_image = fetch_image
         self.shared = MongoStore(address) if is_mongo(address) else None
         if self.shared is None:
@@ -1460,6 +1528,10 @@ class Service:
             return self.join(store, caller, segments[1])
         elif len(segments) == 3 and segments[0] == "boards" and segments[2] == "membership" and method == "DELETE":
             return self.leave(store, caller, segments[1])
+        elif segments == ["ranks"] and method == "GET":
+            return self.ranks(store, caller, query)
+        elif segments == ["days"] and method == "POST":
+            return self.put_days(store, caller, parse_json(body))
         elif len(segments) == 2 and segments[0] == "days" and method == "PUT":
             return self.put_day(store, caller, segments[1], parse_json(body))
         raise ApiError(404, "no such endpoint")
@@ -1931,6 +2003,58 @@ class Service:
 
     # -- days
 
+    def snapshot(self, store, board, week):
+        """The board's rankings for the week, from memory when they were worked out in the last
+        SNAPSHOT_SECONDS, otherwise worked out now and kept."""
+        key, now = (board["code"], week), self.clock()
+        kept = self.snapshots.get(key)
+        if kept is not None and 0 <= now - kept[0] < SNAPSHOT_SECONDS:
+            return kept[1]
+        made = board_snapshot(store, board, week)
+        if len(self.snapshots) >= MAX_SNAPSHOTS:
+            self.snapshots.pop(min(self.snapshots, key=lambda k: self.snapshots[k][0]))
+        self.snapshots[key] = (now, made)
+        return made
+
+    def forget_snapshots(self, store, install_id):
+        """After someone's days or boards change, the rankings kept for their boards are stale."""
+        codes = {b["code"] for b in store.boards_of(install_id)}
+        for key in [k for k in self.snapshots if k[0] in codes and len(self.snapshots[k][1]["members"]) <= SMALL_BOARD]:
+            del self.snapshots[key]
+
+    def ranks(self, store, caller, query):
+        """Everything `flurry-sync ranks` shows, in one answer: every board the caller is on, each
+        with this week's and the all-time rankings. One request in place of about fifty a board."""
+        week = query.get("week", [current_week()])[0]
+        if not WEEK.fullmatch(week):
+            raise ApiError(400, "week must be yyyy-Www")
+        boards = store.boards_of(caller["id"])
+        for board in boards:
+            if board["org"] and board["role"] == "admin":
+                board["pending"] = sum(1 for m in store.roster(board["code"]) if m["role"] == "pending")
+            # An organisation that has not let the caller in yet has no ranking for them to read.
+            board["views"] = [] if board["role"] == "pending" else snapshot_views(self.snapshot(store, board, week), board, caller)
+        return 200, {"handle": caller["handle"], "hidden": caller["hidden"], "week": week, "boards": boards}
+
+    def put_days(self, store, caller, body):
+        """Several days in one request: `{"days": {"yyyy-mm-dd": <a day's body>, ...}}`. Each is
+        checked and answered for separately, so one bad day does not hold back the others."""
+        if not isinstance(body, dict) or set(body) != {"days"} or not isinstance(body["days"], dict) or not body["days"]:
+            raise ApiError(400, "body must be {\"days\": {\"yyyy-mm-dd\": {...}}}")
+        if len(body["days"]) > MAX_DAYS_PER_REQUEST:
+            raise ApiError(400, f"at most {MAX_DAYS_PER_REQUEST} days in one request")
+        if not store.on_any_board(caller["id"]):
+            raise ApiError(409, "join a board before sending days")
+        results = {}
+        for day_text in sorted(body["days"]):
+            try:
+                results[day_text] = self.put_day(store, caller, day_text, body["days"][day_text])[1]
+            except ApiError as error:
+                if error.status != 400:
+                    raise
+                results[day_text] = {"day": day_text, "error": error.message}
+        return 200, {"results": results}
+
     def put_day(self, store, caller, day_text, body):
         day = parse_day(day_text)
         # A day ahead of the server's date is allowed for clients east of it, and no further.
@@ -1943,6 +2067,7 @@ class Service:
             raise ApiError(409, "join a board before sending days")
         reason = plausibility(modes)
         store.put_day(caller["id"], day_text, goal_met, reason, modes, voice)
+        self.forget_snapshots(store, caller["id"])
         return 200, {"day": day_text, "ranked": reason is None, "reason": reason}
 
 
@@ -2037,7 +2162,7 @@ def make_handler(service, serve_page=True):
             if int(length) >= MAX_BODY_BYTES:
                 # The body is not read, so the connection cannot be reused.
                 self.close_connection = True
-                return self.respond(413, {"error": "body must be under 8 KB"})
+                return self.respond(413, {"error": "body must be under 48 KB"})
             body = self.rfile.read(int(length)) if int(length) else b""
             page_path = PAGES.get(urlsplit(self.path).path) if serve_page and self.command == "GET" else None
             if page_path:

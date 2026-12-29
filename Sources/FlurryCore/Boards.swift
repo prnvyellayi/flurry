@@ -500,3 +500,40 @@ public struct BoardsCache: Codable, Equatable, Sendable {
         return copy
     }
 }
+
+/// What this Mac last sent to the board, day by day, as a fingerprint of each day's body. With it,
+/// an hourly sync sends only the days that changed (usually today alone, often none) instead of
+/// the whole fortnight every time. Kept in `boards-sent.json`; it holds no figures, only hashes.
+public struct BoardsSent: Codable, Equatable, Sendable {
+    /// Whose days these are: the server and install they were sent as. Another identity starts afresh.
+    public var server: String
+    public var installID: String
+    /// When every day in the window was last sent, whatever its fingerprint said.
+    public var fullSendAt: Date?
+    /// Day (`yyyy-MM-dd`) to the fingerprint of the body last accepted for it.
+    public var days: [String: String]
+
+    /// Everything goes again this often, so a server that lost a day gets it back within a day.
+    public static let fullSendEvery: TimeInterval = 24 * 3600
+
+    public init(server: String, installID: String, fullSendAt: Date? = nil, days: [String: String] = [:]) {
+        self.server = server
+        self.installID = installID
+        self.fullSendAt = fullSendAt
+        self.days = days
+    }
+
+    public static func fingerprint(_ body: Data) -> String {
+        SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The days to send now, and whether that is all of them: those whose body differs from what
+    /// was last accepted, or every day when nothing was recorded for this identity or a day has passed
+    /// since everything last went.
+    public static func due(_ bodies: [String: Data], sent: BoardsSent?, server: String, installID: String, now: Date = Date()) -> (days: [String], full: Bool) {
+        let all = bodies.keys.sorted()
+        guard let sent, sent.server == server, sent.installID == installID, let last = sent.fullSendAt,
+              now >= last, now.timeIntervalSince(last) < fullSendEvery else { return (all, true) }
+        return (all.filter { sent.days[$0] != fingerprint(bodies[$0] ?? Data()) }, false)
+    }
+}

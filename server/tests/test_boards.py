@@ -701,6 +701,87 @@ class Voice(BoardsTestCase):
         self.assertEqual(status, 400)
 
 
+class OneRequest(BoardsTestCase):
+    """What a Mac asks every hour, in two requests instead of over a hundred."""
+
+    def test_ranks_gives_every_board_and_every_ranking_the_single_requests_give(self):
+        ada, bob, cyd = self.member("ada"), self.member("bob"), self.member("cyd")
+        code = self.ok(ada.call("POST", "/v1/orgs", {"name": "Flam"}), 201)["code"]
+        self.ok(bob.call("POST", f"/v1/boards/{code}/join"))
+        self.ok(ada.call("POST", f"/v1/orgs/{code}/members", {"action": "allow", "handles": ["bob"]}))
+        self.ok(cyd.call("POST", f"/v1/boards/{code}/join"))
+        self.ok(self.put(ada, "2026-12-07", prose=mode(median=80, minutes=130), coding=mode(median=40, minutes=30)))
+        self.ok(self.put(bob, "2026-12-08", prose=mode(median=70, minutes=90)))
+        self.ok(self.put(cyd, "2026-11-02", prose=mode(median=95, minutes=20)))
+        self.ok(ada.call("PUT", "/v1/days/2026-12-09", {"modes": {"prose": mode()}, "goal_met": False,
+                                                        "voice": {"dictations": 3, "seconds": 90}}))
+        for person in (ada, bob):
+            answer = self.ok(person.call("GET", f"/v1/ranks?week={WEEK}"))
+            self.assertEqual({b["code"] for b in answer["boards"]}, {"global", code})
+            for board in answer["boards"]:
+                # Two periods, by eight kinds of typing and three measures, and the voice ranking of each.
+                self.assertEqual(len(board["views"]), 2 * (8 * 3 + 1))
+                for view in board["views"]:
+                    single = self.ok(person.call("GET", f"/v1/boards/{board['code']}?week={view['week']}&mode={view['mode']}&metric={view['metric']}"))
+                    for key in ("board", "week", "mode", "metric", "rows", "you", "notice"):
+                        self.assertEqual(view[key], single[key], (board["code"], view["week"], view["mode"], view["metric"], key))
+        mine = {b["code"]: b for b in self.ok(ada.call("GET", f"/v1/ranks?week={WEEK}"))["boards"]}
+        self.assertEqual((mine[code]["role"], mine[code]["pending"]), ("admin", 1))
+        # Those not ranked yet come with the global week's speed ranking, and nowhere else.
+        with_waiting = [(v["week"], v["mode"], v["metric"]) for v in mine["global"]["views"] if "waiting" in v]
+        self.assertEqual(with_waiting, [(WEEK, "all", "speed")])
+        self.assertEqual([w["handle"] for w in mine["global"]["views"][0]["waiting"]], ["cyd"])
+        # Someone still waiting to be let in gets the board with nothing to read.
+        theirs = {b["code"]: b for b in self.ok(cyd.call("GET", f"/v1/ranks?week={WEEK}"))["boards"]}
+        self.assertEqual((theirs[code]["role"], theirs[code]["views"]), ("pending", []))
+        self.assertEqual(ada.call("GET", "/v1/ranks?week=2026-12")[0], 400)
+        self.assertEqual(self.service.handle("GET", "/v1/ranks", {}, b"")[0], 401)
+
+    def test_rankings_are_kept_for_two_minutes_and_dropped_when_your_own_day_changes(self):
+        ada, bob = self.member("ada"), self.member("bob")
+        self.ok(self.put(ada, "2026-12-07", prose=mode(median=80, minutes=130)))
+
+        def speeds(person):
+            board = self.ok(person.call("GET", f"/v1/ranks?week={WEEK}"))["boards"][0]
+            return [(r["handle"], r["value"]) for r in board["views"][0]["rows"]]
+
+        self.assertEqual(speeds(ada), [("ada", 80.0)])
+        # Bob's own day reaches the ranking at once: sending it drops what was kept for his boards.
+        self.ok(self.put(bob, "2026-12-08", prose=mode(median=90, minutes=60)))
+        self.assertEqual(speeds(bob), [("bob", 90.0), ("ada", 80.0)])
+        # A change made behind the service's back is seen once the two minutes are up.
+        store = self.service.open()
+        try:
+            store.begin()
+            store.set_hidden(bob.install_id, True)
+            store.commit()
+        finally:
+            store.close()
+        self.assertEqual(speeds(ada), [("bob", 90.0), ("ada", 80.0)])
+        self.now += 121
+        self.assertEqual(speeds(ada), [("ada", 80.0)])
+
+    def test_several_days_go_in_one_request_and_each_is_answered_for(self):
+        ada = self.member("ada")
+        good = {"modes": {"prose": mode()}, "goal_met": True}
+        answer = self.ok(ada.call("POST", "/v1/days", {"days": {
+            "2026-12-07": good, "2026-12-08": {"modes": {"prose": mode()}, "goal_met": False, "voice": {"dictations": 2, "seconds": 30}},
+            "2026-12-09": {"modes": {"nonsense": mode()}, "goal_met": False}, "2026-13-40": good,
+        }}))
+        results = answer["results"]
+        self.assertEqual(results["2026-12-07"], {"day": "2026-12-07", "ranked": True, "reason": None})
+        self.assertTrue(results["2026-12-08"]["ranked"])
+        self.assertIn("unknown mode", results["2026-12-09"]["error"])
+        self.assertIn("error", results["2026-13-40"])
+        self.assertEqual(self.rows("days"), 2)
+        self.assertEqual(self.view(ada, metric="consistency")["rows"][0]["value"], 2)
+        for bad in [{}, {"days": {}}, {"days": []}, {"days": {"2026-12-07": good}, "more": 1},
+                    {"days": {f"2026-11-{d:02d}": good for d in range(1, 31)} | {f"2026-12-{d:02d}": good for d in range(1, 3)}}]:
+            self.assertEqual(ada.call("POST", "/v1/days", bad)[0], 400)
+        stranger = self.register("stranger")
+        self.assertEqual(stranger.call("POST", "/v1/days", {"days": {"2026-12-07": good}})[0], 409)
+
+
 class Leaving(BoardsTestCase):
     def test_leaving_the_last_board_deletes_days_at_once(self):
         ada = self.register("ada")
@@ -1379,10 +1460,11 @@ class OverHTTP(unittest.TestCase):
         headers["X-Flurry-Signature"] = "0" * 64
         self.assertEqual(self.request("GET", path, headers=headers)[0], 401)
 
-    def test_body_of_8_kb_or_more_is_refused(self):
-        status, body = self.request("POST", "/v1/installs", b" " * 8192)
+    def test_body_of_48_kb_or_more_is_refused(self):
+        # Room for a fortnight of days in one request, and no more.
+        status, body = self.request("POST", "/v1/installs", b" " * (48 * 1024))
         self.assertEqual(status, 413)
-        status, _ = self.request("POST", "/v1/installs", b'{"handle":"ada"}' + b" " * 8000)
+        status, _ = self.request("POST", "/v1/installs", b'{"handle":"ada"}' + b" " * 40000)
         self.assertEqual(status, 201)
 
     def test_unknown_paths_and_unsigned_requests(self):

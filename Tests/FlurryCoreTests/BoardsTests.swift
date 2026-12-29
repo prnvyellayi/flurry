@@ -201,6 +201,34 @@ final class BoardsTests: XCTestCase {
         XCTAssertEqual(cache.boards[0].views[0].rows[0].dictations, 22)
     }
 
+    func testOnlyDaysThatChangedAreDueAndEverythingGoesAgainOnceADay() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let bodies = ["2026-12-27": Data("a".utf8), "2026-12-28": Data("b".utf8), "2026-12-29": Data("c".utf8)]
+        // Nothing recorded: every day, and it counts as a full send.
+        var due = BoardsSent.due(bodies, sent: nil, server: "https://s", installID: "i", now: now)
+        XCTAssertEqual(due.days, ["2026-12-27", "2026-12-28", "2026-12-29"])
+        XCTAssertTrue(due.full)
+        var sent = BoardsSent(server: "https://s", installID: "i", fullSendAt: now.addingTimeInterval(-3600),
+                              days: bodies.mapValues(BoardsSent.fingerprint))
+        // An hour on with nothing changed: nothing to send.
+        due = BoardsSent.due(bodies, sent: sent, server: "https://s", installID: "i", now: now)
+        XCTAssertEqual(due.days, [])
+        XCTAssertFalse(due.full)
+        // Today's body changed, and a new day began: those two alone.
+        var changed = bodies
+        changed["2026-12-29"] = Data("c2".utf8)
+        changed["2026-12-30"] = Data("d".utf8)
+        XCTAssertEqual(BoardsSent.due(changed, sent: sent, server: "https://s", installID: "i", now: now).days, ["2026-12-29", "2026-12-30"])
+        // A day since everything went, another server, another install, or a clock set back: everything again.
+        XCTAssertTrue(BoardsSent.due(bodies, sent: sent, server: "https://s", installID: "i", now: now.addingTimeInterval(23 * 3600 + 1)).full)
+        XCTAssertTrue(BoardsSent.due(bodies, sent: sent, server: "https://other", installID: "i", now: now).full)
+        XCTAssertTrue(BoardsSent.due(bodies, sent: sent, server: "https://s", installID: "j", now: now).full)
+        XCTAssertTrue(BoardsSent.due(bodies, sent: sent, server: "https://s", installID: "i", now: now.addingTimeInterval(-7200)).full)
+        sent.fullSendAt = nil
+        XCTAssertTrue(BoardsSent.due(bodies, sent: sent, server: "https://s", installID: "i", now: now).full)
+        XCTAssertEqual(BoardsSent.fingerprint(Data("a".utf8)).count, 64)
+    }
+
     // MARK: - Signing
 
     func testSignatureMatchesTheServersForAKnownRequest() {

@@ -247,6 +247,9 @@ func register(_ handle: String) throws {
 }
 
 func create(_ name: String) throws {
+    // Leaving a last board deletes this person's days on the server, and joining one after that
+    // needs them all again: forget what was sent, so the next push sends every day.
+    files.removeSent()
     let answer = try registeredClient().send("POST", "/v1/boards", body: try jsonBody(["name": name]))
     guard let code = answer["code"] as? String, Boards.isValidCode(code) else {
         throw SyncError(message: "The server's answer had no board code.")
@@ -256,6 +259,9 @@ func create(_ name: String) throws {
 }
 
 func join(_ text: String) throws {
+    // Leaving a last board deletes this person's days on the server, and joining one after that
+    // needs them all again: forget what was sent, so the next push sends every day.
+    files.removeSent()
     let code = try boardCode(text)
     let answer = try registeredClient().send("POST", "/v1/boards/\(code)/join")
     let name = (answer["name"] as? String).map { BoardsCache.printable($0, limit: 40) } ?? code
@@ -267,6 +273,9 @@ func join(_ text: String) throws {
 }
 
 func leave(_ text: String) throws {
+    // Leaving a last board deletes this person's days on the server, and joining one after that
+    // needs them all again: forget what was sent, so the next push sends every day.
+    files.removeSent()
     let code = try boardCode(text)
     let answer = try registeredClient().send("DELETE", "/v1/boards/\(code)/membership")
     print("Left \(code).")
@@ -291,26 +300,73 @@ func push() throws -> Int32 {
         print("Nothing to send: no typing in the last \(Boards.pushDays) days.")
         return 0
     }
+    // Only the days that changed since they were last accepted go, in one request; everything goes
+    // again once a day. An hourly sync is usually today alone, and often nothing at all.
+    var bodies: [String: Data] = [:]
+    for day in days { bodies[day.day] = try day.body() }
+    let identity = (server: client.credentials.server, install: client.credentials.installID ?? "")
+    var sent = files.loadSent()
+    let due = BoardsSent.due(bodies, sent: sent, server: identity.server, installID: identity.install)
+    guard !due.days.isEmpty else {
+        print("Nothing new to send: the board has every day as it stands.")
+        return 0
+    }
+    if sent == nil || sent?.server != identity.server || sent?.installID != identity.install {
+        sent = BoardsSent(server: identity.server, installID: identity.install)
+    }
+    let wanted = days.filter { due.days.contains($0.day) }
     var refused = 0
-    for day in days {
-        do {
-            let answer = try client.send("PUT", day.path, body: try day.body())
-            if answer["ranked"] as? Bool == false {
-                let reason = (answer["reason"] as? String).map { BoardsCache.printable($0, limit: 200) } ?? "no reason given"
-                print("\(day.day) sent, but not ranked: \(reason)")
-            } else {
-                print("\(day.day) sent")
-            }
-        } catch let error as SyncError where error.status == 400 {
-            // One day the server will not take does not hold back the others.
-            refused += 1
-            warn("\(day.day) REFUSED. \(error.message)")
-        } catch let error as SyncError where error.status == 409 {
-            throw SyncError(message: "Nothing sent: you are not on a board. Run `flurry board join global` or `flurry board create <name>`.")
+    func accepted(_ day: BoardDay, ranked: Bool, reason: String?) {
+        if ranked {
+            print("\(day.day) sent")
+        } else {
+            print("\(day.day) sent, but not ranked: \(BoardsCache.printable(reason ?? "no reason given", limit: 200))")
         }
+        sent?.days[day.day] = bodies[day.day].map(BoardsSent.fingerprint)
+    }
+    do {
+        var object: [String: Any] = [:]
+        for day in wanted { object[day.day] = day.object }
+        let answer = try client.send("POST", "/v1/days", body: try jsonBody(["days": object]))
+        let results = answer["results"] as? [String: [String: Any]] ?? [:]
+        for day in wanted {
+            guard let result = results[day.day] else {
+                refused += 1
+                warn("\(day.day) NOT sent: the server did not answer for it.")
+                continue
+            }
+            if let problem = result["error"] as? String {
+                refused += 1
+                warn("\(day.day) REFUSED. \(BoardsCache.printable(problem, limit: 200))")
+            } else {
+                accepted(day, ranked: result["ranked"] as? Bool != false, reason: result["reason"] as? String)
+            }
+        }
+    } catch let error as SyncError where error.status == 404 || error.status == 405 {
+        // A server from before days went together: one request a day, as it always was.
+        for day in wanted {
+            do {
+                let answer = try client.send("PUT", day.path, body: try day.body())
+                accepted(day, ranked: answer["ranked"] as? Bool != false, reason: answer["reason"] as? String)
+            } catch let error as SyncError where error.status == 400 {
+                // One day the server will not take does not hold back the others.
+                refused += 1
+                warn("\(day.day) REFUSED. \(error.message)")
+            } catch let error as SyncError where error.status == 409 {
+                throw SyncError(message: "Nothing sent: you are not on a board. Run `flurry board join global` or `flurry board create <name>`.")
+            }
+        }
+    } catch let error as SyncError where error.status == 409 {
+        throw SyncError(message: "Nothing sent: you are not on a board. Run `flurry board join global` or `flurry board create <name>`.")
+    }
+    if due.full, refused == 0 { sent?.fullSendAt = Date() }
+    // Days that have left the window are forgotten.
+    if var record = sent {
+        record.days = record.days.filter { bodies[$0.key] != nil }
+        do { try files.save(record) } catch { warn("What was sent could not be recorded (\(error)); the next sync sends every day again.") }
     }
     if refused > 0 {
-        warn("\(refused) of \(days.count) days were refused.")
+        warn("\(refused) of \(wanted.count) days were refused.")
         return 1
     }
     return 0
@@ -371,6 +427,9 @@ func orgs() throws {
 }
 
 func createOrg(_ name: String) throws {
+    // Leaving a last board deletes this person's days on the server, and joining one after that
+    // needs them all again: forget what was sent, so the next push sends every day.
+    files.removeSent()
     let answer = try registeredClient().send("POST", "/v1/orgs", body: try jsonBody(["name": name]))
     guard let code = answer["code"] as? String, Boards.isValidCode(code) else {
         throw SyncError(message: "The server's answer had no organisation code.")
@@ -422,10 +481,40 @@ func orgChange(_ action: String, _ handles: [String]) throws {
     if skipped > 0, changed.isEmpty { exit(1) }
 }
 
+/// Every board this person is on with its rankings, in one request. Nil from a server that has
+/// no such request, when each ranking is asked for by itself, as it used to be.
+func ranksTogether(_ client: Client, week: String) throws -> (boards: [BoardsCache.Board], hidden: Bool)? {
+    let answer: [String: Any]
+    do {
+        answer = try client.send("GET", "/v1/ranks?week=\(week)")
+    } catch let error as SyncError where error.status == 404 {
+        return nil
+    }
+    let decoder = JSONDecoder()
+    var boards: [BoardsCache.Board] = []
+    for entry in answer["boards"] as? [[String: Any]] ?? [] {
+        guard let code = entry["code"] as? String, Boards.isValidCode(code) else { continue }
+        let views = try (entry["views"] as? [[String: Any]] ?? []).map { view -> BoardsCache.View in
+            guard let decoded = try? decoder.decode(BoardsCache.View.self, from: JSONSerialization.data(withJSONObject: view)) else {
+                throw SyncError(message: "The server's answer for board \(code) was not a ranking.")
+            }
+            return decoded
+        }
+        boards.append(BoardsCache.Board(code: code, name: entry["name"] as? String ?? code, views: views, org: entry["org"] as? Bool,
+                                        role: entry["role"] as? String, waiting: entry["pending"] as? Int))
+    }
+    return (boards, answer["hidden"] as? Bool ?? false)
+}
+
 func ranks() throws {
     let client = try registeredClient()
-    let me = try client.send("GET", "/v1/me")
     let week = Boards.week(of: Date())
+    if let together = try ranksTogether(client, week: week) {
+        try showRanks(BoardsCache(fetchedAt: Date(), handle: client.credentials.handle ?? "", hidden: together.hidden,
+                                  week: week, boards: together.boards).sanitized(), week: week)
+        return
+    }
+    let me = try client.send("GET", "/v1/me")
     let decoder = JSONDecoder()
     var boards: [BoardsCache.Board] = []
     for entry in me["boards"] as? [[String: Any]] ?? [] {
@@ -465,10 +554,14 @@ func ranks() throws {
         }
         boards.append(BoardsCache.Board(code: code, name: entry["name"] as? String ?? code, views: views, org: entry["org"] as? Bool, role: entry["role"] as? String, waiting: entry["pending"] as? Int))
     }
-    let cache = BoardsCache(
+    try showRanks(BoardsCache(
         fetchedAt: Date(), handle: client.credentials.handle ?? "", hidden: me["hidden"] as? Bool ?? false,
         week: week, boards: boards
-    ).sanitized()
+    ).sanitized(), week: week)
+}
+
+/// Saves the rankings for the app and prints them.
+func showRanks(_ cache: BoardsCache, week: String) throws {
     try files.save(cache)
 
     guard !cache.boards.isEmpty else {
