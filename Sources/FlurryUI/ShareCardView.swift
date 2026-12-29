@@ -118,7 +118,7 @@ struct ShareCardButton: View {
             .disabled(!card.hasData)
             .help("An image of the week's totals for sharing. No keys, letter pairs, app names or hours.")
             if let failure {
-                Label(failure, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.red)
+                Label(failure, systemImage: "exclamationmark.triangle.fill").font(Brand.caption).foregroundStyle(.red)
             }
         }
     }

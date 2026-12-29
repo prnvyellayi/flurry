@@ -12,7 +12,7 @@ struct KeyboardComparisonCard: View {
             Card(title: "By keyboard and layout") {
                 Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
                     GridRow { Text("Keyboard"); Text("Layout"); Text("Active"); Text("Speed"); Text("Accuracy") }
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(Brand.caption).foregroundStyle(.secondary)
                     ForEach(rows, id: \.id) { row in
                         GridRow {
                             Text(row.keyboard)
@@ -24,7 +24,7 @@ struct KeyboardComparisonCard: View {
                     }
                 }
                 Text("Speed is correct words per active minute, over everything typed, code included, in all modes. With two keyboards attached, keys are told apart by keyboard type, so two keyboards of the same type count as one.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(Brand.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -46,7 +46,7 @@ struct CoachCard: View {
                     Label(line, systemImage: "keyboard").fixedSize(horizontal: false, vertical: true)
                 }
                 Text("A long run is \(KeyRunCounter.minimumLength) or more presses in a row, each under a second after the one before, in coding and terminal apps.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(Brand.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -59,7 +59,7 @@ struct CallNoteLine: View {
     var body: some View {
         if let note = CallNote.line(totals) {
             Label("\(note): the microphone was in use. It still counts under its mode.", systemImage: "phone")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(Brand.callout).foregroundStyle(.secondary)
         }
     }
 }
@@ -82,7 +82,7 @@ struct FatigueToggle: View {
         if model.settings.fatigueNudges {
             let status = model.agent?.breakReminderStatus
             Text("One notification per working session, when the last two of at least four ten-minute windows are 15% slower than the first two and have 1.5 points more backspaces. Notifications: \(status ?? "unknown; the agent has not reported yet").")
-                .font(.caption).foregroundStyle(status == "on" ? Color.secondary : Color.orange)
+                .font(Brand.caption).foregroundStyle(status == "on" ? Color.secondary : Color.orange)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -106,7 +106,7 @@ struct WeeklyReportToggle: View {
         if model.settings.weeklyReportNotification {
             let status = model.agent?.breakReminderStatus
             Text("Once a week, the first time Flurry is running on or after Monday 09:00. Clicking it opens this dashboard. Notifications: \(status ?? "unknown; the agent has not reported yet").")
-                .font(.caption).foregroundStyle(status == "on" ? Color.secondary : Color.orange)
+                .font(Brand.caption).foregroundStyle(status == "on" ? Color.secondary : Color.orange)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

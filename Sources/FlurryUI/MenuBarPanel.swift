@@ -85,7 +85,7 @@ public struct MenuBarPanelView: View {
 
             if let prompt = Self.setupPrompt(s.status) {
                 // Nothing can be measured yet, so say what to do instead of showing empty numbers.
-                Text(prompt).font(.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                Text(prompt).font(Brand.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
                 Button(action: actions.setUp) {
                     Text("Set up Flurry").frame(maxWidth: .infinity)
                 }
@@ -113,7 +113,7 @@ public struct MenuBarPanelView: View {
             if s.today.isEmpty {
                 if Self.setupPrompt(s.status) == nil {
                 Text(Self.emptyMessage(s.status))
-                    .font(.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(Brand.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
@@ -137,40 +137,41 @@ public struct MenuBarPanelView: View {
 
             if s.blindSeconds > 0 {
                 Label("\(Format.duration(s.blindSeconds)) today could not be measured: a password field or secure input hid your keys.", systemImage: "eye.slash")
-                    .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
             if s.permissionDroppedByUpdate, s.status == .needsPermission {
                 Label("The last update dropped this permission. Turn Flurry on again; later updates keep it.", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(Brand.emberText).fixedSize(horizontal: false, vertical: true)
+                    .font(Brand.caption).foregroundStyle(Brand.emberText).fixedSize(horizontal: false, vertical: true)
             }
             if let updated = s.updatedNote {
-                Label(updated, systemImage: "checkmark.circle").font(.caption).foregroundStyle(Brand.muted)
+                Label(updated, systemImage: "checkmark.circle").font(Brand.caption).foregroundStyle(Brand.muted)
             }
             if let available = s.updateAvailable {
-                Label(available, systemImage: "arrow.down.circle").font(.caption).foregroundStyle(Brand.muted)
+                Label(available, systemImage: "arrow.down.circle").font(Brand.caption).foregroundStyle(Brand.muted)
             }
             if let version = s.updateButton {
                 HStack(spacing: 8) {
                     Label(s.updating ? "Updating to \(version). Flurry restarts in a moment." : "Flurry \(version) is available",
                           systemImage: "arrow.down.circle")
-                        .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     if !s.updating {
                         Button("Update now") { actions.installUpdate() }
-                            .buttonStyle(.plain).font(.caption.weight(.semibold)).foregroundStyle(Brand.emberText)
+                            .buttonStyle(.plain).font(Brand.caption.weight(.semibold)).foregroundStyle(Brand.emberText)
                             .help("Backs up your stats, installs the update and restarts Flurry")
                     }
                 }
             }
             ForEach(s.notes, id: \.self) { note in
                 Label(note, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(Brand.emberText).fixedSize(horizontal: false, vertical: true)
+                    .font(Brand.caption).foregroundStyle(Brand.emberText).fixedSize(horizontal: false, vertical: true)
             }
 
             controls(s.status)
         }
         .padding(18)
         .frame(width: Self.width)
+        .font(Brand.body)
         .foregroundStyle(Brand.text)
         .background(Brand.panel)
     }
@@ -196,7 +197,7 @@ public struct MenuBarPanelView: View {
                     tab = id
                 } label: {
                     Label(title, systemImage: symbol)
-                        .font(.callout.weight(tab == id ? .semibold : .regular))
+                        .font(Brand.callout.weight(tab == id ? .semibold : .regular))
                         .frame(maxWidth: .infinity).padding(.vertical, 6)
                         .foregroundStyle(tab == id ? Brand.onInverse : Brand.muted)
                         .background(tab == id ? Brand.inverse : Color.clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -215,7 +216,7 @@ public struct MenuBarPanelView: View {
         let v = s.voiceInsights
         if v.isEmpty {
             Text("No dictations yet today. When Wispr Flow, Willow or a similar app types for you, it shows here. Flurry never hears the audio and keeps none of the words.")
-                .font(.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                .font(Brand.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
         } else {
             HStack(alignment: .bottom, spacing: 12) {
                 HStack(alignment: .lastTextBaseline, spacing: 8) {
@@ -226,7 +227,7 @@ public struct MenuBarPanelView: View {
                         Text(v.totals.dictations == 1 ? "dictation" : "dictations")
                         Text("today").foregroundStyle(Brand.muted)
                     }
-                    .font(.callout).foregroundStyle(Brand.muted)
+                    .font(Brand.callout).foregroundStyle(Brand.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help("How many times a dictation app typed for you today.")
@@ -257,7 +258,7 @@ public struct MenuBarPanelView: View {
                 VoiceHourChart(byHour: s.voiceByHour, small: true).frame(height: 74)
             }
             if let rank = s.voiceRank {
-                Label(rank, systemImage: "trophy").font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                Label(rank, systemImage: "trophy").font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -265,7 +266,7 @@ public struct MenuBarPanelView: View {
     private func voiceChip(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value).font(Brand.figures(15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(.caption).foregroundStyle(Brand.muted)
+            Text(label).font(Brand.caption).foregroundStyle(Brand.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10).padding(.vertical, 8)
@@ -303,7 +304,7 @@ public struct MenuBarPanelView: View {
                     Text(caption).foregroundStyle(isLive ? Brand.text : Brand.muted)
                 }
             }
-            .font(.callout).foregroundStyle(Brand.muted)
+            .font(Brand.callout).foregroundStyle(Brand.muted)
         }
         .help(codeOnly
             ? "Return presses per minute of typing in code."
@@ -314,7 +315,7 @@ public struct MenuBarPanelView: View {
     private func sideStat(_ value: String, label: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Text(value).font(Brand.figures(13, weight: .semibold))
-            Text(label).font(.caption).foregroundStyle(Brand.muted)
+            Text(label).font(Brand.caption).foregroundStyle(Brand.muted)
         }
         .fixedSize()
     }
@@ -328,7 +329,7 @@ public struct MenuBarPanelView: View {
                 Text(goal.line).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
             }
-            .font(.callout)
+            .font(Brand.callout)
             GoalBar(fraction: goal.fraction, met: goal.isMet).frame(height: 5)
         }
         .padding(12)
@@ -339,7 +340,7 @@ public struct MenuBarPanelView: View {
     }
 
     private func sectionLabel(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(Brand.muted)
+        Text("// " + text.lowercased()).font(Brand.label).foregroundStyle(Brand.muted)
     }
 
     // MARK: - Pieces
@@ -349,7 +350,7 @@ public struct MenuBarPanelView: View {
         return HStack(spacing: 0) {
             HStack(spacing: 7) {
                 Circle().fill(color).frame(width: 8, height: 8)
-                Text(text).font(.callout.weight(.semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(text).font(Brand.callout.weight(.semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
@@ -403,7 +404,7 @@ public struct MenuBarPanelView: View {
         return Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
             ForEach(rows.prefix(4), id: \.mode.id) { row in
                 GridRow {
-                    Text(row.mode.name).font(.callout)
+                    Text(row.mode.name).font(Brand.callout)
                     GeometryReader { geometry in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Brand.track)

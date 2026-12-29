@@ -85,11 +85,11 @@ struct VoiceView: View {
                     set: { value in model.update { $0.countDictatedWords = value } }
                 ))
                 Text("Off, Flurry knows how long you spoke and reckons the words at \(Int(VoiceInsights.spokenWordsPerMinute)) a minute, so time saved, words and the speed-up are estimates and voice speed is not shown. On, it reads what the dictation app pasted, in memory, for one thing: how many words it holds. That text is never stored or sent. macOS may ask once whether Flurry may read what other apps paste.")
-                    .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
             boardCard
             Text("Your typing speed is the last 30 days', whichever period is shown. A fix is a delete key pressed within 30 seconds of a dictation, reckoned as one key to delete and one to retype.")
-                .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                .font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -107,17 +107,17 @@ struct VoiceView: View {
                                 Text(String(row.rank)).monospacedDigit().foregroundStyle(.secondary).frame(width: 30, alignment: .trailing)
                                 Text(row.handle).fontWeight(row.handle == cache.handle ? .semibold : .regular).lineLimit(1)
                                 if row.handle == cache.handle {
-                                    Text("You").font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
+                                    Text("You").font(Brand.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
                                         .background(Brand.emberWash, in: Capsule())
                                 }
                                 Spacer()
-                                Text("\(row.dictations ?? 0) dictation\(row.dictations == 1 ? "" : "s")").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                Text("\(row.dictations ?? 0) dictation\(row.dictations == 1 ? "" : "s")").font(Brand.caption).monospacedDigit().foregroundStyle(.secondary)
                                 Text(row.timeSaved).monospacedDigit().frame(width: 140, alignment: .trailing)
                             }
                             .padding(.vertical, 4)
                         }
                         if !view.you.ranked {
-                            Text("You are not on it yet this week: \(view.you.reason ?? "no dictations sent").").font(.caption).foregroundStyle(.secondary)
+                            Text("You are not on it yet this week: \(view.you.reason ?? "no dictations sent").").font(Brand.caption).foregroundStyle(.secondary)
                         }
                     }
                 }

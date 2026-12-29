@@ -186,14 +186,15 @@ public final class DashboardModel: ObservableObject {
 enum ModeStyle {
     static func color(_ id: String) -> Color {
         switch id {
-        case "prose": return Color(nsColor: NSColor(hex: 0x3B82F6))
-        case "coding": return Color(nsColor: NSColor(hex: 0xB44BD8))
-        case "terminal": return Color(nsColor: NSColor(hex: 0x3FA75B))
-        case "prompting": return Color(nsColor: NSColor(hex: 0x6D5BE8))
-        case "chat": return Color(nsColor: NSColor(hex: 0xE8863A))
-        case "browser": return Color(nsColor: NSColor(hex: 0x1FA6B8))
-        case "other": return .gray
-        default: return .pink
+        // One family, as the website draws its bars: ember and its shades, then the warm greys.
+        case "coding": return Brand.ember
+        case "prose": return Brand.text
+        case "prompting": return Color(nsColor: NSColor(hex: 0xFFA98A))
+        case "chat": return Color(nsColor: NSColor(hex: 0xB93A15))
+        case "terminal": return Color(nsColor: NSColor(hex: 0x8F8A81))
+        case "browser": return Color(nsColor: NSColor(hex: 0x6E6A63))
+        case "other": return Color(nsColor: NSColor(hex: 0x57534D))
+        default: return Color(nsColor: NSColor(hex: 0x7A3A22))
         }
     }
 }

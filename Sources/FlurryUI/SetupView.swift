@@ -703,7 +703,7 @@ private struct StepHeader: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(Brand.display(28)).kerning(-0.8).foregroundStyle(Brand.text)
             if let text {
-                Text(text).font(.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                Text(text).font(Brand.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.bottom, 12)
@@ -716,7 +716,7 @@ private struct Problem: View {
     init(_ text: String) { self.text = text }
     var body: some View {
         Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.callout)
+            .font(Brand.callout)
             .foregroundStyle(.red)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
@@ -729,7 +729,7 @@ private struct Working: View {
     var body: some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.small)
-            Text(text).font(.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(Brand.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -741,7 +741,7 @@ private struct StatusLine: View {
         HStack(spacing: 8) {
             Image(systemName: good ? "checkmark.circle.fill" : "circle.dashed")
                 .foregroundStyle(good ? Brand.good : Brand.muted)
-            Text(text).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(Brand.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -755,11 +755,11 @@ private struct WelcomeStep: View {
                 FlurryMark(size: 46)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Welcome to Flurry").font(Brand.display(28)).kerning(-0.8)
-                    Text("A typing meter for your menu bar").font(.callout).foregroundStyle(Brand.muted)
+                    Text("A typing meter for your menu bar").font(Brand.callout).foregroundStyle(Brand.muted)
                 }
             }
             .padding(.bottom, 14)
-            Text("Before it measures anything, the rules:").font(.callout.weight(.semibold)).padding(.bottom, 6)
+            Text("Before it measures anything, the rules:").font(Brand.callout.weight(.semibold)).padding(.bottom, 6)
             PrivacyRulesList()
                 .font(.system(size: 12))
             .padding(14)
@@ -783,7 +783,7 @@ private struct SignInStep: View {
                 StatusLine(good: true, text: "You are signed in as \(handle).")
             } else if state.needsHandle {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("You are signed in. Pick the handle name the board shows you under:").font(.callout)
+                    Text("You are signed in. Pick the handle name the board shows you under:").font(Brand.callout)
                     HStack {
                         TextField("handle name", text: Binding(get: { model.state.newHandle }, set: { model.state.newHandle = $0 }))
                             .textFieldStyle(.roundedBorder)
@@ -794,7 +794,7 @@ private struct SignInStep: View {
                             .disabled(state.signInBusy != nil || !Boards.isValidHandle(state.newHandle))
                             .opacity(state.signInBusy != nil || !Boards.isValidHandle(state.newHandle) ? 0.4 : 1)
                     }
-                    Text("Public: 3 to 24 letters, digits, _ or -.").font(.caption).foregroundStyle(Brand.muted)
+                    Text("Public: 3 to 24 letters, digits, _ or -.").font(Brand.caption).foregroundStyle(Brand.muted)
                 }
             } else {
                 HStack(spacing: 10) {
@@ -807,7 +807,7 @@ private struct SignInStep: View {
             if let busy = state.signInBusy { Working(busy) }
             if let code = state.signInCode {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("The page in your browser should show this code").font(.caption).foregroundStyle(Brand.muted)
+                    Text("The page in your browser should show this code").font(Brand.caption).foregroundStyle(Brand.muted)
                     Text(code).font(.system(size: 30, weight: .semibold, design: .monospaced)).kerning(3).textSelection(.enabled)
                 }
                 .padding(14)
@@ -817,7 +817,7 @@ private struct SignInStep: View {
             if let failure = state.signInFailure { Problem(failure) }
             if state.handle == nil, !state.needsHandle {
                 Text("The app works without the board. You can sign in later from the dashboard.")
-                    .font(.caption).foregroundStyle(Brand.muted)
+                    .font(Brand.caption).foregroundStyle(Brand.muted)
             }
         }
     }
@@ -848,7 +848,7 @@ private struct OrganisationStep: View {
             }
             if let busy = state.organisationBusy { Working(busy) }
             if let notice = state.organisationNotice, notice != shownMembership {
-                Text(notice).font(.callout).foregroundStyle(Brand.muted)
+                Text(notice).font(Brand.callout).foregroundStyle(Brand.muted)
             }
             if let failure = state.organisationFailure { Problem(failure) }
         }
@@ -862,7 +862,7 @@ private struct OrganisationStep: View {
 
     @ViewBuilder private func chooser(_ listing: OrgListing) -> some View {
         if listing.orgs.isEmpty {
-            Text("No organisation exists yet. Start yours below.").font(.callout)
+            Text("No organisation exists yet. Start yours below.").font(Brand.callout)
         } else {
             VStack(spacing: 0) {
                 ForEach(Array(listing.choices.enumerated()), id: \.element.code) { index, org in
@@ -873,7 +873,7 @@ private struct OrganisationStep: View {
                             Spacer()
                             Text("\(org.members) \(org.members == 1 ? "person" : "people")").foregroundStyle(Brand.muted)
                         }
-                        .font(.callout)
+                        .font(Brand.callout)
                         .padding(.horizontal, 12).padding(.vertical, 7)
                         .contentShape(Rectangle())
                     }
@@ -884,7 +884,7 @@ private struct OrganisationStep: View {
             .cardSurface(radius: 10)
             if listing.hasMore {
                 Text("More exist. In Terminal, flurry board org list shows them all with their codes.")
-                    .font(.caption).foregroundStyle(Brand.muted)
+                    .font(Brand.caption).foregroundStyle(Brand.muted)
             }
         }
         HStack {
@@ -895,7 +895,7 @@ private struct OrganisationStep: View {
                 .buttonStyle(QuietButtonStyle())
                 .disabled(state.organisationBusy != nil || OrgListing.cleanName(state.newOrganisation).count < 2)
         }
-        Text("Public: 2 to 32 letters, digits or spaces.").font(.caption).foregroundStyle(Brand.muted)
+        Text("Public: 2 to 32 letters, digits or spaces.").font(Brand.caption).foregroundStyle(Brand.muted)
     }
 }
 
@@ -929,16 +929,16 @@ private struct PermissionStep: View {
                 if state.relaunching { Working("Restarting Flurry…") }
                 if let problem = state.relaunchProblem { Problem(problem) }
                 Text("macOS does not tell a running app that the switch changed, so Flurry has to restart once. If macOS offers \u{201C}Quit & Reopen\u{201D}, that does the same.")
-                    .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
     private func numbered(_ number: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("\(number)").font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Brand.emberText)
+            Text("\(number)").font(Brand.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Brand.emberText)
                 .frame(width: 14, alignment: .trailing)
-            Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(Brand.callout).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -964,10 +964,10 @@ private struct NotificationsStep: View {
                 StatusLine(good: true, text: "Allowed.")
             case .refused(let why):
                 Problem("Notifications are NOT allowed: \(BoardsCache.printable(why, limit: 200))")
-                Text("You can change this later in System Settings, Notifications, Flurry.").font(.callout).foregroundStyle(Brand.muted)
+                Text("You can change this later in System Settings, Notifications, Flurry.").font(Brand.callout).foregroundStyle(Brand.muted)
             case .unanswered:
                 Problem("macOS did not answer in a minute, so notifications are NOT on.")
-                Text("Turn them on in System Settings, Notifications, Flurry.").font(.callout).foregroundStyle(Brand.muted)
+                Text("Turn them on in System Settings, Notifications, Flurry.").font(Brand.callout).foregroundStyle(Brand.muted)
             }
         }
     }
@@ -999,7 +999,7 @@ private struct ExtrasStep: View {
             ForEach(state.extrasProblems, id: \.self) { Problem($0) }
             if state.extrasApplied, !state.extrasProblems.isEmpty {
                 Text("Setup goes on. You can fix these later in System Settings, or from the dashboard.")
-                    .font(.callout).foregroundStyle(Brand.muted)
+                    .font(Brand.callout).foregroundStyle(Brand.muted)
             }
         }
     }
@@ -1007,8 +1007,8 @@ private struct ExtrasStep: View {
     private func switchRow(_ title: String, _ note: String, _ isOn: Binding<Bool>) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                Text(note).font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(Brand.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                Text(note).font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Toggle(title, isOn: isOn).toggleStyle(.switch).labelsHidden()
@@ -1064,11 +1064,11 @@ private struct FirstMinuteStep: View {
                     Spacer()
                     Text("\(Format.wpm(warm.wpm)) wpm · \(Format.percent(warm.accuracy, digits: 0)) accurate").monospacedDigit()
                 }
-                .font(.callout)
+                .font(Brand.callout)
                 .foregroundStyle(Brand.muted)
             }
             Text("The box compares what you type with the line, in memory. Nothing you type here is saved; Flurry keeps only counts and timings.")
-                .font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                .font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
         }
         .onAppear { focused = true }
     }
@@ -1092,8 +1092,8 @@ private struct DoneStep: View {
             case .failed(let what, let why, let fix):
                 StepHeader("You are set, with one problem")
                 Problem(what)
-                Text("Why: \(why)").font(.callout).foregroundStyle(Brand.muted).textSelection(.enabled)
-                Text(fix).font(.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                Text("Why: \(why)").font(Brand.callout).foregroundStyle(Brand.muted).textSelection(.enabled)
+                Text(fix).font(Brand.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             case .skipped:
                 StepHeader(state.doneNotes.isEmpty ? "You are set" : "Setup is not finished",
                            "You skipped the first minute. Your rank shows once you have \(Boards.minimumActiveText) of typing.")
@@ -1113,9 +1113,9 @@ private struct DoneStep: View {
     }
 
     @ViewBuilder private func standingView(_ standing: SetupStanding) -> some View {
-        Text(standing.headline).font(.title3.weight(.semibold)).foregroundStyle(standing.rank == nil ? Brand.text : Brand.emberText)
+        Text(standing.headline).font(Brand.title3.weight(.semibold)).foregroundStyle(standing.rank == nil ? Brand.text : Brand.emberText)
             .fixedSize(horizontal: false, vertical: true)
-        Text(standing.detail).font(.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+        Text(standing.detail).font(Brand.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
         if !standing.top.isEmpty {
             VStack(spacing: 0) {
                 ForEach(Array(standing.top.enumerated()), id: \.offset) { index, row in
@@ -1123,11 +1123,11 @@ private struct DoneStep: View {
                     HStack {
                         Text("#\(row.rank)").monospacedDigit().foregroundStyle(Brand.muted).frame(width: 36, alignment: .leading)
                         Text(row.handle).fontWeight(row.handle == standing.handle ? .semibold : .regular)
-                        if row.handle == standing.handle { Text("you").font(.caption).foregroundStyle(Brand.emberText) }
+                        if row.handle == standing.handle { Text("you").font(Brand.caption).foregroundStyle(Brand.emberText) }
                         Spacer()
                         Text("\(Format.wpm(row.value)) wpm").monospacedDigit().foregroundStyle(Brand.muted)
                     }
-                    .font(.callout)
+                    .font(Brand.callout)
                     .padding(.horizontal, 12).padding(.vertical, 6)
                 }
             }

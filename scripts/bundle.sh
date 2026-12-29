@@ -22,8 +22,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-VERSION="${FLURRY_VERSION:-0.2.27}"
-BUILD="${FLURRY_BUILD:-38}"
+VERSION="${FLURRY_VERSION:-0.2.28}"
+BUILD="${FLURRY_BUILD:-39}"
 APP="${FLURRY_APP_DIR:-build}/Flurry.app"
 BUNDLE_ID="${FLURRY_BUNDLE_ID:-app.flurry.Flurry}"
 WIDGET_SNAPSHOT="${FLURRY_WIDGET_SNAPSHOT:-Library/Application Support/Flurry/widget.json}"
@@ -82,7 +82,10 @@ mkdir -p "$APP/Contents/Resources"
 # The icon (made by `flurry-dev iconset` and iconutil; see Resources/README.md) and the display
 # typeface, which the app registers for itself at launch.
 cp Resources/Flurry.icns "$APP/Contents/Resources/Flurry.icns"
-cp Resources/Fonts/BricolageGrotesque-ExtraBold.ttf Resources/Fonts/OFL.txt "$APP/Contents/Resources/"
+# The website's three faces, and the licence each ships under.
+cp Resources/Fonts/BricolageGrotesque-ExtraBold.ttf Resources/Fonts/HankenGrotesk.ttf Resources/Fonts/HankenGrotesk-Italic.ttf \
+   Resources/Fonts/FragmentMono-Regular.ttf Resources/Fonts/OFL.txt Resources/Fonts/OFL-HankenGrotesk.txt \
+   Resources/Fonts/OFL-FragmentMono.txt "$APP/Contents/Resources/"
 if [ -z "${FLURRY_SKIP_EXTENSION:-}" ] && command -v npm >/dev/null 2>&1; then
     (cd editor-extension && { [ -d node_modules ] || npm install --no-audit --no-fund >/dev/null 2>&1; } && npm run package >/dev/null 2>&1)
 fi

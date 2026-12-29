@@ -70,6 +70,7 @@ public struct DashboardView: View {
                 }
             }
             .background(Brand.ground)
+            .font(Brand.body)
         }
         .foregroundStyle(Brand.text)
         .frame(minWidth: 980, minHeight: 600)
@@ -137,9 +138,9 @@ struct CaptureStatusBadge: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 7) {
                 Circle().fill(status.color).frame(width: 8, height: 8)
-                Text(status.text).font(.callout.weight(.semibold))
+                Text(status.text).font(Brand.callout.weight(.semibold))
             }
-            Text("Counts and timings only. No text is kept.").font(.caption).foregroundStyle(Brand.muted)
+            Text("Counts and timings only. No text is kept.").font(Brand.caption).foregroundStyle(Brand.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(11)
@@ -187,15 +188,16 @@ struct StatTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.caption).foregroundStyle(Brand.muted)
+            // The label is the website's small mono line; the figure its light, tight numeral.
+            Text("// " + label.lowercased()).font(Brand.label).foregroundStyle(Brand.muted)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(value)
-                    .font(Brand.display(prominent ? 36 : 26)).kerning(prominent ? -1 : -0.6)
+                    .font(Brand.display(prominent ? 44 : 30)).kerning(prominent ? -1.6 : -1)
                     .lineLimit(1).minimumScaleFactor(0.7)
-                Text(unit).font(.callout).foregroundStyle(Brand.muted).lineLimit(1)
+                Text(unit).font(Brand.callout).foregroundStyle(Brand.muted).lineLimit(1)
             }
             if !note.isEmpty {
-                Text(note).font(.caption2).foregroundStyle(Brand.muted).lineLimit(2)
+                Text(note).font(Brand.caption2).foregroundStyle(Brand.muted).lineLimit(2)
             }
         }
         .padding(15)
@@ -211,7 +213,7 @@ struct Card<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.headline)
+            Text(title).font(Brand.sans(17, weight: .medium)).kerning(-0.2)
             content
         }
         .padding(18)
@@ -222,7 +224,7 @@ struct Card<Content: View>: View {
 
 extension View {
     /// What every card stands on: the surface colour, a hairline edge, a soft corner.
-    func cardSurface(radius: CGFloat = 16) -> some View {
+    func cardSurface(radius: CGFloat = 14) -> some View {
         background(Brand.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Brand.line))
     }
@@ -231,14 +233,14 @@ extension View {
 extension Text {
     /// The name of a section, at the top of its page.
     func pageTitle() -> some View {
-        font(Brand.display(30)).kerning(-0.9).foregroundStyle(Brand.text)
+        font(Brand.display(44)).kerning(-1.8).foregroundStyle(Brand.text)
     }
 }
 
 struct EmptyNote: View {
     let text: String
     var body: some View {
-        Text(text).font(.callout).foregroundStyle(Brand.muted).padding(.vertical, 8)
+        Text(text).font(Brand.callout).foregroundStyle(Brand.muted).padding(.vertical, 8)
     }
 }
 
@@ -275,7 +277,7 @@ struct OverviewView: View {
             ImproveButton(count: model.improvements.count) { open(.improve) }
 
             if let blindNote, t.isEmpty {
-                Label(blindNote, systemImage: "eye.slash").font(.callout).foregroundStyle(Brand.muted)
+                Label(blindNote, systemImage: "eye.slash").font(Brand.callout).foregroundStyle(Brand.muted)
             }
             if t.isEmpty {
                 GoalCard(model: model)
@@ -330,7 +332,7 @@ struct OverviewView: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 if let blindNote {
-                    Label(blindNote, systemImage: "eye.slash").font(.callout).foregroundStyle(Brand.muted)
+                    Label(blindNote, systemImage: "eye.slash").font(Brand.callout).foregroundStyle(Brand.muted)
                 }
                 CallNoteLine(totals: t)
 
@@ -419,21 +421,21 @@ struct GoalCard: View {
                 HStack(spacing: 16) {
                     GoalRing(status: status).frame(width: 96, height: 96)
                     VStack(alignment: .leading, spacing: 7) {
-                        Text("Daily goal").font(.caption).foregroundStyle(Brand.muted)
+                        Text("Daily goal").font(Brand.caption).foregroundStyle(Brand.muted)
                         Text(status.isMet ? "Met today" : "\(max(status.goal.target - status.progress, 0)) to go")
-                            .font(.title3.weight(.semibold))
+                            .font(Brand.title3.weight(.semibold))
                             .foregroundStyle(status.isMet ? Brand.good : Brand.text)
                         Text(status.streak > 0 ? status.streakText : "No streak yet")
-                            .font(.caption.weight(.semibold))
+                            .font(Brand.caption.weight(.semibold))
                             .foregroundStyle(status.streak > 0 ? Brand.emberText : Brand.muted)
                             .padding(.horizontal, 9).padding(.vertical, 4)
                             .background(status.streak > 0 ? Brand.emberWash : Brand.chip, in: Capsule())
                     }
                 }
             } else {
-                Text("Daily goal").font(.headline)
+                Text("Daily goal").font(Brand.headline)
                 Text("No daily goal. Set one to track progress and a streak.")
-                    .font(.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(Brand.callout).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             Button(model.settings.dailyGoal == nil ? "Set a goal" : "Change goal") { editing = true }
@@ -448,7 +450,7 @@ struct GoalCard: View {
     /// The controls that set or clear the goal, shown from the card's button.
     private var editor: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Daily goal").font(.headline)
+            Text("Daily goal").font(Brand.headline)
             VStack(alignment: .leading, spacing: 12) {
                 Picker("Goal", selection: kindBinding) {
                     Text("Off").tag(Self.offTag)
@@ -466,7 +468,7 @@ struct GoalCard: View {
             }
             if model.settings.dailyGoal != nil {
                 Text("The streak counts days in a row on which the goal as it is now was met. While today's goal is not met yet, it runs through yesterday. Words are correct words in sentences; code does not count.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(Brand.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -485,7 +487,7 @@ struct GoalRing: View {
             VStack(spacing: 0) {
                 Text("\(status.progress)").font(Brand.display(28)).kerning(-0.8).lineLimit(1).minimumScaleFactor(0.5)
                 Text("of \(status.goal.target) \(status.goal.kind == .activeMinutes ? "min" : "words")")
-                    .font(.caption2).foregroundStyle(Brand.muted).lineLimit(1).minimumScaleFactor(0.7)
+                    .font(Brand.caption2).foregroundStyle(Brand.muted).lineLimit(1).minimumScaleFactor(0.7)
             }
             .padding(.horizontal, 16)
         }
@@ -507,12 +509,12 @@ struct SpeedHero: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 20) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(label).font(.callout).foregroundStyle(Brand.muted)
+                Text(label).font(Brand.callout).foregroundStyle(Brand.muted)
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     Text(value).font(Brand.display(88)).kerning(-3.5).lineLimit(1).minimumScaleFactor(0.6)
-                    Text(unit).font(.title3).foregroundStyle(Brand.muted)
+                    Text(unit).font(Brand.title3).foregroundStyle(Brand.muted)
                 }
-                Text(note).font(.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+                Text(note).font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: 200, alignment: .leading)
             if days.count > 1 {
@@ -564,7 +566,7 @@ struct LastWeekCard: View {
     var body: some View {
         Card(title: "Last week") {
             Text("\(report.week.from) to \(report.week.to), Monday to Sunday, against the week before")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(Brand.caption).foregroundStyle(.secondary)
             if report.hasData {
                 Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
                     ForEach(ReportText.lines(report), id: \.label) { line in
@@ -603,7 +605,7 @@ struct ModeSplit: View {
             GridRow {
                 Text("Mode"); Text("Active"); Text(""); Text("Speed"); Text("Accuracy"); Text("Extra")
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(Brand.caption).foregroundStyle(.secondary)
             ForEach(rows, id: \.mode.id) { row in
                 GridRow {
                     HStack(spacing: 6) {
@@ -620,7 +622,7 @@ struct ModeSplit: View {
                     .frame(minWidth: 120, maxHeight: 10)
                     Text(Format.speed(row.totals, rule: row.mode.wordRule)).monospacedDigit()
                     Text(Format.percent(row.totals.accuracy)).monospacedDigit()
-                    Text(extra(row)).font(.caption).foregroundStyle(.secondary)
+                    Text(extra(row)).font(Brand.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -712,12 +714,12 @@ struct KeyboardView: View {
                         }
                     }
                     HStack(spacing: 6) {
-                        Text("0%").font(.caption2).foregroundStyle(.secondary)
+                        Text("0%").font(Brand.caption2).foregroundStyle(.secondary)
                         LinearGradient(colors: [KeyCap.heat(0), KeyCap.heat(1)], startPoint: .leading, endPoint: .trailing)
                             .frame(width: 120, height: 8).clipShape(Capsule())
-                        Text(Format.percent(maxRate)).font(.caption2).foregroundStyle(.secondary)
+                        Text(Format.percent(maxRate)).font(Brand.caption2).foregroundStyle(.secondary)
                         Text("of presses came after correcting a slip: you meant this key and first hit another. Keys with under \(Self.minimumPresses) presses are not coloured.")
-                            .font(.caption2).foregroundStyle(.secondary)
+                            .font(Brand.caption2).foregroundStyle(.secondary)
                     }
                 }
 
@@ -736,10 +738,10 @@ struct KeyboardView: View {
                     } else {
                         Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
                             GridRow { Text("Key"); Text("Presses"); Text("Error rate"); Text("Time lost") }
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(Brand.caption).foregroundStyle(.secondary)
                             ForEach(Array(worst.sorted { $0.stat.costSeconds > $1.stat.costSeconds }.prefix(8).enumerated()), id: \.offset) { _, key in
                                 GridRow {
-                                    Text(key.label).font(.body.monospaced())
+                                    Text(key.label).font(Brand.body.monospaced())
                                     Text("\(key.stat.presses)").monospacedDigit()
                                     Text(Format.percent(key.stat.errorRate)).monospacedDigit()
                                     Text(Format.duration(key.stat.costSeconds)).monospacedDigit()
@@ -825,18 +827,18 @@ struct BigramsView: View {
         VStack(alignment: .leading, spacing: 16) {
             SectionHeader(title: "Letter pairs", model: model, showsModeFilter: false)
             Text("Pairs of letters you meant to type one after the other, ranked by the time slips on them cost: the backspacing and retyping. A slip is charged to the pair you meant, not the one you hit. Pairs are counted across all modes.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(Brand.callout).foregroundStyle(.secondary)
             if rows.isEmpty {
                 EmptyNote(text: "No letter pair has at least \(Self.minimumCount) uses and one error in this period.")
             } else {
                 Card(title: "Costliest pairs") {
                     Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 7) {
                         GridRow { Text("Pair"); Text("Typed"); Text("Errors"); Text("Error rate"); Text("Time lost"); Text("Avg gap") }
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(Brand.caption).foregroundStyle(.secondary)
                         ForEach(Array(rows.prefix(15).enumerated()), id: \.element.bigram) { index, row in
                             GridRow {
                                 Text(row.bigram)
-                                    .font(.body.monospaced().weight(index < 5 ? .bold : .regular))
+                                    .font(Brand.body.monospaced().weight(index < 5 ? .bold : .regular))
                                 Text("\(row.stat.count)").monospacedDigit()
                                 Text("\(row.stat.errors)").monospacedDigit()
                                 Text(Format.percent(row.stat.errorRate)).monospacedDigit()

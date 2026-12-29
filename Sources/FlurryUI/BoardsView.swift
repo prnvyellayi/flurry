@@ -131,7 +131,7 @@ public struct BoardsView: View {
                 Text("Boards").pageTitle()
                 Spacer()
                 if let cache = model.cache {
-                    Text("Updated \(Self.time.string(from: cache.fetchedAt))").font(.caption).foregroundStyle(.secondary)
+                    Text("Updated \(Self.time.string(from: cache.fetchedAt))").font(Brand.caption).foregroundStyle(.secondary)
                 }
                 if model.handle != nil || model.cache != nil {
                     Button("Refresh") { model.run([["ranks"]], doing: "Fetching rankings…") }
@@ -139,17 +139,17 @@ public struct BoardsView: View {
                 }
             }
             Label(Boards.notice, systemImage: "party.popper")
-                .font(.callout.weight(.medium))
+                .font(Brand.callout.weight(.medium))
 
             if let busy = model.busy {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(busy).font(.callout).foregroundStyle(.secondary)
+                    Text(busy).font(Brand.callout).foregroundStyle(.secondary)
                 }
             }
             if let failure = model.failure {
                 Label(failure, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout)
+                    .font(Brand.callout)
                     .foregroundStyle(.red)
                     .textSelection(.enabled)
             }
@@ -180,10 +180,10 @@ public struct BoardsView: View {
                     .foregroundStyle(.secondary)
                 SignInControls(model: model).padding(.top, 4)
                 Text("Signing in puts you on the global board under a handle name you pick, sends your last \(Boards.pushDays) days of totals and keeps them up to date hourly. Flurry learns your account's number at GitHub or Google and shows that account's profile picture beside your handle name (`flurry board picture off` removes it). No email, no name. `flurry board preview` in Terminal prints exactly what is sent, and sends nothing.")
-                    .font(.caption)
+                    .font(Brand.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Or in Terminal:").font(.caption).foregroundStyle(.secondary).padding(.top, 2)
+                Text("Or in Terminal:").font(Brand.caption).foregroundStyle(.secondary).padding(.top, 2)
                 CommandLine_(text: "flurry board signin")
             }
         }
@@ -253,7 +253,7 @@ public struct BoardsView: View {
 
             Card(title: "\(board.name.isEmpty ? board.code : board.name) · \(allTime ? "all time" : "week \(cache.week)")") {
                 if let view = board.view(week: allTime ? "all" : cache.week, mode: metric == Boards.voiceMetric ? "all" : mode, metric: metric) {
-                    Text(metricNote).font(.caption).foregroundStyle(.secondary)
+                    Text(metricNote).font(Brand.caption).foregroundStyle(.secondary)
                     if view.rows.isEmpty {
                         EmptyNote(text: metric == Boards.voiceMetric
                             ? "Nobody has dictated in this \(allTime ? "period" : "week") yet. When a dictation app types for you, it counts."
@@ -272,7 +272,7 @@ public struct BoardsView: View {
                         Text(view.you.hidden && view.you.rank != nil
                             ? "Your rank is hidden from others. You would be number \(view.you.rank ?? 0)."
                             : "Not ranked: \(view.you.reason ?? "no reason given").")
-                            .font(.caption)
+                            .font(Brand.caption)
                             .foregroundStyle(.secondary)
                     }
                 } else {
@@ -300,11 +300,11 @@ public struct BoardsView: View {
             Text(cache.hidden
                 ? "Your rank is hidden on every board. You are still a member and still see your own figure."
                 : "Hiding keeps you on your boards and takes you out of every ranked list.")
-                .font(.caption)
+                .font(Brand.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text("To join with a code: flurry board join <code>. To create one: flurry board create <name>. To delete everything you sent: flurry board delete-me.")
-                .font(.caption)
+                .font(Brand.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -338,7 +338,7 @@ struct SignInControls: View {
                         .buttonStyle(InverseButtonStyle())
                         .disabled(model.busy != nil || !Boards.isValidHandle(handle))
                 }
-                Text("Public: 3 to 24 letters, digits, _ or -.").font(.caption).foregroundStyle(.secondary)
+                Text("Public: 3 to 24 letters, digits, _ or -.").font(Brand.caption).foregroundStyle(.secondary)
             }
         } else {
             HStack(spacing: 10) {
@@ -366,9 +366,9 @@ struct SignInBanner: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Join the global board").font(.headline)
+                    Text("Join the global board").font(Brand.headline)
                     Text("Only daily totals are sent, under a handle name you pick: never what you type, and no email or name.")
-                        .font(.callout)
+                        .font(Brand.callout)
                         .foregroundStyle(Brand.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -383,12 +383,12 @@ struct SignInBanner: View {
             if let busy = model.busy {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(busy).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Text(busy).font(Brand.callout).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let failure = model.failure {
                 Label(failure, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout)
+                    .font(Brand.callout)
                     .foregroundStyle(.red)
                     .textSelection(.enabled)
             }
@@ -416,12 +416,12 @@ private struct RankRow: View {
             Text(rank).monospacedDigit().foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
             Text(handle).fontWeight(isYou ? .semibold : .regular).lineLimit(1)
             if isYou {
-                Text("You").font(.caption2.weight(.semibold))
+                Text("You").font(Brand.caption2.weight(.semibold))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Brand.emberWash, in: Capsule())
             }
             Spacer()
-            Text(detail ?? "\(Int(minutes.rounded())) min").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            Text(detail ?? "\(Int(minutes.rounded())) min").font(Brand.caption).monospacedDigit().foregroundStyle(.secondary)
             Text(value).monospacedDigit().frame(width: 130, alignment: .trailing)
         }
         .padding(.vertical, 5)
@@ -448,11 +448,11 @@ private struct SharedCard: View {
     var body: some View {
         Card(title: "What is shared, and nothing else") {
             ForEach(Boards.shared, id: \.self) { line in
-                Label(line, systemImage: "arrow.up.right.circle").font(.callout).fixedSize(horizontal: false, vertical: true)
+                Label(line, systemImage: "arrow.up.right.circle").font(Brand.callout).fixedSize(horizontal: false, vertical: true)
             }
-            Text(Boards.neverShared).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(Boards.neverShared).font(Brand.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Text("Sent only while you are on a board, for the last \(Boards.pushDays) days. `flurry board preview` prints the exact data.")
-                .font(.caption)
+                .font(Brand.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

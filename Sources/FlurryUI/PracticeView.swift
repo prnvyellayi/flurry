@@ -141,7 +141,7 @@ struct PracticeView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Practice").pageTitle()
             Text("Short drills built from the five letter pairs that cost you the most time in the last 7 days. You type them here, in Flurry's own window, which is never captured, so practice and real work are never mixed.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(Brand.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let error = session.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
             }
@@ -175,8 +175,8 @@ struct PracticeView: View {
                         fieldFocused = true
                     } label: {
                         VStack(spacing: 2) {
-                            Text(pair.bigram).font(.body.monospaced().weight(.semibold))
-                            Text("\(Format.duration(pair.stat.costSeconds)) lost").font(.caption2).foregroundStyle(.secondary)
+                            Text(pair.bigram).font(Brand.body.monospaced().weight(.semibold))
+                            Text("\(Format.duration(pair.stat.costSeconds)) lost").font(Brand.caption2).foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 6).padding(.horizontal, 12)
                         .background(index == session.index ? Brand.ember.opacity(0.28) : Color.gray.opacity(0.12),
@@ -212,13 +212,13 @@ struct PracticeView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 if let last = session.lastResult {
                     Text("Last line (\(last.pair)): \(Format.wpm(last.stat.wpm)) wpm, \(last.stat.errors) wrong of \(last.stat.chars) characters, \(Format.duration(last.stat.seconds)).")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(Brand.callout).foregroundStyle(.secondary)
                 }
                 Text((drill.usesPatterns
                         ? (session.usesWordList ? "The word list has too few words with this pair, so made-up patterns fill the line. " : "The system word list (\(DrillBuilder.defaultWordListPath)) is missing, so the line is made-up patterns around the pair. ")
                         : "")
                      + "The line is done when you have typed as many characters as it holds; the next pair follows. Only counts and seconds are saved, never what you typed.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(Brand.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -260,10 +260,10 @@ struct TransferTable: View {
         } else {
             Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 7) {
                 GridRow { Text("Pair"); Text("First practised"); Text("Lines"); Text("\(PracticeTransfer.daysBefore) days before"); Text("Days since"); Text("Reading") }
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Brand.caption).foregroundStyle(.secondary)
                 ForEach(rows, id: \.pair) { row in
                     GridRow {
-                        Text(row.pair).font(.body.monospaced().weight(.semibold))
+                        Text(row.pair).font(Brand.body.monospaced().weight(.semibold))
                         Text(row.firstPracticeDay).monospacedDigit()
                         Text("\(row.practice.drills)").monospacedDigit()
                         Text(rate(row.before)).monospacedDigit()
@@ -273,9 +273,9 @@ struct TransferTable: View {
                 }
             }
             Text("Error rates are slips per use of the pair in real work, not in drills. The day of the first practice is in neither column.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(Brand.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         Text(PracticeTransfer.caveat)
-            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .font(Brand.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

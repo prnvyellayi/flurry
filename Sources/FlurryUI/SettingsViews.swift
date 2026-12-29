@@ -62,7 +62,7 @@ struct AppsView: View {
                     set: { value in model.update { $0.launchAtLogin = value } }
                 ))
                 if let status = model.agent?.loginItemStatus {
-                    Text("Login item: \(status)").font(.caption).foregroundStyle(.secondary)
+                    Text("Login item: \(status)").font(Brand.caption).foregroundStyle(.secondary)
                 }
                 Divider()
                 HStack(spacing: 12) {
@@ -86,7 +86,7 @@ struct AppsView: View {
                 if model.settings.breakAfterMinutes != nil {
                     let status = model.agent?.breakReminderStatus
                     Text("A notification, counted from keyboard use with no gap over 5 minutes, not from the clock. Notifications: \(status ?? "unknown; the agent has not reported yet").")
-                        .font(.caption).foregroundStyle(status == "on" ? Color.secondary : Color.orange)
+                        .font(Brand.caption).foregroundStyle(status == "on" ? Color.secondary : Color.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 FatigueToggle(model: model)
@@ -96,20 +96,20 @@ struct AppsView: View {
                     set: { value in model.update { $0.boardNotification = value } }
                 ))
                 Text("A notification once a day from 09:00, for anyone signed in to the board. macOS asks once whether Flurry may notify you.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(Brand.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle("Nudge me after an hour without typing", isOn: Binding(
                     get: { model.settings.awayNudge },
                     set: { value in model.update { $0.awayNudge = value } }
                 ))
                 Text("A notification between 09:00 and 21:00, once for each quiet hour, for anyone signed in to the board.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(Brand.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Divider()
                 Toggle("Update automatically", isOn: Binding(
                     get: { model.settings.autoUpdate },
                     set: { value in model.update { $0.autoUpdate = value } }
                 ))
                 Text("Checks flurry-boards.vercel.app every few hours. Your stats are backed up first.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Brand.caption).foregroundStyle(.secondary)
             }
 
             Card(title: "Your rules") {
@@ -118,7 +118,7 @@ struct AppsView: View {
                 } else {
                     ForEach(userRules, id: \.bundleID) { rule in
                         HStack {
-                            Text(rule.bundleID).font(.callout.monospaced())
+                            Text(rule.bundleID).font(Brand.callout.monospaced())
                             Spacer()
                             Text(rule.target).foregroundStyle(rule.target == "Excluded" ? .red : .primary)
                             Button("Remove") { model.update { $0.rules.reset(bundleID: rule.bundleID) } }
@@ -161,16 +161,16 @@ struct AppsView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Circle().fill(ModeStyle.color(mode.id)).frame(width: 8, height: 8)
                         Text(mode.name).frame(width: 70, alignment: .leading)
-                        Text(patterns.joined(separator: ", ")).font(.caption.monospaced()).foregroundStyle(.secondary)
+                        Text(patterns.joined(separator: ", ")).font(Brand.caption.monospaced()).foregroundStyle(.secondary)
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Circle().fill(.red).frame(width: 8, height: 8)
                     Text("Excluded").frame(width: 70, alignment: .leading)
-                    Text(ModeRules.defaultExcluded.joined(separator: ", ")).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Text(ModeRules.defaultExcluded.joined(separator: ", ")).font(Brand.caption.monospaced()).foregroundStyle(.secondary)
                 }
                 Text("Any other app is measured as Other. Password fields are never measured: macOS blocks key listening while one is focused.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Brand.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -192,14 +192,14 @@ struct StoreView: View {
 
             Card(title: "Your database, right now") {
                 Text("\(model.store.url.path) · \(ByteCountFormatter.string(fromByteCount: Int64(model.sizeOnDisk), countStyle: .file))")
-                    .font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                    .font(Brand.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                 ForEach(model.inventory, id: \.table) { table in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(table.title).font(.subheadline.weight(.semibold))
-                            Text(rowSummary(table)).font(.caption).foregroundStyle(.secondary)
+                            Text(table.title).font(Brand.subheadline.weight(.semibold))
+                            Text(rowSummary(table)).font(Brand.caption).foregroundStyle(.secondary)
                         }
-                        Text(table.explanation).font(.callout).foregroundStyle(.secondary)
+                        Text(table.explanation).font(Brand.callout).foregroundStyle(.secondary)
                         if let sample = model.samples[table.table], !sample.rows.isEmpty {
                             SampleTable(sample: sample)
                         }
@@ -207,7 +207,7 @@ struct StoreView: View {
                     .padding(.top, 6)
                 }
                 Text("Those tables, plus your settings, are the whole database. The rows shown are the newest ones, exactly as saved.")
-                    .font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+                    .font(Brand.caption).foregroundStyle(.secondary).padding(.top, 4)
             }
 
             Button(role: .destructive) {
