@@ -180,6 +180,7 @@
     // A name for what was pressed, from what the page already says about it. Never a handle name,
     // a board's code or anything typed: only fixed parts of the page.
     function nameOf(node) {
+      if (node.getAttribute("data-copy-from") === "cmd") return "copy-install";
       if (node.id) return node.id;
       var group = node.parentNode && node.parentNode.id;
       var value = node.getAttribute("data-v");
@@ -206,7 +207,17 @@
       var node = event.target.closest && event.target.closest("a, button");
       if (!node) return;
       var name = clean(nameOf(node));
+      if (name === "copy-install") copied = Date.now();
       if (name) send("click:" + name);
+    }, true);
+    // The install command copied by hand: selected and Command C, instead of the copy button.
+    // Only that it happened is sent, never what was copied. The button's own copy is not counted twice.
+    var copied = 0;
+    document.addEventListener("copy", function () {
+      var box = document.getElementById("cmd-box"), sel = window.getSelection && window.getSelection();
+      if (!box || !sel || sel.isCollapsed || !box.contains(sel.anchorNode) || Date.now() - copied < 1500) return;
+      copied = Date.now();
+      send("click:copy-install");
     }, true);
   }
 

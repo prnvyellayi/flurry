@@ -36,9 +36,12 @@
   }
   function render(data) {
     el("range").textContent = "// " + data.since + " to " + data.until;
-    var byDay = {}, byPage = {}, clicks = {};
+    var byDay = {}, byPage = {}, clicks = {}, copies = 0, copiesBy = {};
+    // The install command copied, by the button or by hand. "copy:copy" is how the button was named at first.
+    function isCopy(event) { return event === "click:copy-install" || event === "click:copy:copy"; }
     data.hits.forEach(function (h) {
-      var d = byDay[h.day] = byDay[h.day] || { visit: 0, view: 0, click: 0 };
+      var d = byDay[h.day] = byDay[h.day] || { visit: 0, view: 0, click: 0, copy: 0 };
+      if (isCopy(h.event)) { d.copy += h.n; copies += h.n; copiesBy[h.page] = (copiesBy[h.page] || 0) + h.n; }
       var p = byPage[h.page] = byPage[h.page] || { visit: 0, view: 0, click: 0 };
       var kind = h.event === "view" || h.event === "visit" ? h.event : "click";
       d[kind] += h.n;
@@ -52,12 +55,13 @@
     Object.keys(byDay).forEach(function (d) { total.visit += byDay[d].visit; total.view += byDay[d].view; total.click += byDay[d].click; });
     var top = Object.keys(clicks).sort(function (a, b) { return clicks[b] - clicks[a] || (a < b ? -1 : 1); }).slice(0, 60);
     show([
-      table("In all", ["", "visits", "page views", "clicks"], [["last " + days + " days", total.visit, total.view, total.click]]),
+      table("In all", ["", "visits", "page views", "clicks", "install command copied"], [["last " + days + " days", total.visit, total.view, total.click, copies]]),
+      table("Install command copied", ["from page", "times"], Object.keys(copiesBy).sort().map(function (p) { return [p, copiesBy[p]]; })),
       table("What gets pressed", ["page and thing", "clicks"], top.map(function (k) { return [k, clicks[k]]; })),
       table("By page", ["page", "visits", "page views", "clicks"],
         Object.keys(byPage).sort(function (a, b) { return byPage[b].view - byPage[a].view; }).map(function (p) { return [p, byPage[p].visit, byPage[p].view, byPage[p].click]; })),
-      table("By day", ["day", "visits", "page views", "clicks"],
-        Object.keys(byDay).sort().reverse().map(function (d) { return [d, byDay[d].visit, byDay[d].view, byDay[d].click]; }))
+      table("By day", ["day", "visits", "page views", "clicks", "install copied"],
+        Object.keys(byDay).sort().reverse().map(function (d) { return [d, byDay[d].visit, byDay[d].view, byDay[d].click, byDay[d].copy]; }))
     ]);
   }
   function load() {
