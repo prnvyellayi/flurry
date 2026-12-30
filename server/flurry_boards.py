@@ -46,6 +46,11 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 NOTICE = "Boards are for fun, not prizes."
 MODES = ("prose", "coding", "terminal", "chat", "prompting", "browser", "other")
+# Personal chat is no part of the board: people write there in any language and spelling they
+# like, and speed is counted in dictionary words. A client that still sends it is not refused;
+# the mode is left out when a day is taken in, and out of days stored before this rule.
+OFF_BOARD_MODES = frozenset({"chat"})
+RANKED_MODES = tuple(m for m in MODES if m not in OFF_BOARD_MODES)
 # The voice board's own measures: minutes spoken, how many dictations, the seconds an average one
 # lasted, the days with one, and an estimate of the minutes saved against the person's own typing.
 VOICE_METRICS = ("voice", "voice_count", "voice_avg", "voice_days", "voice_saved",
@@ -418,7 +423,7 @@ class SqliteStore:
             }
         for r in self.db.execute(f"SELECT * FROM day_modes WHERE {where}", values):
             day = days.get((r["install"], r["day"]))
-            if day is not None:
+            if day is not None and r["mode"] not in OFF_BOARD_MODES:
                 day["modes"][r["mode"]] = {key: r[key] for key in MODE_COLUMNS}
         by_install = {}
         for (install_id, _), day in days.items():
@@ -667,7 +672,8 @@ class MongoStore:
         by_install = {}
         for d in self.days.find(query):
             by_install.setdefault(d["install"], []).append(
-                {"day": d["day"], "goal_met": bool(d["goal_met"]), "unranked": bool(d["unranked"]), "modes": d["modes"],
+                {"day": d["day"], "goal_met": bool(d["goal_met"]), "unranked": bool(d["unranked"]),
+                 "modes": {name: m for name, m in d["modes"].items() if name not in OFF_BOARD_MODES},
                  "voice": d.get("voice") or {"dictations": 0, "seconds": 0}}
             )
         return by_install
@@ -943,6 +949,7 @@ def validate_day(body):
             "burst_count": count(entry, "burst_count"),
             "rhythm": number(entry, "rhythm", 0, 1000, optional=True),
         }
+    modes = {mode: m for mode, m in modes.items() if mode not in OFF_BOARD_MODES}
     return modes, body["goal_met"], voice
 
 
@@ -1285,7 +1292,7 @@ def board_snapshot(store, board, week):
     speed_days = {week: store.board_days(board["code"], min(start, first_day), last_day), "all": None}
     views = []
     for period, days in periods.items():
-        wanted = [(mode, metric) for mode in ("all",) + MODES for metric in ("speed", "accuracy", "consistency")]
+        wanted = [(mode, metric) for mode in ("all",) + RANKED_MODES for metric in ("speed", "accuracy", "consistency")]
         wanted.append(("all", "voice_saved"))
         for mode, metric in wanted:
             rows, waiting, standings = rank_members(members, days, mode, metric, speed_days[period] if metric == "voice_saved" else None)

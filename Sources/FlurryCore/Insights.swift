@@ -66,10 +66,11 @@ public enum Insights {
 }
 
 extension Sequence where Element == (mode: Mode, totals: Totals) {
-    /// Typing split into sentences (scored in words) and code (scored in lines).
+    /// Typing split into sentences (scored in words) and code (scored in lines). Personal chat
+    /// is in neither.
     public func splitByRule() -> (sentences: Totals, code: Totals) {
         var sentences = Totals.zero, code = Totals.zero
-        for entry in self {
+        for entry in self where entry.mode.countsForSpeed {
             if entry.mode.wordRule == .token { code += entry.totals } else { sentences += entry.totals }
         }
         return (sentences, code)

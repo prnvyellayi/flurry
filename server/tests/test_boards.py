@@ -384,11 +384,32 @@ class Days(BoardsTestCase):
         self.refused(self.put(ada, "2026-12-08"), 409)
         self.assertEqual(self.rows("days"), 0)
 
+    def test_personal_chat_is_no_part_of_the_board(self):
+        ada, bob = self.member("ada"), self.member("bob")
+        # A client from before the rule still sends chat: it is not refused, and not kept.
+        self.ok(self.put(ada, "2026-12-08", prose=mode(net=60, median=60, minutes=10), chat=mode(net=20, median=20, minutes=50)))
+        self.ok(self.put(bob, "2026-12-08", chat=mode(net=90, minutes=30)))
+        self.assertEqual(self.rows("day_modes"), 1)
+        view = self.ok(ada.call("GET", "/v1/boards/global?week=2026-W50"))
+        # Ada's speed is her prose alone; Bob, who only chatted, has nothing to rank.
+        self.assertEqual([(r["handle"], r["value"], r["active_minutes"]) for r in view["rows"]], [("ada", 60.0, 10.0)])
+        self.assertEqual(self.ok(ada.call("GET", "/v1/boards/global?week=2026-W50&mode=chat"))["rows"], [])
+        # A chat row stored before the rule is left out when the board is read.
+        store = self.service.open()
+        try:
+            store.begin()
+            store.put_day(bob.install_id, "2026-12-09", False, None, {"chat": mode(net=90, minutes=30)})
+            store.commit()
+        finally:
+            store.close()
+        view = self.ok(ada.call("GET", "/v1/boards/global?week=2026-W50"))
+        self.assertEqual([r["handle"] for r in view["rows"]], ["ada"])
+
     def test_put_replaces_the_day(self):
         ada = self.member("ada")
         self.ok(self.put(ada, "2026-12-08", prose=mode(), coding=mode()))
         self.assertEqual(self.rows("day_modes"), 2)
-        self.ok(self.put(ada, "2026-12-08", chat=mode()))
+        self.ok(self.put(ada, "2026-12-08", browser=mode()))
         self.assertEqual(self.rows("day_modes"), 1)
         self.assertEqual(self.rows("days"), 1)
 
@@ -738,7 +759,7 @@ class OneRequest(BoardsTestCase):
             self.assertEqual({b["code"] for b in answer["boards"]}, {"global", code})
             for board in answer["boards"]:
                 # Two periods, by eight kinds of typing and three measures, and the voice ranking of each.
-                self.assertEqual(len(board["views"]), 2 * (8 * 3 + 1))
+                self.assertEqual(len(board["views"]), 2 * (7 * 3 + 1))
                 for view in board["views"]:
                     single = self.ok(person.call("GET", f"/v1/boards/{board['code']}?week={view['week']}&mode={view['mode']}&metric={view['metric']}"))
                     for key in ("board", "week", "mode", "metric", "rows", "you", "notice"):
@@ -959,7 +980,7 @@ class Stats(BoardsTestCase):
         f = self.figures
         self.ok(self.put(ada, "2026-12-07", True, prose=f(minutes=60, words=900, bursts=40, net=60),
                          coding=f(minutes=30, words=50, bursts=5, net=40)))
-        self.ok(self.put(ada, "2026-12-09", False, chat=f(minutes=30, words=300, bursts=10, net=80)))
+        self.ok(self.put(ada, "2026-12-09", False, browser=f(minutes=30, words=300, bursts=10, net=80)))
         self.ok(self.put(bob, "2026-12-07", True, prose=f(minutes=20, words=100, bursts=4, net=90)))
         self.ok(self.put(bob, "2026-12-13", True, prose=f(minutes=10, words=100, bursts=6, net=60)))
         view = self.ok(self.stats())
@@ -968,7 +989,7 @@ class Stats(BoardsTestCase):
         # Most time first; equal times by name. Code modes carry no speed.
         self.assertEqual(view["modes"], [
             {"mode": "prose", "active_minutes": 90.0, "share": 0.6, "net_wpm": 66.7},
-            {"mode": "chat", "active_minutes": 30.0, "share": 0.2, "net_wpm": 80.0},
+            {"mode": "browser", "active_minutes": 30.0, "share": 0.2, "net_wpm": 80.0},
             {"mode": "coding", "active_minutes": 30.0, "share": 0.2},
         ])
         self.assertAlmostEqual(sum(m["share"] for m in view["modes"]), 1.0, places=3)
@@ -988,7 +1009,7 @@ class Stats(BoardsTestCase):
         self.ok(self.put(people["steady"], "2026-12-07", False, prose=f(minutes=60, rhythm=0.12)))
         for day in ("2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"):
             self.ok(self.put(people["daily"], day, True, prose=f(minutes=10)))
-        self.ok(self.put(people["multi"], "2026-12-07", False, prose=f(minutes=20), chat=f(minutes=10),
+        self.ok(self.put(people["multi"], "2026-12-07", False, prose=f(minutes=20), prompting=f(minutes=10),
                          browser=f(minutes=1), coding=f(minutes=0.9)))
         view = self.ok(self.stats())
         self.assertEqual(self.awards(view), {
@@ -1047,14 +1068,14 @@ class Stats(BoardsTestCase):
         self.assertEqual({a["handle"] for a in view["awards"]}, {"ada"})
         self.assertEqual(self.awards(view)["wordsmith"], ("ada", 10))
         # The minutes in a period are summed over days and modes before the check.
-        self.ok(self.put(tiny, "2026-12-08", False, chat=f(minutes=0.1, words=1)))
+        self.ok(self.put(tiny, "2026-12-08", False, browser=f(minutes=0.1, words=1)))
         self.assertEqual(self.awards(self.ok(self.stats()))["wordsmith"], ("tiny", 5001))
 
     def test_ties_go_to_the_handle_that_sorts_first(self):
         # Registered in the opposite order, and with a capital that sorts before lower case in ASCII.
         for name in ("Bob", "ann"):
             client = self.member(name)
-            self.ok(self.put(client, "2026-12-07", True, prose=self.figures(minutes=30), chat=self.figures(minutes=30)))
+            self.ok(self.put(client, "2026-12-07", True, prose=self.figures(minutes=30), browser=self.figures(minutes=30)))
         view = self.ok(self.stats())
         self.assertEqual({a["handle"] for a in view["awards"]}, {"ann"})
         self.assertEqual(len(view["awards"]), 7)

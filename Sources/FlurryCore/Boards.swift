@@ -96,7 +96,8 @@ public enum Boards {
     }
     /// The modes the service keeps. Typing in a custom mode is sent as `other`, so a mode's name,
     /// which a person chose, never leaves the Mac.
-    public static let modes = Mode.builtIn.map(\.id)
+    /// The modes the board ranks. Personal chat is not one, and is never sent.
+    public static let modes = Mode.builtIn.filter(\.countsForSpeed).map(\.id)
     public static let metrics = ["speed", "accuracy", "consistency"]
     /// The voice board's main ranking, apart from the three above: the minutes dictation saved
     /// against the person's own typing, as the server reckons them. It has no modes.
@@ -117,7 +118,7 @@ public enum Boards {
         "Per day and mode: one rhythm figure (how even your key timing was), used only to spot macros",
     ]
     public static let neverShared =
-        "Never sent: what you type, per-key or letter-pair data, app names, hours of activity, the names of your custom modes."
+        "Never sent: what you type, your typing in personal chat apps, per-key or letter-pair data, app names, hours of activity, the names of your custom modes."
 
     /// The keys of one day's body and of each mode inside it. `BoardDay.body` writes exactly these.
     public static let dayKeys: Set<String> = ["modes", "goal_met"]
@@ -196,7 +197,7 @@ public enum Boards {
     // MARK: - Payload
 
     /// One day per day with typing in `totals`, oldest first, holding only what the service is
-    /// allowed to keep. `bursts` are the bursts of the same days. A custom mode counts as `other`.
+    /// allowed to keep. `bursts` are the bursts of the same days. A custom mode counts as `other`; personal chat is left out.
     public static func days(
         totals: [(day: String, modeID: String, totals: Totals)], bursts: [BurstRecord], goal: DailyGoal?, rules: ModeRules,
         voice: [String: VoiceTotals] = [:]
@@ -206,12 +207,18 @@ public enum Boards {
         var totalsByDay: [String: [String: Totals]] = [:]
         var goalInput: [String: [(mode: Mode, totals: Totals)]] = [:]
         for entry in totals {
+            // The daily goal counts all of a day's typing; the board gets none of the chat.
+            if entry.modeID == Mode.chat.id {
+                let mode = rules.mode(id: entry.modeID) ?? .chat
+                goalInput[entry.day, default: []].append((mode: mode, totals: entry.totals))
+                continue
+            }
             totalsByDay[entry.day, default: [:]][sharedMode(entry.modeID), default: .zero] += entry.totals
             let mode = rules.mode(id: entry.modeID) ?? Mode(id: entry.modeID, name: entry.modeID, wordRule: .dictionary)
             goalInput[entry.day, default: []].append((mode: mode, totals: entry.totals))
         }
         var burstsByDay: [String: [String: [BurstRecord]]] = [:]
-        for burst in bursts {
+        for burst in bursts where burst.modeID != Mode.chat.id {
             burstsByDay[burst.day, default: [:]][sharedMode(burst.modeID), default: []].append(burst)
         }
 

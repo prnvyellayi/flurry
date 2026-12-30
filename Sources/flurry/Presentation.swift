@@ -67,8 +67,12 @@ func modeTableLines(_ allModes: [String: Totals], _ rules: ModeRules) -> [String
         return [Term.bold(modeName(id, rules)), Format.speed(t, rule: rule), Format.percent(t.accuracy), Format.duration(t.activeSeconds),
                 "\(Term.bar(share, width: 12)) \(Term.dim(Format.percent(share, digits: 0)))"]
     }
-    return [Term.section("By mode")] + Term.table(["Mode", "Speed", "Accuracy", "Active", Term.roomForBars ? "Share of active time" : "Share"], rows, align: [.left, .left, .right, .right, .left])
+    let table = [Term.section("By mode")] + Term.table(["Mode", "Speed", "Accuracy", "Active", Term.roomForBars ? "Share of active time" : "Share"], rows, align: [.left, .left, .right, .right, .left])
+    return byMode[Mode.chat.id] == nil ? table : table + [Term.hint(chatNote)]
 }
+
+/// Said under the modes whenever Chat is one of them.
+let chatNote = "Chat is kept out of your typing speed and off the board."
 
 /// Today, on a terminal.
 func printTodayStyled(_ store: Store, _ range: DayRange, _ totals: Totals, _ byMode: [String: Totals], _ rules: ModeRules,

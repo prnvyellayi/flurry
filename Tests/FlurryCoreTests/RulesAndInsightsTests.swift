@@ -7,7 +7,12 @@ final class ModeRulesTests: XCTestCase {
         XCTAssertEqual(rules.resolve(bundleID: "com.apple.dt.Xcode"), .mode(.coding))
         XCTAssertEqual(rules.resolve(bundleID: "com.jetbrains.intellij"), .mode(.coding))
         XCTAssertEqual(rules.resolve(bundleID: "com.apple.Terminal"), .mode(.terminal))
-        XCTAssertEqual(rules.resolve(bundleID: "com.tinyspeck.slackmacgap"), .mode(.chat))
+        // Chat at work counts as writing; personal chat is its own mode, out of the speed.
+        XCTAssertEqual(rules.resolve(bundleID: "com.tinyspeck.slackmacgap"), .mode(.prose))
+        XCTAssertEqual(rules.resolve(bundleID: "com.microsoft.teams2"), .mode(.prose))
+        XCTAssertEqual(rules.resolve(bundleID: "net.whatsapp.WhatsApp"), .mode(.chat))
+        XCTAssertFalse(Mode.chat.countsForSpeed)
+        XCTAssertTrue(Mode.prose.countsForSpeed)
         XCTAssertEqual(rules.resolve(bundleID: "com.apple.Safari"), .mode(.browser))
         XCTAssertEqual(rules.resolve(bundleID: "com.apple.Notes"), .mode(.prose))
         XCTAssertEqual(rules.resolve(bundleID: "com.example.unknown"), .mode(.other))
@@ -103,7 +108,7 @@ final class InsightsTests: XCTestCase {
         rules.addCustomMode(name: "Queries", wordRule: .token)
         rules.addCustomMode(name: "Journal", wordRule: .dictionary)
         XCTAssertEqual(rules.modeIDs(rule: .token), ["coding", "terminal", "queries"])
-        XCTAssertEqual(rules.modeIDs(rule: .dictionary), ["prose", "prompting", "chat", "browser", "other", "journal"])
+        XCTAssertEqual(rules.modeIDs(rule: .dictionary), ["prose", "prompting", "browser", "other", "journal"])
     }
 
     func testPeakWindowNeedsAWeekOfData() {

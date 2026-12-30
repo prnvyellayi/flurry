@@ -34,7 +34,9 @@ extension Store {
             var byDay: [String: WeeklyReport.Day] = [:]
             for entry in try days(in: range, rules: settings.rules) {
                 var day = byDay[entry.day] ?? WeeklyReport.Day(day: entry.day)
-                if entry.mode.wordRule == .token { day.code += entry.totals } else { day.sentences += entry.totals }
+                if !entry.mode.countsForSpeed {
+                    day.chat += entry.totals
+                } else if entry.mode.wordRule == .token { day.code += entry.totals } else { day.sentences += entry.totals }
                 byDay[entry.day] = day
             }
             return byDay.values.sorted { $0.day < $1.day }

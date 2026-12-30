@@ -136,7 +136,8 @@ extension WidgetSnapshot {
         var snapshot = WidgetSnapshot(generatedAt: now, day: clock.day(now))
 
         let split = todayByMode.splitByRule()
-        let all = split.sentences + split.code
+        // Time and accuracy are of the whole day, personal chat included; only speed leaves it out.
+        let all = todayByMode.reduce(Totals.zero) { $0 + $1.totals }
         snapshot.sentenceWPM = split.sentences.netWPM.map { round($0, 1) }
         snapshot.codeLinesPerMinute = split.code.linesPerMinute.map { round($0, 2) }
         snapshot.accuracy = all.accuracy.map { round($0, 4) }
@@ -153,7 +154,7 @@ extension WidgetSnapshot {
                 ModeShare(
                     id: entry.mode.id, name: entry.mode.name, rule: entry.mode.wordRule,
                     activeSeconds: round(entry.totals.activeSeconds, 1),
-                    netWPM: entry.mode.wordRule == .dictionary ? entry.totals.netWPM.map { round($0, 1) } : nil,
+                    netWPM: entry.mode.wordRule == .dictionary && entry.mode.countsForSpeed ? entry.totals.netWPM.map { round($0, 1) } : nil,
                     linesPerMinute: entry.mode.wordRule == .token ? entry.totals.linesPerMinute.map { round($0, 2) } : nil
                 )
             }

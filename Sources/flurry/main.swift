@@ -154,6 +154,7 @@ func printModes(_ allModes: [String: Totals], _ rules: ModeRules) {
         let rule = rules.mode(id: id)?.wordRule ?? .dictionary
         print("  \(pad(modeName(id, rules), 10)) \(pad(Format.speed(t, rule: rule), 15)) \(pad(Format.percent(t.accuracy), 7)) \(Format.duration(t.activeSeconds))")
     }
+    if byMode[Mode.chat.id] != nil { print("  " + chatNote) }
 }
 
 /// Typing split into sentences and code. A mode the rules no longer know counts as sentences.

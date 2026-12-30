@@ -37,8 +37,8 @@ final class WidgetSnapshotTests: XCTestCase {
         ])
         XCTAssertEqual(snapshot.day, "2026-12-10")
         XCTAssertEqual(snapshot.generatedAt, now)
-        // 3500 clean characters ÷ 5 over 15 minutes of sentences; the code's minutes do not dilute it.
-        XCTAssertEqual(snapshot.sentenceWPM!, 700.0 / 15, accuracy: 0.05)
+        // 2500 clean characters ÷ 5 over the 10 minutes of prose; neither chat nor code comes into it.
+        XCTAssertEqual(snapshot.sentenceWPM!, 500.0 / 10, accuracy: 0.05)
         // 20 lines over the 5 minutes of code.
         XCTAssertEqual(snapshot.codeLinesPerMinute, 4)
         // 400 deleted of 5000 typed, all modes.

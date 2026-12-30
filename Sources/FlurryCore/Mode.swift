@@ -31,6 +31,11 @@ public struct Mode: Hashable, Codable, Sendable, Identifiable {
     /// lands here by what was typed, not by app, so no app is assigned to it by default.
     public static let prompting = Mode(id: "prompting", name: "Prompting", wordRule: .dictionary)
 
+    /// False for personal chat. People write there in whatever language and spelling they like
+    /// (Hinglish, Telugu in English letters, slang), which a dictionary cannot judge, so chat is
+    /// measured and shown as its own mode but is no part of the typing speed or of the board.
+    public var countsForSpeed: Bool { id != Mode.chat.id }
+
     public static let builtIn: [Mode] = [.prose, .coding, .terminal, .prompting, .chat, .browser, .other]
 }
 
@@ -59,8 +64,9 @@ public struct ModeRules: Codable, Equatable, Sendable {
     public var allModes: [Mode] { Mode.builtIn + customModes }
 
     /// Ids of the modes scored by a rule: `.dictionary` for sentences, `.token` for code.
+    /// Personal chat is in neither: see `Mode.countsForSpeed`.
     public func modeIDs(rule: WordRule) -> [String] {
-        allModes.filter { $0.wordRule == rule }.map(\.id)
+        allModes.filter { $0.wordRule == rule && $0.countsForSpeed }.map(\.id)
     }
 
     public func mode(id: String) -> Mode? {
@@ -122,6 +128,8 @@ public struct ModeRules: Codable, Equatable, Sendable {
         (.prose, [
             "com.apple.iwork.pages", "com.microsoft.word", "com.apple.notes", "notion.id",
             "md.obsidian", "com.apple.mail",
+            // Chat at work is written like the rest of the day's work, and counts with it.
+            "com.tinyspeck.slackmacgap", "com.microsoft.teams", "com.microsoft.teams2",
         ]),
         (.coding, [
             "com.apple.dt.xcode", "com.microsoft.vscode", "com.microsoft.vscodeinsiders",
@@ -132,7 +140,6 @@ public struct ModeRules: Codable, Equatable, Sendable {
             "com.apple.terminal", "com.googlecode.iterm2", "dev.warp.warp-stable", "com.mitchellh.ghostty",
         ]),
         (.chat, [
-            "com.tinyspeck.slackmacgap", "com.microsoft.teams", "com.microsoft.teams2",
             "com.apple.mobilesms", "net.whatsapp.whatsapp", "desktop.whatsapp", "com.hnc.discord",
         ]),
         (.browser, [

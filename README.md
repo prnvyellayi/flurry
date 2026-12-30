@@ -130,6 +130,12 @@ Set `FLURRY_DB` to point every binary at a different file.
   and only from rankings fetched in the last 3 hours for the current week. It is on by default
   (`flurry board notify off`, or the switch under Apps & modes); the first time it is due, the agent
   asks macOS once for permission to notify.
+- **Personal chat is out of the speed.** People chat in whatever language and spelling they like
+  (Hinglish, Telugu in English letters), which the dictionary counts as misspelt. The Chat mode
+  (`Mode.countsForSpeed` is false for it) is still measured and shown as its own row with its time,
+  but is in no sentence speed, peak hours or weekly-report speed, is never sent (`Boards.days`
+  drops it), and the server leaves it out of days taken in and of days stored earlier
+  (`OFF_BOARD_MODES`). Slack and Teams count as Prose: chat at work is written like the rest of it.
 - **Organisations.** A board with a public, unique name (`POST /v1/orgs`), listed to anyone signed
   in (`GET /v1/orgs`, with member counts). `flurry setup` asks which one to join, or to start one,
   after sign-in; `flurry board org` asks again. A person can be in up to five, those they

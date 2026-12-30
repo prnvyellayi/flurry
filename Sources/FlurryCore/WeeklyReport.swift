@@ -3,18 +3,21 @@ import Foundation
 /// One week of typing set against the week before it, with a single tip.
 public struct WeeklyReport: Equatable, Sendable {
     /// One day's typing, split into sentences (scored in words) and code (scored in lines).
+    /// Personal chat is apart: it is time typing and counts in `all`, but no speed is taken from it.
     public struct Day: Equatable, Sendable {
         public var day: String
         public var sentences: Totals
         public var code: Totals
+        public var chat: Totals
 
-        public init(day: String, sentences: Totals = .zero, code: Totals = .zero) {
+        public init(day: String, sentences: Totals = .zero, code: Totals = .zero, chat: Totals = .zero) {
             self.day = day
             self.sentences = sentences
             self.code = code
+            self.chat = chat
         }
 
-        public var all: Totals { sentences + code }
+        public var all: Totals { sentences + code + chat }
     }
 
     /// A figure for the week and the same figure for the week before. Either can be unknown.
@@ -127,8 +130,8 @@ public struct WeeklyReport: Equatable, Sendable {
         let code = days.reduce(Totals.zero) { $0 + $1.code }
         let previousSentences = previousDays.reduce(Totals.zero) { $0 + $1.sentences }
         let previousCode = previousDays.reduce(Totals.zero) { $0 + $1.code }
-        let all = sentences + code
-        let previousAll = previousSentences + previousCode
+        let all = days.reduce(Totals.zero) { $0 + $1.all }
+        let previousAll = previousDays.reduce(Totals.zero) { $0 + $1.all }
 
         hasData = !all.isEmpty
         activeSeconds = Metric(value: all.activeSeconds, previous: previousAll.isEmpty ? nil : previousAll.activeSeconds)

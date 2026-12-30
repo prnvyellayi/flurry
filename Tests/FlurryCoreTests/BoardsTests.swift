@@ -107,7 +107,7 @@ final class BoardsTests: XCTestCase {
     }
 
     func testOnlyAllowedModesAreEverSent() {
-        XCTAssertEqual(Set(Boards.modes), ["prose", "coding", "terminal", "chat", "prompting", "browser", "other"])
+        XCTAssertEqual(Set(Boards.modes), ["prose", "coding", "terminal", "prompting", "browser", "other"], "personal chat is never sent")
     }
 
     func testGoalMetPerDay() {
@@ -122,6 +122,21 @@ final class BoardsTests: XCTestCase {
         )
         XCTAssertEqual(days.map(\.day), ["2026-12-07", "2026-12-08"])
         XCTAssertEqual(days.map(\.goalMet), [true, false])
+    }
+
+    func testPersonalChatIsNeverSentAndIsNotFoldedIntoAnotherMode() {
+        let days = Boards.days(
+            totals: [
+                (day: "2026-12-07", modeID: "chat", totals: totals()),
+                (day: "2026-12-08", modeID: "prose", totals: totals()),
+                (day: "2026-12-08", modeID: "chat", totals: totals(cleanWords: 900)),
+            ],
+            bursts: [burst(day: "2026-12-08", mode: "chat", seconds: 30, cleanChars: 300)], goal: nil, rules: ModeRules()
+        )
+        XCTAssertEqual(days.map(\.day), ["2026-12-08"], "a day of nothing but chat is not a day to send")
+        XCTAssertEqual(Array(days[0].modes.keys), ["prose"])
+        XCTAssertEqual(days[0].modes["prose"]?.cleanWords, 500)
+        XCTAssertEqual(days[0].modes["prose"]?.burstCount, 0)
     }
 
     func testDaysAndModesWithNoTypingAreNotSent() {
