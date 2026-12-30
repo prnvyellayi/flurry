@@ -133,7 +133,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS installs(
     id TEXT PRIMARY KEY, handle TEXT NOT NULL, handle_key TEXT NOT NULL UNIQUE,
     secret TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, account TEXT,
-    picture TEXT, picture_off INTEGER NOT NULL DEFAULT 0);
+    picture TEXT, picture_off INTEGER NOT NULL DEFAULT 0, created TEXT);
 CREATE TABLE IF NOT EXISTS sessions(
     id TEXT PRIMARY KEY, token TEXT NOT NULL, provider TEXT NOT NULL, code TEXT NOT NULL,
     status TEXT NOT NULL, account TEXT, confirm TEXT, created REAL NOT NULL, picture TEXT);
@@ -190,6 +190,9 @@ class SqliteStore:
             db.execute("ALTER TABLE installs ADD COLUMN picture_off INTEGER NOT NULL DEFAULT 0")
         if "picture" not in {row["name"] for row in db.execute("PRAGMA table_info(sessions)")}:
             db.execute("ALTER TABLE sessions ADD COLUMN picture TEXT")
+        # Nor, before sign-ups were counted, the day each person signed up.
+        if "created" not in columns:
+            db.execute("ALTER TABLE installs ADD COLUMN created TEXT")
         # Nor, before organisations, the mark that makes a board one.
         if "org_key" not in {row["name"] for row in db.execute("PRAGMA table_info(boards)")}:
             db.execute("ALTER TABLE boards ADD COLUMN org_key TEXT")
@@ -249,15 +252,23 @@ class SqliteStore:
     def handle_taken(self, handle):
         return self.one("SELECT 1 FROM installs WHERE handle_key = ?", (handle.lower(),)) is not None
 
-    def add_install(self, install_id, handle, secret, account=None):
-        """False when the handle, whatever its case, is taken, or the account already has one."""
+    def add_install(self, install_id, handle, secret, account=None, created=None):
+        """False when the handle, whatever its case, is taken, or the account already has one.
+        `created` is the day of signing up, kept to count sign-ups by day."""
         if self.handle_taken(handle) or (account is not None and self.install_of_account(account)):
             return False
         self.db.execute(
-            "INSERT INTO installs(id, handle, handle_key, secret, account) VALUES(?,?,?,?,?)",
-            (install_id, handle, handle.lower(), secret, account),
+            "INSERT INTO installs(id, handle, handle_key, secret, account, created) VALUES(?,?,?,?,?,?)",
+            (install_id, handle, handle.lower(), secret, account, created),
         )
         return True
+
+    def signups(self):
+        """One entry per person: the day they signed up, and whether that is a guess. Before the
+        day was kept, the first day they sent stands in for it; with neither, the day is None."""
+        rows = self.db.execute(
+            "SELECT i.created AS created, (SELECT MIN(day) FROM days d WHERE d.install = i.id) AS first FROM installs i")
+        return [{"day": r["created"] or r["first"], "guessed": r["created"] is None} for r in rows]
 
     def set_secret(self, install_id, secret):
         self.db.execute("UPDATE installs SET secret = ? WHERE id = ?", (secret, install_id))
@@ -513,15 +524,25 @@ class MongoStore:
     def handle_taken(self, handle):
         return self.installs.find_one({"handle_key": handle.lower()}, {"_id": 1}) is not None
 
-    def add_install(self, install_id, handle, secret, account=None):
+    def add_install(self, install_id, handle, secret, account=None, created=None):
         doc = {"_id": install_id, "handle": handle, "handle_key": handle.lower(), "secret": secret, "hidden": False}
         if account is not None:
             doc["account"] = account
+        if created is not None:
+            doc["created"] = created
         try:
             self.installs.insert_one(doc)
         except self.duplicate:
             return False
         return True
+
+    def signups(self):
+        first = {}
+        for d in self.days.find({}, {"install": 1, "day": 1}):
+            if d["install"] not in first or d["day"] < first[d["install"]]:
+                first[d["install"]] = d["day"]
+        return [{"day": i.get("created") or first.get(i["_id"]), "guessed": not i.get("created")}
+                for i in self.installs.find({}, {"created": 1})]
 
     def set_secret(self, install_id, secret):
         self.installs.update_one({"_id": install_id}, {"$set": {"secret": secret}})
@@ -1793,7 +1814,22 @@ class Service:
             raise ApiError(400, "days must be a number")
         today = datetime.datetime.fromtimestamp(self.clock(), datetime.timezone.utc).date()
         since = (today - datetime.timedelta(days=days - 1)).isoformat()
-        return 200, {"since": since, "until": today.isoformat(), "hits": store.hits(since)}
+        # Sign-ups are counted over all time, by day: how many, and how many of those days are guesses.
+        by_day, unknown = {}, 0
+        for person in store.signups():
+            if person["day"] is None:
+                unknown += 1
+                continue
+            entry = by_day.setdefault(person["day"], {"day": person["day"], "n": 0, "guessed": 0})
+            entry["n"] += 1
+            entry["guessed"] += 1 if person["guessed"] else 0
+        signups = {"total": unknown + sum(e["n"] for e in by_day.values()), "unknown": unknown,
+                   "by_day": [by_day[day] for day in sorted(by_day)]}
+        return 200, {"since": since, "until": today.isoformat(), "hits": store.hits(since), "signups": signups}
+
+    def today(self):
+        """Today's date in UTC, as the day a sign-up is counted under."""
+        return datetime.datetime.fromtimestamp(self.clock(), datetime.timezone.utc).date().isoformat()
 
     def web(self, store, method, segments, query, headers):
         caller = self.web_caller(store, headers)
@@ -1894,7 +1930,7 @@ class Service:
         if store.install_of_account(session["account"]):
             raise ApiError(409, "this account already has a handle name")
         install_id, secret = secrets.token_hex(16), secrets.token_hex(32)
-        if not store.add_install(install_id, handle, secret, account=session["account"]):
+        if not store.add_install(install_id, handle, secret, account=session["account"], created=self.today()):
             raise ApiError(409, "that handle name is taken")
         if session.get("picture"):
             store.set_picture(install_id, session["picture"])
@@ -1912,7 +1948,7 @@ class Service:
         if not HANDLE.fullmatch(handle):
             raise ApiError(400, "a handle name is 3 to 24 of A-Z a-z 0-9 _ -")
         install_id, secret = secrets.token_hex(16), secrets.token_hex(32)
-        if not store.add_install(install_id, handle, secret):
+        if not store.add_install(install_id, handle, secret, created=self.today()):
             raise ApiError(409, "that handle name is taken")
         return 201, {"install_id": install_id, "secret": secret}
 

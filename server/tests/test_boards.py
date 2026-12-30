@@ -1412,6 +1412,23 @@ class OnTheWebsite(SigningIn):
         self.assertEqual(counts, {("/", "view"): 2, ("/", "visit"): 1, ("/board", "view"): 1, ("/board", "click:tab-voice_saved"): 2,
                                   ("/", "click:to:/guide#install"): 1})
         self.assertEqual(set(answer["hits"][0]), {"day", "page", "event", "n"})
+        # Sign-ups by day, over all time. Someone from before the day was kept is placed on the
+        # first day they sent, marked as a guess; with no day sent either, they are counted apart.
+        today = self.service.today()
+        self.assertEqual(answer["signups"], {"total": 2, "unknown": 0, "by_day": [{"day": today, "n": 2, "guessed": 0}]})
+        store = self.service.open()
+        try:
+            store.begin()
+            store.add_install("old-1", "oldie", "s")
+            store.add_install("old-2", "silent", "s")
+            store.put_day("old-1", "2026-11-03", False, None, {"prose": mode()})
+            store.put_day("old-1", "2026-11-09", False, None, {"prose": mode()})
+            store.commit()
+        finally:
+            store.close()
+        signups = self.ok(self.web("GET", "/v1/web/analytics?days=7", ada))["signups"]
+        self.assertEqual(signups, {"total": 4, "unknown": 1, "by_day": [
+            {"day": "2026-11-03", "n": 1, "guessed": 1}, {"day": today, "n": 2, "guessed": 0}]})
         # A day holds a fixed number of different names; past that, only known ones are counted.
         store = self.service.open()
         try:
