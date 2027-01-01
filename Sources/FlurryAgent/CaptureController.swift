@@ -71,8 +71,14 @@ final class CaptureController {
         state.version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         tap.onKey = { [weak self] in self?.received($0) }
         tap.onProgramInsert = { [weak self] in self?.programInserted(by: $0) }
-        microphone.onStart = { [weak self] in self?.dictation.microphoneOn(app: $0, at: ProcessInfo.processInfo.systemUptime) }
-        microphone.onStop = { [weak self] in self?.dictation.microphoneOff(app: $0, at: ProcessInfo.processInfo.systemUptime) }
+        microphone.onStart = { [weak self] in
+            self?.dictation.microphoneOn(app: $0, at: ProcessInfo.processInfo.systemUptime)
+            if DictationDetector.family($0) == DuetChatReader.family { self?.duetRecording(true) }
+        }
+        microphone.onStop = { [weak self] in
+            self?.dictation.microphoneOff(app: $0, at: ProcessInfo.processInfo.systemUptime)
+            if DictationDetector.family($0) == DuetChatReader.family { self?.duetRecording(false) }
+        }
         tap.keyboardLabel = { [weak self] type in self?.keyboardLabel(eventType: type) }
         do {
             keyboardLabeler.builtInType = try store.builtInKeyboardType()
@@ -199,6 +205,7 @@ final class CaptureController {
 
     /// Saves what is pending. Call before the app quits.
     func shutdown() {
+        duetTimer?.invalidate()
         saveVoiceFixes()
         microphone.stop()
         tap.setEnabled(false)
@@ -240,6 +247,13 @@ final class CaptureController {
         applyLoginItem()
         breaks.thresholdMinutes = settings.breakAfterMinutes
         // Going from off to on is the person turning a notification on: the moment to ask macOS.
+        // The person just turned on counting what they say in Claude Duet: the moment to ask macOS
+        // for Accessibility, once. Someone who never turns it on is never asked.
+        if settings.countDuetVoice, let ask = settings.accessibilityAsk, ask != before.accessibilityAsk,
+           abs(Date().timeIntervalSince(ask)) < 120, !DuetChatReader.allowed {
+            DuetChatReader.ask()
+        }
+        state.duetVoice = duetVoiceStatus
         let turnedOn = Self.notificationsOn(settings).subtracting(Self.notificationsOn(before))
         if let ask = settings.notificationAsk, ask != before.notificationAsk, abs(Date().timeIntervalSince(ask)) < 120 {
             // `flurry setup` is waiting at the terminal for the answer: ask macOS now.
@@ -386,6 +400,7 @@ final class CaptureController {
             folderSync.tick(storeURL: store.url) { [weak self] message in self?.fail(message) }
         }
         pollMicrophone()
+        state.duetVoice = duetVoiceStatus
         // Follows a change of microphone; a no-op otherwise. Watching starts with consent.
         if settings.consentedAt != nil { microphone.refresh() }
         dictation.prune(before: ProcessInfo.processInfo.systemUptime - 60)
@@ -557,6 +572,75 @@ final class CaptureController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
             let words = NSPasteboard.general.string(forType: .string).map(VoiceInsights.wordCount)
             self?.saveDictation(found, at: when, words: words)
+        }
+    }
+
+    // MARK: - Voice in Claude Duet
+
+    /// A voice chat in Claude Duet sends no paste: the spoken words go into Duet's own chat. With
+    /// the person's say-so (`countDuetVoice`) and the Accessibility permission, their own spoken
+    /// messages there are looked at for how many words each holds. Nothing else is read: not a
+    /// typed message's count, and not one element of the assistant's replies.
+    private var duetCounter = DuetVoiceCounter()
+    private var duetTimer: Timer?
+    /// Looking stops at this uptime. Nil while Duet is recording.
+    private var duetLookUntil: TimeInterval?
+    private var duetLooking = false
+    private let duetQueue = DispatchQueue(label: "flurry.duet-chat", qos: .utility)
+    /// A spoken message lands in the chat a moment after the microphone goes off.
+    private static let duetGrace: TimeInterval = 20
+
+    private var duetVoiceStatus: String {
+        guard settings.countDuetVoice else { return "off" }
+        return DuetChatReader.allowed ? "on" : "needs Accessibility"
+    }
+
+    private func duetRecording(_ on: Bool) {
+        duetLookUntil = on ? nil : ProcessInfo.processInfo.systemUptime + Self.duetGrace
+        guard on, duetTimer == nil else { return }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.lookAtDuet() }
+        timer.tolerance = 0.2
+        RunLoop.main.add(timer, forMode: .common)
+        duetTimer = timer
+    }
+
+    private func lookAtDuet() {
+        if let until = duetLookUntil, ProcessInfo.processInfo.systemUptime > until {
+            duetTimer?.invalidate()
+            duetTimer = nil
+            return
+        }
+        // Off, or not allowed: Duet's window is not touched at all.
+        guard settings.countDuetVoice, settings.consentedAt != nil, !duetLooking, DuetChatReader.allowed,
+              let process = DuetChatReader.runningProcess() else { return }
+        duetLooking = true
+        duetQueue.async { [weak self] in
+            let look = DuetChatReader.look(process: process)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.duetLooking = false
+                if let look { self.tookDuetLook(look) }
+            }
+        }
+    }
+
+    private func tookDuetLook(_ look: DuetChatReader.Look) {
+        let now = Date()
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
+        // Taken even while paused, so that what was said then is not counted later.
+        let spoken = duetCounter.take(look.messages, minuteNow: (parts.hour ?? 0) * 60 + (parts.minute ?? 0))
+        let excluded = settings.rules.resolve(bundleID: DuetChatReader.bundleID) == .excluded
+        guard !spoken.isEmpty, settings.countDuetVoice, !settings.isPaused(), !excluded else { return }
+        var clock = DayClock()
+        let when = clock.dayHour(now)
+        do {
+            // The person's own speaking pace, when a dictation app has given one; nil otherwise.
+            let pace = VoiceInsights(totals: try store.voiceTotals(in: DayRange.last(VoiceInsights.typingSpeedDays)), typingSeconds: 0, typingWPM: nil).voiceWPM
+            for words in spoken {
+                try store.addDictation(day: when.day, hour: when.hour, seconds: DuetVoiceCounter.seconds(forWords: words, pace: pace), words: words)
+            }
+        } catch {
+            fail("Could not save what was said in Claude Duet: \(error)")
         }
     }
 

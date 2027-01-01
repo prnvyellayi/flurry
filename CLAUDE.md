@@ -20,8 +20,17 @@ see docs/delegation.md before delegating.
   organisation name boxes, whose text is the public name the person chose to send.
 - Keys sent by other programs are never read. `EventTap` passes on only that a program pasted or
   typed (asking for the event's length with no buffer), and `DictationDetector` joins that with
-  which app was recording from the microphone. What is stored is counts and seconds per hour:
+  which app was recording from the microphone. An app that records and never pastes (a call, a
+  voice chat with the Claude or ChatGPT apps) is not counted: its length says nothing about how
+  much the person spoke. What is stored is counts and seconds per hour:
   no app name, no audio, no text. Flurry never opens an audio stream.
+- A third place sees text, and only when the person has turned `countDuetVoice` on and granted
+  Accessibility: `DuetChatReader` (FlurrySystem) reads the person's own messages in Claude Duet's
+  chat, the elements Duet marks `aibo-user-bubble` and no others, and hands out `DuetMessage`:
+  words, spoken or typed, and a per-process hash. It must never ask for the text of any other
+  element (the assistant's replies), and nothing may read another app's window anywhere else.
+  The Accessibility prompt is shown only by `DuetChatReader.ask`, from the agent, when the person
+  turns the setting on. `flurry-dev chat-watch` runs the same reader for checking it.
 - One more place sees text, and only when the person has turned `countDictatedWords` on:
   `CaptureController.programInserted` reads the clipboard once, 80 ms after a dictation app's
   paste, hands it to `VoiceInsights.wordCount`, and keeps the number. Nowhere else may read the

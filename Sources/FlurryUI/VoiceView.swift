@@ -87,6 +87,14 @@ struct VoiceView: View {
                 Text("Off, Flurry knows how long you spoke and reckons the words at \(Int(VoiceInsights.spokenWordsPerMinute)) a minute, so time saved, words and the speed-up are estimates and voice speed is not shown. On, it reads what the dictation app pasted, in memory, for one thing: how many words it holds. That text is never stored or sent. macOS may ask once whether Flurry may read what other apps paste.")
                     .font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
+            Card(title: "Claude Duet") {
+                Toggle("Count what I say in Claude Duet", isOn: Binding(
+                    get: { model.settings.countDuetVoice },
+                    set: { value in model.update { $0.countDuetVoice = value; $0.accessibilityAsk = value ? Date() : nil } }
+                ))
+                Text("A voice chat in Claude Duet puts your words into its own chat, so no dictation app types them. On, Flurry reads your own spoken messages there, in memory, to count their words. It does not read Claude's replies or what you type, and no text is stored or sent. macOS asks once for the Accessibility permission, which this needs; say no and everything else works as before. Speaking time is reckoned from the words.")
+                    .font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+            }
             boardCard
             Text("Your typing speed is the last 30 days', whichever period is shown. A fix is a delete key pressed within 30 seconds of a dictation, reckoned as one key to delete and one to retype.")
                 .font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)

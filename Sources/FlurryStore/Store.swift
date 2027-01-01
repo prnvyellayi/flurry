@@ -623,7 +623,7 @@ public final class Store {
         ("practice", "Practice drills",
          "For each day and letter pair you practised in Flurry's own window: lines finished, characters typed, characters that did not match the line, and seconds. The lines are dictionary words Flurry chose; what you typed is not kept."),
         ("voice", "Dictations",
-         "For each hour: how many times a dictation app typed for you, the seconds its microphone was on for them, the longest one, and the delete keys you pressed in the half minute after. With word counting on, also how many words it typed. Flurry learns this from the app recording and then pasting; it never touches the audio or the text."),
+         "For each hour: how many times a dictation app typed for you, the seconds its microphone was on for them, the longest one, and the delete keys you pressed in the half minute after. With word counting on, also how many words it typed. Flurry learns this from the app recording and then pasting; it never touches the audio or the text. If you turned on counting what you say in Claude Duet, each message you speak there is one more here, with its words and a speaking time reckoned from them; the message itself is never kept."),
         ("synced_hourly", "Hourly totals from your other Macs",
          "Only if you set a sync folder. A copy of the hourly totals each of your other Macs wrote there, with that Mac's random id and the label you gave it. Turning sync off deletes these rows."),
     ]

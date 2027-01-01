@@ -203,10 +203,51 @@ func reportNotifyCommand() throws {
 
 // MARK: - Voice
 
+/// `flurry voice duet [on|off]`: the switch for counting what the person says in Claude Duet, with
+/// what it reads and the permission it needs said before anything is asked of macOS.
+private func voiceDuetCommand(store: Store) throws {
+    let usage = "Usage: flurry voice duet [on|off]"
+    if let choice = arguments.first {
+        guard arguments.count == 1, choice == "on" || choice == "off" else { throw CLIError(message: usage, code: 2) }
+        try store.updateSettings {
+            $0.countDuetVoice = choice == "on"
+            // Turning it on is the person's say-so: the agent asks macOS for Accessibility once, now.
+            $0.accessibilityAsk = choice == "on" ? Date() : nil
+        }
+        Store.notifySettingsChanged()
+        if agentIsAlive(try store.loadAgentState()) { Thread.sleep(forTimeInterval: 1.5) }
+    }
+    let on = try store.loadSettings().countDuetVoice
+    let state = try store.loadAgentState()
+    let alive = agentIsAlive(state)
+    let status = !on ? "off" : !alive ? "on, but Flurry is not running" : (state?.duetVoice ?? "on, but this Flurry is too old to do it: flurry update")
+    if json {
+        try emit(["count_duet_voice": on, "status": status] as [String: Any])
+        return
+    }
+    let pad = Term.styled ? "  " : ""
+    print(Term.styled ? Term.title("Voice in Claude Duet") + "\n" : "", terminator: "")
+    print(pad + (Term.styled ? "" : "Voice in Claude Duet: ") + status)
+    if on {
+        print(pad + "While you talk in Claude Duet, Flurry reads your own spoken messages in its chat, in memory, to count their words. It does not read Claude's replies or what you type there. No text is stored or sent, only counts.")
+        print(pad + "Speaking time is reckoned from the words, at your measured speaking pace or \(Int(VoiceInsights.spokenWordsPerMinute)) words a minute.")
+        if status == "needs Accessibility" {
+            print(pad + "macOS must allow it: System Settings > Privacy & Security > Accessibility, switch Flurry on. Flurry asked once; it will not ask again. Everything else works without it.")
+        }
+    } else {
+        print(pad + "Off, nothing said in Claude Duet is counted and Flurry never looks at its window. `flurry voice duet on` counts the words you speak there; it needs the Accessibility permission.")
+    }
+}
+
 /// `flurry voice [--days N] [words on|off]`: everything Flurry knows about dictation, and the switch
 /// that lets it count the words.
 func voiceCommand() throws {
     let store = try openStore(mustExist: false)
+    if arguments.first == "duet" {
+        arguments.removeFirst()
+        try voiceDuetCommand(store: store)
+        return
+    }
     if arguments.first == "words" {
         arguments.removeFirst()
         try applyOnOff(usage: "Usage: flurry voice words [on|off]", { $0.countDictatedWords = $1 }, store: store)
@@ -225,11 +266,11 @@ func voiceCommand() throws {
     var days = 1
     if let index = arguments.firstIndex(of: "--days") {
         guard arguments.count > index + 1, let n = Int(arguments[index + 1]), (1...365).contains(n) else {
-            throw CLIError(message: "Usage: flurry voice [--days N] | flurry voice words [on|off]", code: 2, example: "flurry voice --days 7")
+            throw CLIError(message: "Usage: flurry voice [--days N] | flurry voice words [on|off] | flurry voice duet [on|off]", code: 2, example: "flurry voice --days 7")
         }
         days = n
     } else if !arguments.isEmpty {
-        throw CLIError(message: "Usage: flurry voice [--days N] | flurry voice words [on|off]", code: 2)
+        throw CLIError(message: "Usage: flurry voice [--days N] | flurry voice words [on|off] | flurry voice duet [on|off]", code: 2)
     }
     let settings = try store.loadSettings()
     let range = DayRange.last(days)
@@ -258,6 +299,7 @@ func voiceCommand() throws {
         object["typing_wpm_30_days"] = tenth(v.typingWPM)
         object["streak_days"] = v.streak
         object["count_dictated_words"] = settings.countDictatedWords
+        object["count_duet_voice"] = settings.countDuetVoice
         try emit(object)
         return
     }

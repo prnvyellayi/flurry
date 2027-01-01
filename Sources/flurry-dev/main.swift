@@ -530,6 +530,8 @@ do {
     switch arguments.first {
     case "voice-watch":
         VoiceWatch.run(seconds: Double(arguments.dropFirst().first ?? "300") ?? 300)
+    case "chat-watch":
+        ChatWatch.run(seconds: Double(arguments.dropFirst().first ?? "300") ?? 300)
     case "simulate" where arguments.count >= 2:
         try simulate(databasePath: arguments[1], days: arguments.count > 2 ? Int(arguments[2]) ?? 10 : 10)
     case "render" where arguments.count == 3:

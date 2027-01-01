@@ -58,6 +58,13 @@ public struct UserSettings: Codable, Equatable, Sendable {
     /// Count the words a dictation app types for the person. Off unless turned on: it means reading
     /// what that app put on the clipboard, in memory, for its length; the text is never kept.
     public var countDictatedWords = false
+    /// Count what the person says in Claude Duet's voice chat. Off unless turned on: it means
+    /// reading their own spoken messages in Duet's window, in memory, for how many words each
+    /// holds, which needs the Accessibility permission. The text is never kept.
+    public var countDuetVoice = false
+    /// Set when the person turns that on, to the moment it wants macOS asked for Accessibility.
+    /// The agent asks when it sees a new, recent value; an old one does nothing.
+    public var accessibilityAsk: Date?
     /// Set by `flurry setup` to the moment it wants macOS asked whether Flurry may notify. The agent
     /// asks when it sees a new, recent value; an old one does nothing.
     public var notificationAsk: Date?
@@ -86,6 +93,8 @@ public struct UserSettings: Codable, Equatable, Sendable {
         awayNudge = try c.decodeIfPresent(Bool.self, forKey: .awayNudge) ?? true
         countDictatedWords = try c.decodeIfPresent(Bool.self, forKey: .countDictatedWords) ?? false
         notificationAsk = (try? c.decodeIfPresent(Date.self, forKey: .notificationAsk)) ?? nil
+        countDuetVoice = try c.decodeIfPresent(Bool.self, forKey: .countDuetVoice) ?? false
+        accessibilityAsk = (try? c.decodeIfPresent(Date.self, forKey: .accessibilityAsk)) ?? nil
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
         practiceHold = (try? c.decodeIfPresent(PracticeHold.self, forKey: .practiceHold)) ?? nil
     }
@@ -169,6 +178,9 @@ public struct AgentState: Codable, Equatable, Sendable {
     /// Whether the menu-bar item is drawn. False when macOS has no room for it (a full menu bar, or
     /// one cut short by the notch) or the person removed it. Nil from an agent that does not say.
     public var menuBarItemVisible: Bool?
+    /// Counting what is said in Claude Duet: "off", "on", or "needs Accessibility" when it is
+    /// switched on and macOS has not been told to allow it. Nil from an agent that does not say.
+    public var duetVoice: String?
 
     public init(pid: Int32, startedAt: Date, appPath: String) {
         self.pid = pid

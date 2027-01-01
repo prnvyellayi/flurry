@@ -59,7 +59,7 @@ public enum HelpScreen {
             ("flurry goal minutes <n>", "Aim for n minutes of active typing a day; `words <n>` for correct words; `off` to clear"),
             ("flurry breaks [<min>|off]", "Remind you to take a break after that many minutes at the keyboard (10 to 180)"),
             ("flurry fatigue [on|off]", "Nudge you to take a break when typing slows and corrections rise in a session"),
-            ("flurry voice [--days N]", "Dictation: time saved, voice speed, fix rate, share and streak; `voice words on|off` counts real words"),
+            ("flurry voice [--days N]", "Dictation: time saved, voice speed, fix rate, share and streak; `voice words on|off` counts real words; `voice duet on|off` counts what you say in Claude Duet"),
         ]),
         ("Capture", [
             ("flurry pause [duration]", "Pause capture, for example: flurry pause 1h"),

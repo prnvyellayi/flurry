@@ -149,7 +149,18 @@ Set `FLURRY_DB` to point every binary at a different file.
   the agent counts it. It learns this from two facts: CoreAudio says which app is recording
   (`MicrophoneWatcher`, by notification, no audio stream), and the key tap sees that same app
   send a paste or characters right after (`DictationDetector`). A call never pastes and a text
-  expander never records, so neither counts. Stored per hour in `voice`: how many, and the
+  expander never records, so neither counts. **Voice in Claude Duet** is the one case read
+  another way, and only with `flurry voice duet on` and the Accessibility permission: a voice
+  chat there puts the words into Duet's own chat and never pastes, so while Duet records
+  `DuetChatReader` looks once a second at the person's own messages in its window (the elements
+  marked `aibo-user-bubble`; no other element's text is asked for, so the assistant's replies are
+  never read) and `DuetVoiceCounter` counts each newly spoken one once: its words, measured, and
+  a speaking time reckoned from them at the person's measured speaking pace, or 150 words a
+  minute, because the message arrives whole. Typed messages are not counted. The labels it
+  relies on are Duet's own English ones and not a published interface; when they do not match,
+  nothing is counted. Voice chats in the Claude and ChatGPT apps, or in a browser, are not
+  counted at all: nothing there can be read, and a guess from microphone time is not a count.
+  Stored per hour in `voice`: how many, and the
   seconds spent speaking. Shown as "Voice" in `flurry today` and `flurry week`, in the menu-bar
   panel and as a Dictations tile on the dashboard. A signed-in Mac sends each day's two numbers
   with its totals (`"voice": {"dictations", "seconds"}`, optional in the day's body), and the

@@ -143,6 +143,96 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(VoiceInsights.streak(days: [], today: today, calendar: calendar), 0)
     }
 
+    func testADuetMessageIsCountedFromItsTextNotItsLabel() {
+        // What went wrong first: the label is five words whatever was said.
+        let spoken = DuetMessage.parse(description: "You: ship the board fix today, then we look at voice, 110 of 112", value: "10:42 am and spoken aloud")
+        XCTAssertEqual(spoken?.words, 10)
+        XCTAssertEqual(spoken?.spoken, true)
+        XCTAssertEqual(spoken?.position, 110)
+        let typed = DuetMessage.parse(description: "You: Yes., 7 of 9", value: "9:05 pm")
+        XCTAssertEqual(typed?.words, 1)
+        XCTAssertEqual(typed?.spoken, false)
+        // Renumbered by Duet, as was seen: still the same message. Another message, or another minute, is not.
+        let moved = DuetMessage.parse(description: "You: ship the board fix today, then we look at voice, 109 of 111", value: "10:42 am and spoken aloud")
+        XCTAssertEqual(moved?.mark, spoken?.mark)
+        XCTAssertNotEqual(moved?.position, spoken?.position)
+        XCTAssertNotEqual(typed?.mark, spoken?.mark)
+        XCTAssertNotEqual(DuetMessage.parse(description: "You: ship the board fix today, then we look at voice, 110 of 112", value: "10:43 am and spoken aloud")?.mark, spoken?.mark)
+        // A message with its own colons, commas and numbers keeps all its words.
+        XCTAssertEqual(DuetMessage.parse(description: "You: note: add 3 of 5, then stop, 2 of 2", value: "1:00 pm and spoken aloud")?.words, 7)
+        XCTAssertEqual(DuetMessage.parse(description: "You: , 1 of 1", value: "")?.words, 0)
+        // A label of another shape is not guessed at.
+        XCTAssertNil(DuetMessage.parse(description: "ship the board fix today", value: "10:42 am and spoken aloud"))
+        XCTAssertNil(DuetMessage.parse(description: "You: hello", value: ""))
+        XCTAssertNil(DuetMessage.parse(description: "", value: ""))
+    }
+
+    func testTheTimeOnADuetLabel() {
+        XCTAssertEqual(DuetMessage.minute(ofLabel: "10:42 am and spoken aloud"), 642)
+        XCTAssertEqual(DuetMessage.minute(ofLabel: "12:05 AM"), 5)
+        XCTAssertEqual(DuetMessage.minute(ofLabel: "12:05 p.m. and spoken aloud"), 725)
+        XCTAssertEqual(DuetMessage.minute(ofLabel: "9:05 pm"), 21 * 60 + 5)
+        XCTAssertEqual(DuetMessage.minute(ofLabel: "21:05 and spoken aloud"), 21 * 60 + 5)
+        for odd in ["", "Yesterday and spoken aloud", "13:05 pm", "10:4 am", "25:00", "10.42 am", "spoken aloud"] {
+            XCTAssertNil(DuetMessage.minute(ofLabel: odd), odd)
+        }
+    }
+
+    private func said(_ text: String, at label: String, place: Int = 5) -> DuetMessage {
+        DuetMessage.parse(description: "You: \(text), \(place) of 9", value: label)!
+    }
+
+    func testOnlyWhatIsNewlySpokenInDuetIsCounted() {
+        var counter = DuetVoiceCounter()
+        let old = said("this was said before Flurry looked", at: "10:41 am and spoken aloud")
+        // Whatever is in view at the first look is never counted, however recent its label.
+        XCTAssertEqual(counter.take([old], minuteNow: 642), [])
+        let spoken = said("ship the board fix today, then we look at voice", at: "10:42 am and spoken aloud")
+        let typed = said("typed this one by hand", at: "10:42 am")
+        XCTAssertEqual(counter.take([old, typed, spoken], minuteNow: 642), [10])
+        // Still in view, scrolled away and back, renumbered by Duet: the same message, not again.
+        XCTAssertEqual(counter.take([old, spoken], minuteNow: 643), [])
+        XCTAssertEqual(counter.take([], minuteNow: 643), [])
+        XCTAssertEqual(counter.take([said("ship the board fix today, then we look at voice", at: "10:42 am and spoken aloud", place: 4)], minuteNow: 644), [])
+        // An old spoken message scrolled into view is not new: its time is long past.
+        XCTAssertEqual(counter.take([said("something from this morning", at: "8:15 am and spoken aloud")], minuteNow: 645), [])
+        // Nor is one whose label carries no time: nothing is guessed.
+        XCTAssertEqual(counter.take([said("from another day", at: "Monday and spoken aloud")], minuteNow: 645), [])
+        // Two in one look, and one landing a minute or two after it was spoken.
+        XCTAssertEqual(counter.take([said("one two three", at: "10:45 am and spoken aloud"), said("four five", at: "10:44 am and spoken aloud")], minuteNow: 646), [3, 2])
+        // Past midnight the clock wraps.
+        XCTAssertEqual(counter.take([said("late one", at: "11:59 pm and spoken aloud")], minuteNow: 0), [2])
+        XCTAssertEqual(counter.take([said("too late", at: "11:50 pm and spoken aloud")], minuteNow: 1), [])
+    }
+
+    func testDuetSpeakingTimeIsReckonedFromTheWords() {
+        // 87 words at the ordinary 150 a minute, and at this person's own measured 120.
+        XCTAssertEqual(DuetVoiceCounter.seconds(forWords: 87, pace: nil), 34.8, accuracy: 0.001)
+        XCTAssertEqual(DuetVoiceCounter.seconds(forWords: 87, pace: 120), 43.5, accuracy: 0.001)
+        // A pace no one speaks at is not believed.
+        XCTAssertEqual(DuetVoiceCounter.seconds(forWords: 100, pace: 900), 24, accuracy: 0.001)
+        XCTAssertEqual(DuetVoiceCounter.seconds(forWords: 100, pace: 3), 75, accuracy: 0.001)
+        XCTAssertEqual(DuetVoiceCounter.seconds(forWords: -4, pace: nil), 0)
+        // Stored as counted words, the pace it was reckoned at is the pace that comes back: nothing moves.
+        let seconds = DuetVoiceCounter.seconds(forWords: 87, pace: 120)
+        let after = VoiceInsights(totals: VoiceTotals(dictations: 2, seconds: 60 + seconds, words: 120 + 87, counted: 2, countedSeconds: 60 + seconds), typingSeconds: 0, typingWPM: 60)
+        XCTAssertEqual(after.voiceWPM ?? 0, 120, accuracy: 0.001)
+        XCTAssertEqual(after.words, 207)
+        XCTAssertTrue(after.wordsMeasured)
+    }
+
+    func testCountingInDuetIsOffUnlessTurnedOn() throws {
+        XCTAssertFalse(UserSettings().countDuetVoice)
+        XCTAssertNil(UserSettings().accessibilityAsk)
+        // Settings saved by an older Flurry have neither key.
+        let older = try JSONDecoder().decode(UserSettings.self, from: Data("{}".utf8))
+        XCTAssertFalse(older.countDuetVoice)
+        var on = UserSettings()
+        on.countDuetVoice = true
+        let back = try JSONDecoder().decode(UserSettings.self, from: JSONEncoder().encode(on))
+        XCTAssertTrue(back.countDuetVoice)
+    }
+
     func testFamilies() {
         XCTAssertEqual(DictationDetector.family("com.electron.wispr-flow.accessibility-mac-app"), "com.electron.wispr-flow")
         XCTAssertEqual(DictationDetector.family("Com.Apple.Notes"), "com.apple.notes")

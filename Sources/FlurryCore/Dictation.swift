@@ -235,3 +235,106 @@ public struct VoiceInsights: Equatable, Sendable {
         return count
     }
 }
+
+/// One of the person's own messages in Claude Duet's chat, as its accessibility element describes
+/// it, turned into numbers. The element's description is "You: <the message>, 110 of 112" and its
+/// value is a label, "10:42 am and spoken aloud" for a message that was spoken. The message is
+/// looked at here for how many words it holds and nothing else; no text comes out.
+///
+/// These labels are Duet's own, in English, and not a published interface: when one does not
+/// have this shape the answer is nil, never a guess.
+public struct DuetMessage: Equatable, Sendable {
+    /// Words in the message itself, without the "You:" in front and the position behind.
+    public var words: Int
+    /// True when Duet marks the message as spoken, not typed.
+    public var spoken: Bool
+    /// The message's place in the chat, the 110 of "110 of 112". It is not the message's name:
+    /// Duet was seen to renumber a message (212, then 211) when something above it went away.
+    public var position: Int
+    /// Tells this message from the others for as long as this process runs, so one that scrolls
+    /// out of view and back, or is renumbered, is not counted again. Made from the message and its
+    /// time label with Swift's hasher, which is seeded anew in every process: the number means
+    /// nothing outside this run, cannot be turned back into the text, and must never be stored.
+    public var mark: Int
+    /// The time on the message's label, as minutes after midnight: 642 for "10:42 am". Nil when
+    /// the label does not start with a time of day.
+    public var minute: Int?
+
+    public init(words: Int, spoken: Bool, position: Int, mark: Int = 0, minute: Int? = nil) {
+        self.words = words
+        self.spoken = spoken
+        self.position = position
+        self.mark = mark
+        self.minute = minute
+    }
+
+    /// "10:42 am and spoken aloud", "9:05 PM", "21:05": the minutes after midnight, or nil.
+    public static func minute(ofLabel label: String) -> Int? {
+        let parts = label.lowercased().split(whereSeparator: { $0.isWhitespace })
+        guard let clock = parts.first else { return nil }
+        let pieces = clock.split(separator: ":", omittingEmptySubsequences: false)
+        guard pieces.count == 2, pieces[1].count == 2, let hour = Int(pieces[0]), let minute = Int(pieces[1]),
+              (0...23).contains(hour), (0...59).contains(minute) else { return nil }
+        let half = parts.count > 1 ? parts[1].filter { $0 != "." } : ""
+        if half == "am" || half == "pm" {
+            guard (1...12).contains(hour) else { return nil }
+            return (hour % 12 + (half == "pm" ? 12 : 0)) * 60 + minute
+        }
+        return hour * 60 + minute
+    }
+
+    public static let spokenMark = "spoken aloud"
+
+    public static func parse(description: String, value: String) -> DuetMessage? {
+        guard let head = description.range(of: ": "),
+              let tail = description.range(of: #", \d+ of \d+$"#, options: .regularExpression),
+              head.upperBound <= tail.lowerBound else { return nil }
+        let place = description[tail].dropFirst(2).prefix { $0.isNumber }
+        guard let position = Int(place) else { return nil }
+        let text = description[head.upperBound..<tail.lowerBound]
+        var hasher = Hasher()
+        hasher.combine(text)
+        hasher.combine(value)
+        return DuetMessage(words: VoiceInsights.wordCount(String(text)), spoken: value.lowercased().hasSuffix(spokenMark),
+                           position: position, mark: hasher.finalize(), minute: minute(ofLabel: value))
+    }
+}
+
+/// Decides which of the messages seen in Claude Duet's chat are newly spoken, and counts each once.
+///
+/// The chat shows only what is scrolled into view, so the same message comes and goes. A message
+/// counts when Duet marks it as spoken, it has not been seen before in this run, and the time on
+/// its label is now or a minute or two ago: an old message scrolled back into view is not new.
+/// Whatever is in view at the first look was said before Flurry was watching and is never counted.
+/// Typed messages never count, and the assistant's replies never reach this type.
+public struct DuetVoiceCounter {
+    /// A message counts when its label's time is at most this many minutes before now.
+    public static let freshMinutes = 2
+    /// The paces a speaking time may be reckoned at.
+    public static let paces = 80.0...250.0
+
+    private var seen: Set<Int> = []
+    private var primed = false
+
+    public init() {}
+
+    /// The words of each message spoken since the last look. `minuteNow` is minutes after midnight.
+    public mutating func take(_ messages: [DuetMessage], minuteNow: Int) -> [Int] {
+        var fresh: [Int] = []
+        for message in messages where message.spoken && seen.insert(message.mark).inserted {
+            guard primed, message.words > 0, let minute = message.minute else { continue }
+            let ago = ((minuteNow - minute) % 1440 + 1440) % 1440
+            if ago <= Self.freshMinutes { fresh.append(message.words) }
+        }
+        primed = true
+        return fresh
+    }
+
+    /// Duet's messages arrive whole, so how long the speaking took is not known. It is reckoned
+    /// from the words: at the person's own measured speaking pace when they have one from a
+    /// dictation app, and otherwise at the ordinary pace the other estimates use.
+    public static func seconds(forWords words: Int, pace: Double?) -> Double {
+        let perMinute = min(max(pace ?? VoiceInsights.spokenWordsPerMinute, paces.lowerBound), paces.upperBound)
+        return Double(max(0, words)) / perMinute * 60
+    }
+}
