@@ -69,6 +69,7 @@ func renderSetup(output: URL) throws {
     })
 
     try draw("6-extras", model(.extras, signedIn: true, permission: true))
+    try draw("6-extras-duet", model(.extras, signedIn: true, permission: true) { $0.offersDuet = true })
     try draw("6-extras-failed", model(.extras, signedIn: true, permission: true) {
         $0.extrasApplied = true
         $0.extrasProblems = ["Open at login is NOT on yet: macOS wants you to approve it in System Settings, General, Login Items.",

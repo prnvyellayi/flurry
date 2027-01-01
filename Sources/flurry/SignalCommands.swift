@@ -209,11 +209,9 @@ private func voiceDuetCommand(store: Store) throws {
     let usage = "Usage: flurry voice duet [on|off]"
     if let choice = arguments.first {
         guard arguments.count == 1, choice == "on" || choice == "off" else { throw CLIError(message: usage, code: 2) }
-        try store.updateSettings {
-            $0.countDuetVoice = choice == "on"
-            // Turning it on is the person's say-so: the agent asks macOS for Accessibility once, now.
-            $0.accessibilityAsk = choice == "on" ? Date() : nil
-        }
+        // Turning it on is the person's say-so: the agent asks macOS for Accessibility once, now.
+        // Either way they have decided, and Flurry will not raise the question itself.
+        try store.updateSettings { DuetOffer.answer(choice == "on", &$0) }
         Store.notifySettingsChanged()
         if agentIsAlive(try store.loadAgentState()) { Thread.sleep(forTimeInterval: 1.5) }
     }

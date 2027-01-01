@@ -30,7 +30,8 @@ see docs/delegation.md before delegating.
   words, spoken or typed, and a per-process hash. It must never ask for the text of any other
   element (the assistant's replies), and nothing may read another app's window anywhere else.
   The Accessibility prompt is shown only by `DuetChatReader.ask`, from the agent, when the person
-  turns the setting on. `flurry-dev chat-watch` runs the same reader for checking it.
+  turns the setting on or says yes to Flurry's own question about it (`DuetOffer`: asked once, in
+  setup or in an alert, always with what is read said first). `flurry-dev chat-watch` runs the same reader for checking it.
 - One more place sees text, and only when the person has turned `countDictatedWords` on:
   `CaptureController.programInserted` reads the clipboard once, 80 ms after a dictation app's
   paste, hands it to `VoiceInsights.wordCount`, and keeps the number. Nowhere else may read the

@@ -233,6 +233,52 @@ final class DictationTests: XCTestCase {
         XCTAssertTrue(back.countDuetVoice)
     }
 
+    func testFlurryAsksAboutDuetOnceAndOnlyWhenItIsThere() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var settings = UserSettings()
+        settings.consentedAt = now.addingTimeInterval(-86_400)
+        // No Duet on the Mac: nothing to ask. It turns up later: now there is.
+        XCTAssertFalse(DuetOffer.isOpen(settings, duetInstalled: false))
+        XCTAssertFalse(DuetOffer.appShouldAsk(settings, duetInstalled: false, setupOpen: false, now: now))
+        XCTAssertTrue(DuetOffer.isOpen(settings, duetInstalled: true))
+        XCTAssertTrue(DuetOffer.appShouldAsk(settings, duetInstalled: true, setupOpen: false, now: now))
+        // Not while setup is open (it asks itself), nor while paused, nor before the rules were agreed to.
+        XCTAssertFalse(DuetOffer.appShouldAsk(settings, duetInstalled: true, setupOpen: true, now: now))
+        var paused = settings
+        paused.paused = true
+        XCTAssertFalse(DuetOffer.appShouldAsk(paused, duetInstalled: true, setupOpen: false, now: now))
+        XCTAssertFalse(DuetOffer.appShouldAsk(UserSettings(), duetInstalled: true, setupOpen: false, now: now))
+        // Just set up: setup has its own moment for the question, so the app holds back a while.
+        var fresh = settings
+        fresh.consentedAt = now.addingTimeInterval(-60)
+        XCTAssertFalse(DuetOffer.appShouldAsk(fresh, duetInstalled: true, setupOpen: false, now: now))
+        XCTAssertTrue(DuetOffer.isOpen(fresh, duetInstalled: true))
+        fresh.consentedAt = now.addingTimeInterval(-DuetOffer.quietAfterConsent)
+        XCTAssertTrue(DuetOffer.appShouldAsk(fresh, duetInstalled: true, setupOpen: false, now: now))
+        // No: recorded, nothing switched on, macOS not asked, and never raised again.
+        var refused = settings
+        DuetOffer.answer(false, &refused, now: now)
+        XCTAssertFalse(refused.countDuetVoice)
+        XCTAssertNil(refused.accessibilityAsk)
+        XCTAssertFalse(DuetOffer.isOpen(refused, duetInstalled: true))
+        XCTAssertFalse(DuetOffer.appShouldAsk(refused, duetInstalled: true, setupOpen: false, now: now.addingTimeInterval(1e7)))
+        // Yes: on, macOS to be asked now, and the question closed.
+        var agreed = settings
+        DuetOffer.answer(true, &agreed, now: now)
+        XCTAssertTrue(agreed.countDuetVoice)
+        XCTAssertEqual(agreed.accessibilityAsk, now)
+        XCTAssertFalse(DuetOffer.isOpen(agreed, duetInstalled: true))
+        // Someone who had it on before this build is not asked; turning it off later is their decision, also not asked.
+        var already = settings
+        already.countDuetVoice = true
+        XCTAssertFalse(DuetOffer.isOpen(already, duetInstalled: true))
+        DuetOffer.answer(false, &already, now: now)
+        XCTAssertFalse(DuetOffer.isOpen(already, duetInstalled: true))
+        // The answer survives being saved.
+        let back = try! JSONDecoder().decode(UserSettings.self, from: JSONEncoder().encode(refused))
+        XCTAssertFalse(DuetOffer.isOpen(back, duetInstalled: true))
+    }
+
     func testFamilies() {
         XCTAssertEqual(DictationDetector.family("com.electron.wispr-flow.accessibility-mac-app"), "com.electron.wispr-flow")
         XCTAssertEqual(DictationDetector.family("Com.Apple.Notes"), "com.apple.notes")

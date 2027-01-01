@@ -22,8 +22,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-VERSION="${FLURRY_VERSION:-0.2.38}"
-BUILD="${FLURRY_BUILD:-49}"
+VERSION="${FLURRY_VERSION:-0.2.39}"
+BUILD="${FLURRY_BUILD:-50}"
 APP="${FLURRY_APP_DIR:-build}/Flurry.app"
 BUNDLE_ID="${FLURRY_BUNDLE_ID:-app.flurry.Flurry}"
 WIDGET_SNAPSHOT="${FLURRY_WIDGET_SNAPSHOT:-Library/Application Support/Flurry/widget.json}"

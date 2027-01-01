@@ -160,6 +160,11 @@ Set `FLURRY_DB` to point every binary at a different file.
   relies on are Duet's own English ones and not a published interface; when they do not match,
   nothing is counted. Voice chats in the Claude and ChatGPT apps, or in a browser, are not
   counted at all: nothing there can be read, and a guess from microphone time is not a count.
+  Nobody has to find the switch (`DuetOffer`): with Duet on the Mac, setup asks (a switch on
+  the goal screen of the window, a y/n in `flurry setup`; `--yes` does not answer it), and the
+  running app asks once in an alert when Duet turns up later or an update brings the feature,
+  ten minutes or more after the rules were agreed to and never while setup is open or capture
+  is paused. The answer, or using the switch, sets `duetVoiceOffered` and it is never asked again.
   Stored per hour in `voice`: how many, and the
   seconds spent speaking. Shown as "Voice" in `flurry today` and `flurry week`, in the menu-bar
   panel and as a Dictations tile on the dashboard. A signed-in Mac sends each day's two numbers

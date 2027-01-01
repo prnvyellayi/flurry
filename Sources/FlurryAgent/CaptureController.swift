@@ -32,6 +32,10 @@ final class CaptureController {
     var onChange: (() -> Void)?
     /// Called when the person clicks the weekly report's notification.
     var onOpenDashboard: (() -> Void)?
+    /// Called about once a minute while the question of counting voice in Claude Duet is open, so
+    /// the app can ask it. Whether to ask now is the app's to decide (`DuetOffer.appShouldAsk`).
+    var onDuetOfferOpen: (() -> Void)?
+    private var lastDuetOfferCheck = Date.distantPast
     /// Called when a burst begins, so the menu bar can start its live readout.
     var onBurstStarted: (() -> Void)?
 
@@ -401,6 +405,15 @@ final class CaptureController {
         }
         pollMicrophone()
         state.duetVoice = duetVoiceStatus
+        // Claude Duet installed after Flurry, or an update that brought this: noticed here. Asked
+        // after this pass is over, not in the middle of it.
+        if settings.duetVoiceOffered == nil, !settings.countDuetVoice, settings.consentedAt != nil,
+           Date().timeIntervalSince(lastDuetOfferCheck) >= 60 {
+            lastDuetOfferCheck = Date()
+            if DuetChatReader.installed {
+                RunLoop.main.perform(inModes: [.common]) { [weak self] in self?.onDuetOfferOpen?() }
+            }
+        }
         // Follows a change of microphone; a no-op otherwise. Watching starts with consent.
         if settings.consentedAt != nil { microphone.refresh() }
         dictation.prune(before: ProcessInfo.processInfo.systemUptime - 60)

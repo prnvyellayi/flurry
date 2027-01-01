@@ -53,6 +53,41 @@ final class SetupModelTests: XCTestCase {
         }
     }
 
+    // MARK: Claude Duet
+
+    private func duetModel(open: Bool, answers: @escaping (Bool) -> Void) -> SetupModel {
+        var actions = SetupActions()
+        actions.duetOfferOpen = { open }
+        actions.answerDuet = answers
+        let model = SetupModel(databaseURL: databaseURL, consented: true, permissionGranted: true, savedStep: SetupStep.extras.rawValue,
+                               editors: [], extensionBundled: false, actions: actions, now: { [unowned self] in clock })
+        return model
+    }
+
+    func testSetupAsksAboutDuetOnlyWhenItIsOnTheMac() {
+        var answers: [Bool] = []
+        // Duet is there: the switch is shown, on, and Continue records yes once.
+        let there = duetModel(open: true) { answers.append($0) }
+        XCTAssertTrue(there.state.offersDuet)
+        XCTAssertTrue(there.state.countDuet)
+        there.applyExtras()
+        XCTAssertEqual(answers, [true])
+        there.applyExtras()
+        XCTAssertEqual(answers, [true], "going on does not answer again")
+        // Switched off on the screen: the answer is no, and it is still an answer.
+        answers = []
+        let refused = duetModel(open: true) { answers.append($0) }
+        refused.state.countDuet = false
+        refused.applyExtras()
+        XCTAssertEqual(answers, [false])
+        // No Duet, or already asked: no switch, and nothing is answered for the person.
+        answers = []
+        let absent = duetModel(open: false) { answers.append($0) }
+        XCTAssertFalse(absent.state.offersDuet)
+        absent.applyExtras()
+        XCTAssertEqual(answers, [])
+    }
+
     // MARK: Screens
 
     func testAgreeingRecordsConsentAndMovesOn() {

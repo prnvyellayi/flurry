@@ -27,6 +27,11 @@ public enum DuetChatReader {
         _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
     }
 
+    /// Whether Claude Duet is on this Mac, running or not.
+    public static var installed: Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
+    }
+
     /// The process to read, when Duet is running.
     public static func runningProcess() -> pid_t? {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.processIdentifier

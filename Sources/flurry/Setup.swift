@@ -2,6 +2,7 @@ import AppKit
 import FlurryCLI
 import FlurryCore
 import FlurryStore
+import FlurrySystem
 
 // `flurry setup`: the questions first, then one checklist that fills in. A terminal with colour gets
 // the checklist, drawn once and updated in place; anything else gets the plain lines it always got
@@ -342,6 +343,9 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
     // Flurry tells a signed-in person their place each morning; macOS has to be asked for that once.
     if handle != nil { askForNotifications(store: store) }
 
+    // Claude Duet is on this Mac: ask here, so nobody has to find the switch.
+    offerDuetVoice(store: store)
+
     // The last step: a minute of typing, sent at once, so the person is on the board when setup ends.
     if handle != nil, state?.permissionGranted == true {
         firstRank(store: store)
@@ -594,6 +598,29 @@ func chooseGoal(store: Store) {
         // Quit out of the list, or an answer that was not one of them: the easy one, said plainly.
         set(minutes[0])
     }
+}
+
+/// With Claude Duet on the Mac, asks whether to count what is said in it, with what that reads and
+/// the permission it needs said first. Asked once; `--yes` does not answer a question about
+/// reading another app's window, so then it is left for the app to ask.
+private func offerDuetVoice(store: Store) {
+    guard !assumeYes, !json, let settings = try? store.loadSettings(), settings.consentedAt != nil,
+          DuetOffer.isOpen(settings, duetInstalled: DuetChatReader.installed) else { return }
+    print("")
+    print(Term.styled ? Term.title("Claude Duet") : "Claude Duet")
+    print("  " + DuetOffer.explanation)
+    print("  " + DuetOffer.permission)
+    let yes = confirmYesNo(DuetOffer.question)
+    do {
+        try store.updateSettings { DuetOffer.answer(yes, &$0) }
+    } catch {
+        print("  " + Term.caution("NOT saved: \(error). `flurry voice duet on` does the same later."))
+        return
+    }
+    Store.notifySettingsChanged()
+    print("  " + (yes
+        ? "On. macOS asks now: in System Settings > Privacy & Security > Accessibility, switch Flurry on. `flurry voice duet` shows whether it took."
+        : "Left off. `flurry voice duet on` turns it on whenever you like."))
 }
 
 /// Has the app ask macOS whether Flurry may notify, and waits for the answer. Setup goes on whatever

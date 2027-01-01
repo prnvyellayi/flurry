@@ -338,3 +338,36 @@ public struct DuetVoiceCounter {
         return Double(max(0, words)) / perMinute * 60
     }
 }
+
+/// When Flurry itself raises the question of counting what is said in Claude Duet, so nobody has
+/// to find the switch: in setup when Duet is already on the Mac, and once from the running app
+/// when Duet turns up later or an update brings the feature. It is asked once, ever; the answer,
+/// or the person using the switch themselves, closes it for good.
+public enum DuetOffer {
+    /// The running app holds back this long after the rules were agreed to: setup asks in its own time.
+    public static let quietAfterConsent: TimeInterval = 600
+
+    public static let question = "Count what you say in Claude Duet?"
+    public static let explanation = "A voice chat in Claude Duet puts your words into its own chat, so Flurry cannot see them the way it sees a dictation app. If you say yes, Flurry reads your own spoken messages there, in memory, to count their words. It does not read Claude's replies or what you type, and no text is stored or sent: only counts."
+    public static let permission = "macOS will ask you to allow Flurry under Accessibility, which reading another app's window needs. Say no and everything else works as before."
+
+    /// True while the question is open: Duet is on this Mac, counting is off, and nobody was asked.
+    public static func isOpen(_ settings: UserSettings, duetInstalled: Bool) -> Bool {
+        duetInstalled && !settings.countDuetVoice && settings.duetVoiceOffered == nil
+    }
+
+    /// True when the running app should ask now. Never before the rules were agreed to, never
+    /// while the setup window is open (it asks itself), and never while capture is paused.
+    public static func appShouldAsk(_ settings: UserSettings, duetInstalled: Bool, setupOpen: Bool, now: Date = Date()) -> Bool {
+        guard isOpen(settings, duetInstalled: duetInstalled), !setupOpen, !settings.isPaused(at: now),
+              let agreed = settings.consentedAt else { return false }
+        return now.timeIntervalSince(agreed) >= quietAfterConsent
+    }
+
+    /// Records the answer. Yes switches counting on and has the agent ask macOS for Accessibility.
+    public static func answer(_ yes: Bool, _ settings: inout UserSettings, now: Date = Date()) {
+        settings.duetVoiceOffered = now
+        settings.countDuetVoice = yes
+        settings.accessibilityAsk = yes ? now : nil
+    }
+}

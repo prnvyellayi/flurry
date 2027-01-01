@@ -65,6 +65,9 @@ public struct UserSettings: Codable, Equatable, Sendable {
     /// Set when the person turns that on, to the moment it wants macOS asked for Accessibility.
     /// The agent asks when it sees a new, recent value; an old one does nothing.
     public var accessibilityAsk: Date?
+    /// When the person was asked whether to count what they say in Claude Duet, or decided it
+    /// themselves with the switch. Once set, Flurry never raises the question again.
+    public var duetVoiceOffered: Date?
     /// Set by `flurry setup` to the moment it wants macOS asked whether Flurry may notify. The agent
     /// asks when it sees a new, recent value; an old one does nothing.
     public var notificationAsk: Date?
@@ -95,6 +98,7 @@ public struct UserSettings: Codable, Equatable, Sendable {
         notificationAsk = (try? c.decodeIfPresent(Date.self, forKey: .notificationAsk)) ?? nil
         countDuetVoice = try c.decodeIfPresent(Bool.self, forKey: .countDuetVoice) ?? false
         accessibilityAsk = (try? c.decodeIfPresent(Date.self, forKey: .accessibilityAsk)) ?? nil
+        duetVoiceOffered = (try? c.decodeIfPresent(Date.self, forKey: .duetVoiceOffered)) ?? nil
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
         practiceHold = (try? c.decodeIfPresent(PracticeHold.self, forKey: .practiceHold)) ?? nil
     }

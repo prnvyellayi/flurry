@@ -90,7 +90,7 @@ struct VoiceView: View {
             Card(title: "Claude Duet") {
                 Toggle("Count what I say in Claude Duet", isOn: Binding(
                     get: { model.settings.countDuetVoice },
-                    set: { value in model.update { $0.countDuetVoice = value; $0.accessibilityAsk = value ? Date() : nil } }
+                    set: { value in model.update { DuetOffer.answer(value, &$0) } }
                 ))
                 Text("A voice chat in Claude Duet puts your words into its own chat, so no dictation app types them. On, Flurry reads your own spoken messages there, in memory, to count their words. It does not read Claude's replies or what you type, and no text is stored or sent. macOS asks once for the Accessibility permission, which this needs; say no and everything else works as before. Speaking time is reckoned from the words.")
                     .font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)

@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         capture.onBurstStarted = { [weak statusItem] in statusItem?.burstStarted() }
         capture.onOpenDashboard = { [weak self] in self?.showDashboard(section: .overview) }
+        capture.onDuetOfferOpen = { [weak self] in self?.offerDuetVoice() }
         capture.start()
         boardsSync = BoardsSync(databaseURL: capture.store.url)
         boardsSync?.start()
@@ -140,6 +141,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// The guided setup. An open window is brought forward, not rebuilt, so nothing the person has done is lost.
+    /// Claude Duet is on this Mac and nobody was asked yet: ask, once, in a window of Flurry's own,
+    /// with what it reads said before macOS is asked for anything. The question is closed before
+    /// the window shows, so whatever happens to it, it is never asked twice.
+    private func offerDuetVoice() {
+        guard let capture, DuetOffer.appShouldAsk(capture.settings, duetInstalled: DuetChatReader.installed, setupOpen: setupWindow != nil) else { return }
+        capture.update { $0.duetVoiceOffered = Date() }
+        let alert = NSAlert()
+        alert.messageText = DuetOffer.question
+        alert.informativeText = DuetOffer.explanation + "\n\n" + DuetOffer.permission + "\n\nYou can change this later on the dashboard's Voice page, or with `flurry voice duet on` or `off`."
+        alert.addButton(withTitle: "Count it")
+        alert.addButton(withTitle: "Not now")
+        NSApp.activate(ignoringOtherApps: true)
+        let yes = alert.runModal() == .alertFirstButtonReturn
+        capture.update { DuetOffer.answer(yes, &$0) }
+    }
+
     private func showSetup() {
         guard let capture else { return }
         if let window = setupWindow {
@@ -181,6 +198,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         actions.permissionGranted = { CGPreflightListenEventAccess() }
         actions.relaunch = { [weak self] in self?.relaunch() ?? "Flurry could not restart itself." }
         actions.askNotifications = { capture.update { $0.notificationAsk = Date() } }
+        actions.duetOfferOpen = { DuetOffer.isOpen(capture.settings, duetInstalled: DuetChatReader.installed) }
+        actions.answerDuet = { yes in capture.update { DuetOffer.answer(yes, &$0) } }
         actions.notificationStatus = { capture.state.breakReminderStatus }
         actions.currentGoalMinutes = {
             capture.settings.dailyGoal.flatMap { $0.kind == .activeMinutes ? $0.target : nil }
