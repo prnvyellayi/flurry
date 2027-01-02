@@ -68,8 +68,8 @@ func renderSetup(output: URL) throws {
         $0.notifications = .refused("denied: turn on notifications for Flurry in System Settings → Notifications")
     })
 
-    try draw("6-extras", model(.extras, signedIn: true, permission: true))
-    try draw("6-extras-duet", model(.extras, signedIn: true, permission: true) { $0.offersDuet = true })
+    try draw("6-extras", model(.extras, signedIn: true, permission: true) { $0.offersWords = true })
+    try draw("6-extras-duet", model(.extras, signedIn: true, permission: true) { $0.offersWords = true; $0.offersDuet = true })
     try draw("6-extras-failed", model(.extras, signedIn: true, permission: true) {
         $0.extrasApplied = true
         $0.extrasProblems = ["Open at login is NOT on yet: macOS wants you to approve it in System Settings, General, Login Items.",

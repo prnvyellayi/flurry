@@ -173,11 +173,17 @@ Set `FLURRY_DB` to point every binary at a different file.
   typing. Voice is a board of its own on the website (Typing | Voice), with nine rankings, time
   saved first: `voice_saved`, `voice_faster`, `voice_speed`, `voice_fix` (fewest first),
   `voice_share`, `voice`, `voice_count`, `voice_avg`, `voice_days`. `flurry board voice` prints the
-  time-saved ranking. With `countDictatedWords` on (`flurry voice words on`, off by default) the
+  time-saved ranking. With `countDictatedWords` on the
   agent counts the words of each dictation from the clipboard, in memory, and a day also sends
   `words` with `counted_seconds`; `fixes` (delete keys within 30 s of a dictation) is always
   sent. Figures built on words are marked "≈" for anyone whose words were reckoned at 150 a
-  minute rather than counted. `flurry voice` prints one person's figures. Needs macOS 14.2
+  minute rather than counted. That estimate runs for as long as the microphone is on, pauses
+  included, so it can put time saved too high; so Flurry asks everyone to count
+  (`WordCountOffer`), and never switches it on silently: setup has the switch, already on, and
+  the running app asks once, in an alert with one press for yes, anyone who has counting off
+  and was never asked (ten minutes after consent at the earliest, not while setup is open or
+  capture is paused). The answer, or using the switch (`flurry voice words on|off`, the Voice
+  page), sets `wordCountOffered` and it is never asked again. `flurry voice` prints one person's figures. Needs macOS 14.2
   or later for the per-app recording state; on older systems nothing is counted. `flurry-dev
   voice-watch <seconds>` runs the same detector live for checking against a real app.
 - **A nudge after an hour away.** When no key has been seen for an hour, between 09:00 and 21:00,

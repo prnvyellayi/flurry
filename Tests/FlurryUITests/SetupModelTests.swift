@@ -88,6 +88,38 @@ final class SetupModelTests: XCTestCase {
         XCTAssertEqual(answers, [])
     }
 
+    func testSetupShowsTheWordCountSwitchOnAndRecordsTheAnswer() {
+        func wordModel(open: Bool, answers: @escaping (Bool) -> Void) -> SetupModel {
+            var actions = SetupActions()
+            actions.wordOfferOpen = { open }
+            actions.answerWords = answers
+            return SetupModel(databaseURL: databaseURL, consented: true, permissionGranted: true, savedStep: SetupStep.extras.rawValue,
+                              editors: [], extensionBundled: false, actions: actions, now: { [unowned self] in clock })
+        }
+        var answers: [Bool] = []
+        // Never asked: the switch is shown, already on, and nothing is recorded until Continue.
+        let new = wordModel(open: true) { answers.append($0) }
+        XCTAssertTrue(new.state.offersWords)
+        XCTAssertTrue(new.state.countWords)
+        XCTAssertEqual(answers, [])
+        new.applyExtras()
+        XCTAssertEqual(answers, [true])
+        new.applyExtras()
+        XCTAssertEqual(answers, [true], "going on does not answer again")
+        // Switched off on the screen: the answer is no.
+        answers = []
+        let refused = wordModel(open: true) { answers.append($0) }
+        refused.state.countWords = false
+        refused.applyExtras()
+        XCTAssertEqual(answers, [false])
+        // Already on, or already asked: no switch, and nothing is answered for the person.
+        answers = []
+        let asked = wordModel(open: false) { answers.append($0) }
+        XCTAssertFalse(asked.state.offersWords)
+        asked.applyExtras()
+        XCTAssertEqual(answers, [])
+    }
+
     // MARK: Screens
 
     func testAgreeingRecordsConsentAndMovesOn() {

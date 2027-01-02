@@ -248,7 +248,7 @@ func voiceCommand() throws {
     }
     if arguments.first == "words" {
         arguments.removeFirst()
-        try applyOnOff(usage: "Usage: flurry voice words [on|off]", { $0.countDictatedWords = $1 }, store: store)
+        try applyOnOff(usage: "Usage: flurry voice words [on|off]", { WordCountOffer.answer($1, &$0) }, store: store)
         let on = try store.loadSettings().countDictatedWords
         if json {
             try emit(["count_dictated_words": on] as [String: Any])
@@ -257,7 +257,7 @@ func voiceCommand() throws {
         print(Term.styled ? Term.title("Word counting") + "\n" : "", terminator: "")
         print((Term.styled ? "  " : "Word counting: ") + (on ? "on" : "off"))
         print((Term.styled ? "  " : "") + (on
-            ? "Flurry reads what a dictation app pasted, in memory, to count its words. The text is never stored or sent. macOS may ask once whether Flurry may read what other apps paste."
+            ? "Flurry looks at the clipboard for a moment after a dictation, in memory, to count its words. Nobody sees the text, and it is never saved or sent. macOS may ask once whether Flurry may read what other apps paste."
             : "Words, time saved and the speed-up are estimates from speaking time, at \(Int(VoiceInsights.spokenWordsPerMinute)) words a minute. `flurry voice words on` measures them."))
         return
     }

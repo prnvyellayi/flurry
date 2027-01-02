@@ -233,6 +233,57 @@ final class DictationTests: XCTestCase {
         XCTAssertTrue(back.countDuetVoice)
     }
 
+    func testFlurryAsksAboutWordCountingOnceAndNeverSwitchesItOnItself() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        // New settings: counting is off until the person answers. It is never on by itself.
+        XCTAssertFalse(UserSettings().countDictatedWords)
+        var settings = UserSettings()
+        settings.consentedAt = now.addingTimeInterval(-86_400)
+        XCTAssertTrue(WordCountOffer.isOpen(settings))
+        XCTAssertTrue(WordCountOffer.appShouldAsk(settings, setupOpen: false, now: now))
+        // Not while setup is open (it has the switch), nor while paused, nor before the rules, nor just after them.
+        XCTAssertFalse(WordCountOffer.appShouldAsk(settings, setupOpen: true, now: now))
+        var paused = settings
+        paused.paused = true
+        XCTAssertFalse(WordCountOffer.appShouldAsk(paused, setupOpen: false, now: now))
+        XCTAssertFalse(WordCountOffer.appShouldAsk(UserSettings(), setupOpen: false, now: now))
+        var fresh = settings
+        fresh.consentedAt = now.addingTimeInterval(-60)
+        XCTAssertFalse(WordCountOffer.appShouldAsk(fresh, setupOpen: false, now: now))
+        // Someone who updates with settings saved by an older build (no such key) and counting off: asked.
+        let old = try! JSONDecoder().decode(UserSettings.self, from: Data(#"{"consentedAt": 0, "countDictatedWords": false}"#.utf8))
+        XCTAssertTrue(WordCountOffer.appShouldAsk(old, setupOpen: false, now: now))
+        // Someone who already has it on: not asked, and nothing changes.
+        let on = try! JSONDecoder().decode(UserSettings.self, from: Data(#"{"consentedAt": 0, "countDictatedWords": true}"#.utf8))
+        XCTAssertFalse(WordCountOffer.isOpen(on))
+        XCTAssertTrue(on.countDictatedWords)
+        // No: recorded, nothing switched on, and never raised again.
+        var refused = settings
+        WordCountOffer.answer(false, &refused, now: now)
+        XCTAssertFalse(refused.countDictatedWords)
+        XCTAssertFalse(WordCountOffer.appShouldAsk(refused, setupOpen: false, now: now.addingTimeInterval(1e7)))
+        // Yes: on, and the question closed. Turning it off later is their decision: not asked again.
+        var agreed = settings
+        WordCountOffer.answer(true, &agreed, now: now)
+        XCTAssertTrue(agreed.countDictatedWords)
+        WordCountOffer.answer(false, &agreed, now: now)
+        XCTAssertFalse(WordCountOffer.isOpen(agreed))
+        // The answer survives being saved.
+        let back = try! JSONDecoder().decode(UserSettings.self, from: JSONEncoder().encode(refused))
+        XCTAssertFalse(WordCountOffer.isOpen(back))
+    }
+
+    /// The question must stay true: Flurry does look at the clipboard, for that moment.
+    func testTheWordCountQuestionSaysWhatIsLookedAt() {
+        let text = WordCountOffer.explanation.lowercased()
+        XCTAssertTrue(text.contains("clipboard"))
+        XCTAssertTrue(text.contains("looks at the clipboard"))
+        XCTAssertTrue(text.contains("never saved or sent"))
+        XCTAssertFalse(text.contains("never looks"))
+        XCTAssertFalse(text.contains("never reads"))
+        XCTAssertTrue(WordCountOffer.why.contains("150"))
+    }
+
     func testFlurryAsksAboutDuetOnceAndOnlyWhenItIsThere() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         var settings = UserSettings()

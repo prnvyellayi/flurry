@@ -82,9 +82,9 @@ struct VoiceView: View {
             Card(title: "Word counting") {
                 Toggle("Count the words I dictate", isOn: Binding(
                     get: { model.settings.countDictatedWords },
-                    set: { value in model.update { $0.countDictatedWords = value } }
+                    set: { value in model.update { WordCountOffer.answer(value, &$0) } }
                 ))
-                Text("Off, Flurry knows how long you spoke and reckons the words at \(Int(VoiceInsights.spokenWordsPerMinute)) a minute, so time saved, words and the speed-up are estimates and voice speed is not shown. On, it reads what the dictation app pasted, in memory, for one thing: how many words it holds. That text is never stored or sent. macOS may ask once whether Flurry may read what other apps paste.")
+                Text("Off, Flurry knows how long you spoke and reckons the words at \(Int(VoiceInsights.spokenWordsPerMinute)) a minute, so time saved, words and the speed-up are estimates and voice speed is not shown. On, it looks at the clipboard for a moment after a dictation, in memory, for one thing: how many words it holds. Nobody sees that text, and it is never saved or sent. macOS may ask once whether Flurry may read what other apps paste.")
                     .font(Brand.caption).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
             Card(title: "Claude Duet") {

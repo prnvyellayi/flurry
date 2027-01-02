@@ -339,6 +339,37 @@ public struct DuetVoiceCounter {
     }
 }
 
+/// When Flurry itself raises the question of counting dictated words, so nobody is left on
+/// estimated words without having been asked: in setup, with a switch that is already on, and
+/// once from the running app for anyone who has counting off. It is never switched on silently,
+/// and it is asked once, ever; the answer, or the person using the switch themselves, closes it.
+public enum WordCountOffer {
+    public static let question = "Count your dictated words?"
+    /// True as written: the clipboard is looked at, for that moment, and only after a dictation.
+    public static let explanation = "It's only for the word count. After a dictation, Flurry looks at the clipboard for a moment to count the words, then forgets it. Nobody sees the text, and it's never saved or sent."
+    public static let why = "Without it, your words are estimated at \(Int(VoiceInsights.spokenWordsPerMinute)) a minute for as long as the mic is on, pauses included, so your time saved can come out too high."
+    public static let yes = "Count my words"
+    public static let no = "Not now"
+
+    /// True while the question is open: counting is off, and nobody was asked.
+    public static func isOpen(_ settings: UserSettings) -> Bool {
+        !settings.countDictatedWords && settings.wordCountOffered == nil
+    }
+
+    /// True when the running app should ask now. Never before the rules were agreed to, never
+    /// while the setup window is open (it has the switch), and never while capture is paused.
+    public static func appShouldAsk(_ settings: UserSettings, setupOpen: Bool, now: Date = Date()) -> Bool {
+        guard isOpen(settings), !setupOpen, !settings.isPaused(at: now), let agreed = settings.consentedAt else { return false }
+        return now.timeIntervalSince(agreed) >= DuetOffer.quietAfterConsent
+    }
+
+    /// Records the answer, or the person's own use of the switch.
+    public static func answer(_ yes: Bool, _ settings: inout UserSettings, now: Date = Date()) {
+        settings.wordCountOffered = now
+        settings.countDictatedWords = yes
+    }
+}
+
 /// When Flurry itself raises the question of counting what is said in Claude Duet, so nobody has
 /// to find the switch: in setup when Duet is already on the Mac, and once from the running app
 /// when Duet turns up later or an update brings the feature. It is asked once, ever; the answer,

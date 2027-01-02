@@ -343,6 +343,9 @@ private func setupStyled(store: Store, app: URL, state initial: AgentState?) thr
     // Flurry tells a signed-in person their place each morning; macOS has to be asked for that once.
     if handle != nil { askForNotifications(store: store) }
 
+    // Counting dictated words: asked here, so nobody is left on estimates without being asked.
+    offerWordCount(store: store)
+
     // Claude Duet is on this Mac: ask here, so nobody has to find the switch.
     offerDuetVoice(store: store)
 
@@ -598,6 +601,26 @@ func chooseGoal(store: Store) {
         // Quit out of the list, or an answer that was not one of them: the easy one, said plainly.
         set(minutes[0])
     }
+}
+
+/// Asks whether to count dictated words, with what that looks at said first. Asked once; `--yes`
+/// does not answer a question about the clipboard, so then it is left for the app to ask.
+private func offerWordCount(store: Store) {
+    guard !assumeYes, !json, let settings = try? store.loadSettings(), settings.consentedAt != nil,
+          WordCountOffer.isOpen(settings) else { return }
+    print("")
+    print(Term.styled ? Term.title("Dictation") : "Dictation")
+    print("  " + WordCountOffer.explanation)
+    print("  " + WordCountOffer.why)
+    let yes = confirmYesNo(WordCountOffer.question)
+    do {
+        try store.updateSettings { WordCountOffer.answer(yes, &$0) }
+    } catch {
+        print("  " + Term.caution("NOT saved: \(error). `flurry voice words on` does the same later."))
+        return
+    }
+    Store.notifySettingsChanged()
+    print("  " + (yes ? Term.good("Counting your dictated words.") : Term.dim("Not counted. `flurry voice words on` turns it on later.")))
 }
 
 /// With Claude Duet on the Mac, asks whether to count what is said in it, with what that reads and

@@ -23,6 +23,10 @@ public struct SetupActions {
     public var relaunch: () -> String? = { nil }
     /// Has the agent ask macOS whether Flurry may notify.
     public var askNotifications: () -> Void = {}
+    /// True when counting dictated words is off and the person has not yet been asked about it.
+    public var wordOfferOpen: () -> Bool = { false }
+    /// Records the answer to that.
+    public var answerWords: (Bool) -> Void = { _ in }
     /// True when Claude Duet is on this Mac and the person has not yet been asked about counting what they say in it.
     public var duetOfferOpen: () -> Bool = { false }
     /// Records the answer to that; yes has the agent ask macOS for Accessibility.
@@ -126,6 +130,9 @@ public struct SetupState {
     /// The daily goal picked on the same screen, in minutes of typing; nil for none. The easiest is the default.
     public var goalMinutes: Int? = DailyGoal.setupMinutes[0]
     public var installExtension = true
+    /// Nobody was asked about counting dictated words yet: the screen shows its switch, on.
+    public var offersWords = false
+    public var countWords = true
     /// Claude Duet is on this Mac and the question is open: the screen shows its switch, on.
     public var offersDuet = false
     public var countDuet = true
@@ -180,6 +187,7 @@ public final class SetupModel: ObservableObject {
         state.editors = editors
         state.extensionBundled = extensionBundled
         state.installExtension = !editors.isEmpty && extensionBundled
+        state.offersWords = actions.wordOfferOpen()
         state.offersDuet = actions.duetOfferOpen()
         // Someone who set a goal before keeps it as the choice shown.
         if let existing = actions.currentGoalMinutes() { state.goalMinutes = existing }
@@ -413,6 +421,7 @@ public final class SetupModel: ObservableObject {
         var problems: [String] = []
         if let problem = actions.applyGoal(state.goalMinutes) { problems.append(problem) }
         if let problem = actions.applyLogin(state.openAtLogin) { problems.append(problem) }
+        if state.offersWords { actions.answerWords(state.countWords) }
         if state.offersDuet { actions.answerDuet(state.countDuet) }
         guard state.canInstallExtension, state.installExtension else {
             finishExtras(problems)
@@ -1033,6 +1042,11 @@ private struct ExtrasStep: View {
                     switchRow("Install the editor extension in \(Self.names(state.editors))",
                               "It reports the language you type in and error counts, never code.",
                               Binding(get: { model.state.installExtension }, set: { model.state.installExtension = $0 }))
+                }
+                if state.offersWords {
+                    switchRow("Count the words I dictate",
+                              "Only for the word count: after a dictation, Flurry looks at the clipboard for a moment to count the words, then forgets it. Nobody sees the text, and it's never saved or sent.",
+                              Binding(get: { model.state.countWords }, set: { model.state.countWords = $0 }))
                 }
                 if state.offersDuet {
                     switchRow("Count what I say in Claude Duet",

@@ -55,9 +55,14 @@ public struct UserSettings: Codable, Equatable, Sendable {
     /// Post a nudge after an hour with no typing, between 09:00 and 21:00. On unless turned off; like
     /// the one above it only ever fires for someone signed in to the board.
     public var awayNudge = true
-    /// Count the words a dictation app types for the person. Off unless turned on: it means reading
-    /// what that app put on the clipboard, in memory, for its length; the text is never kept.
+    /// Count the words a dictation app types for the person. It means looking at what that app put
+    /// on the clipboard, in memory, for how many words it holds; the text is never kept. Never
+    /// switched on silently: Flurry asks (`WordCountOffer`), in setup with a switch that is
+    /// already on, and once from the running app for anyone who has it off.
     public var countDictatedWords = false
+    /// When the person was asked whether to count their dictated words, or decided it themselves
+    /// with the switch. Once set, Flurry never raises the question again.
+    public var wordCountOffered: Date?
     /// Count what the person says in Claude Duet's voice chat. Off unless turned on: it means
     /// reading their own spoken messages in Duet's window, in memory, for how many words each
     /// holds, which needs the Accessibility permission. The text is never kept.
@@ -95,6 +100,7 @@ public struct UserSettings: Codable, Equatable, Sendable {
         boardNotification = try c.decodeIfPresent(Bool.self, forKey: .boardNotification) ?? true
         awayNudge = try c.decodeIfPresent(Bool.self, forKey: .awayNudge) ?? true
         countDictatedWords = try c.decodeIfPresent(Bool.self, forKey: .countDictatedWords) ?? false
+        wordCountOffered = (try? c.decodeIfPresent(Date.self, forKey: .wordCountOffered)) ?? nil
         notificationAsk = (try? c.decodeIfPresent(Date.self, forKey: .notificationAsk)) ?? nil
         countDuetVoice = try c.decodeIfPresent(Bool.self, forKey: .countDuetVoice) ?? false
         accessibilityAsk = (try? c.decodeIfPresent(Date.self, forKey: .accessibilityAsk)) ?? nil
@@ -201,7 +207,7 @@ public enum PrivacyRules {
         "What is stored is counts and timings only: per key, per letter pair, per hour, per mode, per keyboard and keyboard layout (by their names), plus the length of each typing burst.",
         "The part of Flurry that watches the keyboard has no network code. One thing leaves this Mac, once you sign in to the leaderboard: your daily totals (speed, accuracy, active minutes, word counts, and for dictation how many, the seconds speaking, the corrections after, and the words if you count them) under a handle name you pick. `flurry board preview` prints exactly what is sent, and `flurry board delete-me` removes it from the server. Flurry also asks its website every few hours, and when you open its panel, whether a newer version exists; that request carries nothing about you or your typing, and `flurry update off` stops it.",
         "Excluded apps record nothing, not even counts. While a password field or other secure input is active, macOS hides every keystroke; Flurry records only how long that lasted and which app held it.",
-        "When a dictation app types for you, Flurry counts that it happened, how long that app's microphone was on, and the delete keys you press just after. It never touches the audio. Only if you turn on word counting, it reads what the app pasted, in memory, to count the words; that text is never stored or sent.",
+        "When a dictation app types for you, Flurry counts that it happened, how long that app's microphone was on, and the delete keys you press just after. It never touches the audio. Flurry asks whether to count your dictated words. If you say yes, it looks at the clipboard for a moment right after the app pastes, in memory, to count the words; that text is never stored or sent.",
         "You can see exactly what is stored, and delete all of it, at any time.",
     ]
 

@@ -32,10 +32,13 @@ see docs/delegation.md before delegating.
   The Accessibility prompt is shown only by `DuetChatReader.ask`, from the agent, when the person
   turns the setting on or says yes to Flurry's own question about it (`DuetOffer`: asked once, in
   setup or in an alert, always with what is read said first). `flurry-dev chat-watch` runs the same reader for checking it.
-- One more place sees text, and only when the person has turned `countDictatedWords` on:
+- One more place sees text, and only while `countDictatedWords` is on:
   `CaptureController.programInserted` reads the clipboard once, 80 ms after a dictation app's
   paste, hands it to `VoiceInsights.wordCount`, and keeps the number. Nowhere else may read the
-  clipboard, and never when the setting is off.
+  clipboard, and never when the setting is off. The setting is never switched on silently:
+  Flurry asks (`WordCountOffer`), in setup with a switch that is already on, and once in an
+  alert for anyone who has it off. What the question says must stay true: Flurry does look at
+  the clipboard for that moment, so never write that it does not.
 - Network code lives only in the `flurry-sync` target (opt-in leaderboards). The agent, the CLI,
   the UI and the libraries they link stay free of it: no URLSession, no sockets. They reach the
   leaderboard service only by starting `flurry-sync` as a child process. `NetworkBoundaryTests`
